@@ -1,0 +1,307 @@
+{
+ "commit": "067499fca7f95f7e7b3e502ab40603b1ed133e97",
+ "date": "2026-11-28",
+ "runner": "GitHub Actions Linux x86_64, 4 cores",
+ "bugs": [
+  {
+   "bug": "vote_not_persisted",
+   "config": {
+    "bugs": [
+     "vote_not_persisted"
+    ],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 2000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 2,
+    "snapshot_threshold": 2
+   },
+   "report": {
+    "complete": true,
+    "depth": 9,
+    "pruned": 4704,
+    "states": 4531,
+    "transitions": 14355,
+    "violation": {
+     "detail": "n0 and n2 were both leader in term 1",
+     "kind": "election_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "n1 loses power",
+      "n0 to n1 arrives at a crashed node: Append t1 [1..1] commit 0",
+      "n1 restarts from its disk",
+      "n2 times out and campaigns for term 1",
+      "deliver n2 to n1: RequestVote t1 last 0@t0",
+      "deliver n1 to n2: Vote t1 granted"
+     ]
+    }
+   },
+   "seconds": 0.041156369
+  },
+  {
+   "bug": "ack_before_fsync",
+   "config": {
+    "bugs": [
+     "ack_before_fsync"
+    ],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 2000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 2,
+    "snapshot_threshold": 2
+   },
+   "report": {
+    "complete": true,
+    "depth": 13,
+    "pruned": 83502,
+    "states": 70379,
+    "transitions": 251806,
+    "violation": {
+     "detail": "n1 applied a different entry at index 1 than another node did",
+     "kind": "state_machine_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n1: Append t1 [1..1] commit 0",
+      "deliver n1 to n0: Ack t1 match 1",
+      "n1 loses power",
+      "n1 restarts from its disk",
+      "n1 times out and campaigns for term 2",
+      "deliver n1 to n0: RequestVote t2 last 0@t0",
+      "deliver n1 to n2: RequestVote t2 last 0@t0",
+      "deliver n2 to n1: Vote t2 granted",
+      "deliver n1 to n0: Append t2 [1..1] commit 0",
+      "deliver n0 to n1: Ack t2 match 1"
+     ]
+    }
+   },
+   "seconds": 0.733370992
+  },
+  {
+   "bug": "commit_prior_term",
+   "config": {
+    "bugs": [
+     "commit_prior_term"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 2000000,
+    "max_term": 4,
+    "nodes": 3,
+    "proposals": 2,
+    "snapshot_threshold": 2
+   },
+   "report": {
+    "complete": true,
+    "depth": 42,
+    "pruned": 1076827,
+    "states": 726692,
+    "transitions": 2846933,
+    "violation": {
+     "detail": "n1 applied a different entry at index 1 than another node did",
+     "kind": "state_machine_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n0 to n2: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n1: Heartbeat t1 prev 0 commit 0",
+      "deliver n0 to n2: Heartbeat t1 prev 0 commit 0",
+      "deliver n1 to n0: Ack t1 match 0",
+      "deliver n2 to n0: Vote t1 granted",
+      "deliver n2 to n0: Ack t1 match 0",
+      "n1 times out and campaigns for term 2",
+      "deliver n1 to n0: RequestVote t2 last 0@t0",
+      "deliver n1 to n2: RequestVote t2 last 0@t0",
+      "deliver n2 to n1: Vote t2 granted",
+      "deliver n1 to n2: Heartbeat t2 prev 0 commit 0",
+      "deliver n2 to n1: Ack t2 match 0",
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n1: Append t1 [1..1] commit 0",
+      "deliver n1 to n0: Heartbeat t2 prev 0 commit 0",
+      "deliver n0 to n1: Ack t2 match 0",
+      "deliver n1 to n0: Nack t2 retry from 0",
+      "n0 times out and campaigns for term 3",
+      "deliver n0 to n1: RequestVote t3 last 1@t1",
+      "deliver n0 to n2: RequestVote t3 last 1@t1",
+      "deliver n0 to n2: Append t1 [1..1] commit 0",
+      "deliver n2 to n0: Vote t3 granted",
+      "deliver n2 to n0: Nack t3 retry from 0",
+      "deliver n0 to n2: Append t3 [1..1] commit 0",
+      "deliver n0 to n2: Heartbeat t3 prev 1 commit 0",
+      "deliver n2 to n0: Ack t3 match 1",
+      "a client sends put k=v2 to n1",
+      "deliver n1 to n0: Append t2 [1..1] commit 0",
+      "deliver n0 to n1: Nack t3 retry from 0",
+      "deliver n1 to n2: Append t2 [1..1] commit 0",
+      "deliver n2 to n1: Nack t3 retry from 0",
+      "n1 times out and campaigns for term 4",
+      "deliver n1 to n0: RequestVote t4 last 1@t2",
+      "deliver n1 to n2: RequestVote t4 last 1@t2",
+      "deliver n2 to n1: Vote t4 granted",
+      "deliver n1 to n0: Heartbeat t4 prev 1 commit 0",
+      "deliver n0 to n1: Nack t4 retry from 1",
+      "deliver n1 to n0: Append t4 [1..1] commit 0",
+      "deliver n0 to n1: Ack t4 match 1"
+     ]
+    }
+   },
+   "seconds": 11.291600885
+  },
+  {
+   "bug": "stale_snapshot",
+   "config": {
+    "bugs": [
+     "stale_snapshot"
+    ],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 1,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 6000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 3,
+    "snapshot_threshold": 2
+   },
+   "report": {
+    "complete": true,
+    "depth": 24,
+    "pruned": 4732853,
+    "states": 3112790,
+    "transitions": 13022889,
+    "violation": {
+     "detail": "n1 applied a different entry at index 3 than another node did",
+     "kind": "state_machine_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n0 to n2: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n1: Append t1 [1..1] commit 0",
+      "drop n0 to n2: Append t1 [1..1] commit 0",
+      "deliver n1 to n0: Ack t1 match 1",
+      "deliver n2 to n0: Vote t1 granted",
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n1: Append t1 [2..2] commit 1",
+      "deliver n0 to n2: Append t1 [1..2] commit 1",
+      "deliver n1 to n0: Ack t1 match 2",
+      "a client sends put k=v2 to n0",
+      "deliver n2 to n0: Ack t1 match 2",
+      "deliver n0 to n2: Append t1 [3..3] commit 2",
+      "deliver n0 to n2: InstallSnapshot t1 up to 2",
+      "deliver n2 to n0: Ack t1 match 3",
+      "deliver n2 to n0: Snapshot ack t1 2",
+      "n1 times out and campaigns for term 2",
+      "deliver n1 to n0: RequestVote t2 last 2@t1",
+      "deliver n1 to n2: RequestVote t2 last 2@t1",
+      "deliver n2 to n1: Vote t2 granted",
+      "deliver n1 to n0: Append t2 [3..3] commit 1",
+      "deliver n0 to n1: Ack t2 match 3"
+     ]
+    }
+   },
+   "seconds": 41.611317204
+  }
+ ],
+ "correct": [
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 5000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 2,
+    "snapshot_threshold": 2
+   },
+   "report": {
+    "complete": false,
+    "depth": 20,
+    "pruned": 6222112,
+    "states": 5000001,
+    "transitions": 20305917,
+    "violation": null
+   },
+   "seconds": 66.184237172
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 5000000,
+    "max_term": 4,
+    "nodes": 3,
+    "proposals": 2,
+    "snapshot_threshold": 2
+   },
+   "report": {
+    "complete": false,
+    "depth": 43,
+    "pruned": 6778875,
+    "states": 5000001,
+    "transitions": 18685044,
+    "violation": null
+   },
+   "seconds": 85.81725399
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 1,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 5000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 3,
+    "snapshot_threshold": 2
+   },
+   "report": {
+    "complete": false,
+    "depth": 24,
+    "pruned": 7508316,
+    "states": 5000001,
+    "transitions": 21009067,
+    "violation": null
+   },
+   "seconds": 68.471984506
+  }
+ ]
+}
