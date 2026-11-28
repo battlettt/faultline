@@ -2,11 +2,11 @@
 
 Pause-safe log for the Faultline build. Read this first when resuming.
 
-Plan: `docs/superpowers/plans/2026-11-28-faultline.md`. Design: `docs/design.md`.
+Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, in progress). Design: `docs/design.md`.
 
 ## Current phase
 
-Complete. All 8 phases done. Portfolio card is Build 02 in `#opus` (site commit 54c49ef). Lab live at https://battlettt.github.io/faultline/, README written from the 20,000-seed Actions sweep.
+v2 Phase 1 of 5: smarter search (stall fault, swarm, coverage-guided fuzzing). v1 complete: lab live at https://battlettt.github.io/faultline/, portfolio Build 02.
 
 ## Done
 
