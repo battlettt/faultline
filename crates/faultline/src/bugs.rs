@@ -32,10 +32,13 @@ pub enum Bug {
     /// A leader logs each append of a transaction as its own entry, so other transactions
     /// interleave with its parts.
     TxnSplitApply,
+    /// A Viewstamped Replication replica that restarted, and so lost its log, rejoins at its old
+    /// view without running recovery and acknowledges prepares at once.
+    VrSkipRecovery,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 10] = [
+    pub const ALL: [Bug; 11] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -46,6 +49,7 @@ impl Bug {
         Bug::EagerConfig,
         Bug::TxnReadAtReceipt,
         Bug::TxnSplitApply,
+        Bug::VrSkipRecovery,
     ];
 
     pub fn name(self) -> &'static str {
@@ -60,6 +64,7 @@ impl Bug {
             Bug::EagerConfig => "eager_config",
             Bug::TxnReadAtReceipt => "txn_read_at_receipt",
             Bug::TxnSplitApply => "txn_split_apply",
+            Bug::VrSkipRecovery => "vr_skip_recovery",
         }
     }
 

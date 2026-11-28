@@ -16,6 +16,7 @@ pub mod scenario;
 pub mod search;
 pub mod shrink;
 pub mod sim;
+pub mod vr;
 
 pub type NodeId = u8;
 pub type Term = u64;

@@ -1,7 +1,7 @@
 //! `faultline` command line: run one scenario, sweep many seeds, shrink a failure, benchmark.
 
 use faultline::bugs::Bug;
-use faultline::scenario::{FaultProfile, Scenario};
+use faultline::scenario::{FaultProfile, Protocol, Scenario};
 use faultline::shrink::shrink;
 use faultline::sim::{self, Verdict};
 use serde::Serialize;
@@ -14,8 +14,8 @@ const USAGE: &str = "\
 faultline: break a Raft cluster on purpose and prove whether it stayed correct
 
 USAGE:
-  faultline run    --seed N [--profile P] [--bug B] [--json]
-  faultline sweep  --seeds A..B [--profile P] [--bug B|all|none] [--shrink K] [--out FILE]
+  faultline run   [--events]  --seed N [--profile P] [--bug B] [--json]
+  faultline sweep  --seeds A..B [--profile P] [--protocol raft|vr] [--bug B|all|none] [--shrink K] [--out FILE]
   faultline shrink --seed N [--profile P] [--bug B] [--max-runs R]
   faultline bench  [--seeds A..B]
   faultline fingerprints [--seeds A..B]   (one line per seed: seed, fingerprint, events)
@@ -61,6 +61,9 @@ fn profile(args: &[String], bug: Option<Bug>) -> FaultProfile {
             p = tuned;
         }
     }
+    if let Some(pr) = arg(args, "--protocol") {
+        p.protocol = Protocol::from_name(&pr).unwrap_or_else(|| panic!("unknown protocol {pr}"));
+    }
     p
 }
 
@@ -82,6 +85,17 @@ fn cmd_run(args: &[String]) {
     let seed: u64 = arg(args, "--seed").map_or(1, |s| s.parse().unwrap());
     let bug = bug_arg(args);
     let s = Scenario::random(seed, &profile(args, bug));
+    if args.iter().any(|a| a == "--events") {
+        let (_, rec) = sim::run_recorded(&s, sim::LIN_BUDGET);
+        for st in &rec.steps {
+            println!(
+                "{:>10.3} ms  {:<8} {}",
+                st.t as f64 / 1000.0,
+                st.kind,
+                st.text
+            );
+        }
+    }
     let r = sim::run(&s);
     if args.iter().any(|a| a == "--json") {
         println!(
@@ -126,6 +140,8 @@ struct SeedResult {
     events: u64,
     at_us: u64,
     ops: usize,
+    ok: usize,
+    lost: usize,
     out_of_model: bool,
 }
 
@@ -151,6 +167,8 @@ fn par_run(lo: u64, hi: u64, p: &FaultProfile) -> (Vec<SeedResult>, f64) {
                     events: r.events,
                     at_us: r.violation.as_ref().map_or(r.end_us, |v| v.at_us),
                     ops: r.history.ops.len() + r.history.txns.len(),
+                    ok: r.ops_completed,
+                    lost: r.ops_unknown,
                     out_of_model: r.out_of_model.is_some(),
                 };
                 out.lock().unwrap().push(res);
@@ -197,6 +215,10 @@ struct Summary {
     first_failing_seeds: Vec<u64>,
     events: u64,
     ops: usize,
+    /// Operations that returned, and operations whose outcome stayed unknown.
+    ops_completed: usize,
+    ops_unknown: usize,
+    protocol: &'static str,
     wall_seconds: f64,
     events_per_second: u64,
     shrink: Vec<ShrinkSample>,
@@ -253,6 +275,9 @@ fn summarise(
         first_failing_seeds: failed.iter().take(10).map(|r| r.seed).collect(),
         events,
         ops: res.iter().map(|r| r.ops).sum(),
+        ops_completed: res.iter().map(|r| r.ok).sum(),
+        ops_unknown: res.iter().map(|r| r.lost).sum(),
+        protocol: p.protocol.name(),
         wall_seconds: secs,
         events_per_second: (events as f64 / secs.max(1e-9)) as u64,
         shrink: shrinks,

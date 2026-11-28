@@ -95,6 +95,7 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::EagerConfig, 567),
         (Bug::TxnReadAtReceipt, 0),
         (Bug::TxnSplitApply, 3),
+        (Bug::VrSkipRecovery, 0),
     ];
     for (bug, seed) in pinned {
         let p = FaultProfile::for_bug(Some(bug));

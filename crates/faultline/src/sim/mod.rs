@@ -21,7 +21,7 @@ use crate::raft::message::{ClientReply, ClientRequest, Envelope, Reply};
 use crate::raft::{ConfigChange, Node, Output, Role};
 use crate::replica::{Replica, WireMsg};
 use crate::rng::Rng;
-use crate::scenario::{Fault, Scenario, Workload};
+use crate::scenario::{Fault, Protocol, Scenario, Workload};
 use crate::{Index, NodeId, Term};
 use client::{Client, Pending};
 use clock::Clock;
@@ -1347,9 +1347,27 @@ pub fn describe_op(op: &Op) -> String {
     }
 }
 
-/// Run a scenario to completion.
+/// Run with recording on, under the protocol the scenario names: the report and the recording.
+pub fn run_recorded(sc: &Scenario, lin_budget: u64) -> (RunReport, Recording) {
+    fn go<R: Replica>(sc: &Scenario, lin_budget: u64) -> (RunReport, Recording) {
+        let mut w = Sim::<R>::new(sc);
+        w.record();
+        w.run_to_end();
+        let r = w.finish(lin_budget);
+        (r, w.rec.take().unwrap_or_default())
+    }
+    match sc.protocol {
+        Protocol::Raft => go::<Node>(sc, lin_budget),
+        Protocol::Vr => go::<crate::vr::VrReplica>(sc, lin_budget),
+    }
+}
+
+/// Run a scenario to completion, under the protocol it names.
 pub fn run(sc: &Scenario) -> RunReport {
-    World::new(sc).run()
+    match sc.protocol {
+        Protocol::Raft => World::new(sc).run(),
+        Protocol::Vr => Sim::<crate::vr::VrReplica>::new(sc).run(),
+    }
 }
 
 #[cfg(test)]

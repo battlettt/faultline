@@ -4,10 +4,15 @@
 
 use faultline::bugs::{Bug, BugSet};
 use faultline::raft::log::EntryData;
+use faultline::raft::storage::Storage;
+use faultline::raft::Node;
 use faultline::raft::Role;
+use faultline::replica::Replica;
+use faultline::scenario::Protocol;
 use faultline::scenario::{FaultProfile, Scenario};
 use faultline::shrink::shrink;
-use faultline::sim::{describe_op, World};
+use faultline::sim::{describe_op, Sim, World};
+use faultline::vr::{Status as VrStatus, VrDisk, VrReplica};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -97,17 +102,24 @@ pub fn call(cmd: u32, input: &str) -> String {
     let r: Result<Value, String> = (|| match cmd {
         CMD_RUN => {
             let sc: Scenario = serde_json::from_str(input).map_err(|e| e.to_string())?;
-            let mut w = World::new(&sc);
-            w.record();
-            w.run_to_end();
-            let report = w.finish(faultline::sim::LIN_BUDGET / 4);
-            Ok(json!({ "scenario": sc, "report": report, "recording": w.recording() }))
+            let (report, recording) =
+                faultline::sim::run_recorded(&sc, faultline::sim::LIN_BUDGET / 4);
+            Ok(json!({ "scenario": sc, "report": report, "recording": recording }))
         }
         CMD_STATE_AT => {
             let req: StateAt = serde_json::from_str(input).map_err(|e| e.to_string())?;
-            let mut w = World::new(&req.scenario);
-            w.run_until(req.events);
-            Ok(state(&w))
+            Ok(match req.scenario.protocol {
+                Protocol::Raft => {
+                    let mut w = World::new(&req.scenario);
+                    w.run_until(req.events);
+                    state(&w)
+                }
+                Protocol::Vr => {
+                    let mut w = Sim::<VrReplica>::new(&req.scenario);
+                    w.run_until(req.events);
+                    state(&w)
+                }
+            })
         }
         CMD_SHRINK => {
             let req: ShrinkReq = serde_json::from_str(input).map_err(|e| e.to_string())?;
@@ -130,9 +142,8 @@ pub fn call(cmd: u32, input: &str) -> String {
         }
         CMD_FINGERPRINT => {
             let sc: Scenario = serde_json::from_str(input).map_err(|e| e.to_string())?;
-            let mut w = World::new(&sc);
-            w.run_to_end();
-            Ok(json!({ "fingerprint": format!("{:016x}", w.fingerprint()), "events": w.events() }))
+            let r = faultline::sim::run(&sc);
+            Ok(json!({ "fingerprint": r.fingerprint, "events": r.events }))
         }
         CMD_JUDGE => {
             let sc: Scenario = serde_json::from_str(input).map_err(|e| e.to_string())?;
@@ -168,56 +179,113 @@ pub fn call(cmd: u32, input: &str) -> String {
     }
 }
 
+/// What the lab's inspector shows for one server.
+trait Inspect: Replica {
+    fn inspect(&self) -> Value;
+    fn inspect_down(d: &Self::Disk) -> Value;
+}
+
+fn role_name(r: Role) -> &'static str {
+    match r {
+        Role::Follower => "follower",
+        Role::Candidate => "candidate",
+        Role::Leader => "leader",
+    }
+}
+
+fn entry_text(e: &faultline::raft::log::Entry) -> String {
+    match &e.data {
+        EntryData::Noop => "no-op".to_string(),
+        EntryData::Cmd(c) => describe_op(&c.op),
+        EntryData::Config(v) => format!(
+            "config {{{}}}",
+            v.iter()
+                .map(|m| format!("n{m}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+    }
+}
+
+impl Inspect for Node {
+    fn inspect(&self) -> Value {
+        let n = self;
+        let log = n.log();
+        let first = log.last_index().saturating_sub(40).max(log.snap_index + 1);
+        let entries: Vec<Value> = (first..=log.last_index())
+            .filter_map(|idx| log.entry(idx).map(|e| json!([idx, e.term, entry_text(e)])))
+            .collect();
+        let kv: Vec<Value> = n.kv.entries().map(|(k, v)| json!([k, v])).collect();
+        json!({
+            "up": true,
+            "role": role_name(n.role),
+            "term": n.term(),
+            "voted_for": n.voted_for(),
+            "leader": n.leader,
+            "commit": n.commit,
+            "applied": n.applied,
+            "config": n.config,
+            "snapshot": log.snap_index,
+            "durable_last": n.st.durable().log.last_index(),
+            "durable_term": n.st.durable().term,
+            "log": entries,
+            "kv": kv,
+            "lease_reads": n.lease_reads,
+        })
+    }
+    fn inspect_down(st: &Storage) -> Value {
+        json!({
+            "up": false,
+            "term": st.cur.term,
+            "voted_for": st.cur.voted_for,
+            "durable_last": st.cur.log.last_index(),
+        })
+    }
+}
+
+impl Inspect for VrReplica {
+    fn inspect(&self) -> Value {
+        let n = self;
+        let first = n.log.len().saturating_sub(40);
+        let entries: Vec<Value> = n.log[first..]
+            .iter()
+            .enumerate()
+            .map(|(i, e)| json!([first + i + 1, e.term, entry_text(e)]))
+            .collect();
+        let kv: Vec<Value> = n.kv.entries().map(|(k, v)| json!([k, v])).collect();
+        json!({
+            "up": true,
+            "protocol": "vr",
+            "role": role_name(n.role()),
+            "status": match n.status { VrStatus::Normal => "normal", VrStatus::ViewChange => "view change", VrStatus::Recovering => "recovering" },
+            "term": n.view,
+            "last_normal": n.last_normal,
+            "leader": n.leader(),
+            "commit": n.commit,
+            "applied": n.applied,
+            "config": n.members,
+            "snapshot": 0,
+            "log": entries,
+            "kv": kv,
+        })
+    }
+    fn inspect_down(d: &VrDisk) -> Value {
+        json!({ "up": false, "protocol": "vr", "term": VrReplica::disk_summary(d).0 })
+    }
+}
+
 /// Full inspectable state of every node at the world's current point in time.
-fn state(w: &World) -> Value {
+fn state<R: Inspect>(w: &Sim<R>) -> Value {
     let nodes: Vec<Value> = (0..w.node_count())
-        .map(|i| match w.node(i) {
-            Some(n) => {
-                let log = n.log();
-                let first = log.last_index().saturating_sub(40).max(log.snap_index + 1);
-                let entries: Vec<Value> = (first..=log.last_index())
-                    .filter_map(|idx| log.entry(idx).map(|e| (idx, e)))
-                    .map(|(idx, e)| {
-                        let what = match &e.data {
-                            EntryData::Noop => "no-op".to_string(),
-                            EntryData::Cmd(c) => describe_op(&c.op),
-                            EntryData::Config(v) => format!(
-                                "config {{{}}}",
-                                v.iter().map(|m| format!("n{m}")).collect::<Vec<_>>().join(",")
-                            ),
-                        };
-                        json!([idx, e.term, what])
-                    })
-                    .collect();
-                let kv: Vec<Value> = n.kv.entries().map(|(k, v)| json!([k, v])).collect();
-                json!({
-                    "up": true,
-                    "role": match n.role { Role::Follower => "follower", Role::Candidate => "candidate", Role::Leader => "leader" },
-                    "term": n.term(),
-                    "voted_for": n.voted_for(),
-                    "leader": n.leader,
-                    "commit": n.commit,
-                    "applied": n.applied,
-                    "config": n.config,
-                    "snapshot": log.snap_index,
-                    "durable_last": n.st.durable().log.last_index(),
-                    "durable_term": n.st.durable().term,
-                    "log": entries,
-                    "kv": kv,
-                    "clock_ppm": w.clock_ppm(i),
-                    "lease_reads": n.lease_reads,
-                })
-            }
-            None => {
-                let st = w.down_storage(i);
-                json!({
-                    "up": false,
-                    "term": st.map(|s| s.cur.term),
-                    "voted_for": st.and_then(|s| s.cur.voted_for),
-                    "durable_last": st.map(|s| s.cur.log.last_index()),
-                    "clock_ppm": w.clock_ppm(i),
-                })
-            }
+        .map(|i| {
+            let mut v = match w.node(i) {
+                Some(n) => n.inspect(),
+                None => w
+                    .down_storage(i)
+                    .map_or_else(|| json!({ "up": false }), R::inspect_down),
+            };
+            v["clock_ppm"] = json!(w.clock_ppm(i));
+            v
         })
         .collect();
     let cuts: Vec<Vec<bool>> = (0..w.node_count())

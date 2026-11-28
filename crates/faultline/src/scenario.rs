@@ -173,6 +173,39 @@ pub struct Scenario {
     /// fingerprints are unchanged.
     #[serde(skip_serializing_if = "Workload::is_register")]
     pub workload: Workload,
+    /// Which replication protocol the servers run. Left out of the JSON for Raft.
+    #[serde(skip_serializing_if = "Protocol::is_raft")]
+    pub protocol: Protocol,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Protocol {
+    #[default]
+    Raft,
+    /// Viewstamped Replication (Revisited).
+    Vr,
+}
+
+impl Protocol {
+    pub fn is_raft(&self) -> bool {
+        *self == Protocol::Raft
+    }
+
+    pub fn from_name(s: &str) -> Option<Protocol> {
+        match s {
+            "raft" => Some(Protocol::Raft),
+            "vr" => Some(Protocol::Vr),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Protocol::Raft => "raft",
+            Protocol::Vr => "vr",
+        }
+    }
 }
 
 /// Client workload.
@@ -215,6 +248,7 @@ impl Default for Scenario {
             net: NetConfig::default(),
             faults: Vec::new(),
             workload: Workload::Register,
+            protocol: Protocol::Raft,
         }
     }
 }
@@ -266,6 +300,7 @@ impl Scenario {
             horizon_us: profile.horizon_us,
             max_ops: profile.max_ops,
             workload: profile.workload,
+            protocol: profile.protocol,
             ..Scenario::default()
         };
         let horizon = s.horizon_us;
@@ -517,6 +552,7 @@ pub struct FaultProfile {
     /// Add 1 to 3 `Stall` faults (PCT-style schedule perturbation).
     pub pct: bool,
     pub workload: Workload,
+    pub protocol: Protocol,
 }
 
 impl Default for FaultProfile {
@@ -543,6 +579,7 @@ impl Default for FaultProfile {
             read_mode: ReadMode::ReadIndex,
             pct: false,
             workload: Workload::Register,
+            protocol: Protocol::Raft,
         }
     }
 }
@@ -610,6 +647,7 @@ impl FaultProfile {
                 Bug::LeaseFromAck => p.read_mode = ReadMode::Lease,
                 Bug::EagerConfig => p.membership = true,
                 Bug::TxnReadAtReceipt | Bug::TxnSplitApply => p.workload = Workload::ListAppend,
+                Bug::VrSkipRecovery => p.protocol = Protocol::Vr,
                 _ => {}
             }
         }
@@ -623,6 +661,7 @@ impl FaultProfile {
             "mixed" => {}
             "membership" => p.membership = true,
             "txn" => p.workload = Workload::ListAppend,
+            "vr" => p.protocol = Protocol::Vr,
             "lease" => p.read_mode = ReadMode::Lease,
             "calm" => {
                 p.partitions = false;

@@ -1,0 +1,233 @@
+use super::*;
+use crate::kv::{Op, Response};
+use crate::replica::Replica;
+use crate::scenario::{FaultProfile, Protocol, Scenario};
+use crate::sim::{self, Verdict};
+
+/// Three replicas wired by hand: messages are delivered in FIFO order, and down replicas drop
+/// what is sent to them.
+struct Net {
+    r: Vec<Option<VrReplica>>,
+    disks: Vec<Option<VrDisk>>,
+    q: std::collections::VecDeque<Envelope<Msg>>,
+    replies: Vec<ClientReply>,
+    applied: BTreeMap<(NodeId, u64), u64>,
+    now: u64,
+}
+
+impl Net {
+    fn new(bug: Option<Bug>) -> Net {
+        let mut cfg = RaftConfig::default();
+        if let Some(b) = bug {
+            cfg.bugs = crate::bugs::BugSet::only(b);
+        }
+        let members = [0, 1, 2];
+        let r = (0..3)
+            .map(|i| {
+                Some(VrReplica::boot(
+                    i,
+                    &cfg,
+                    VrReplica::fresh_disk(i, &members),
+                    Rng::new(i as u64),
+                    0,
+                ))
+            })
+            .collect();
+        Net {
+            r,
+            disks: vec![None, None, None],
+            q: Default::default(),
+            replies: Vec::new(),
+            applied: BTreeMap::new(),
+            now: 0,
+        }
+    }
+
+    fn cfg(&self) -> RaftConfig {
+        self.r.iter().flatten().next().unwrap().cfg.clone()
+    }
+
+    fn drain(&mut self, i: usize) {
+        if let Some(r) = self.r[i].as_mut() {
+            for o in r.take_outbox() {
+                match o {
+                    Output::Send(e) => self.q.push_back(e),
+                    Output::Reply(c) => self.replies.push(c),
+                    Output::Applied { index, digest, .. } => {
+                        let prev = self.applied.insert((i as NodeId, index), digest);
+                        assert!(prev.is_none() || prev == Some(digest));
+                    }
+                }
+            }
+        }
+    }
+
+    fn settle(&mut self) {
+        for i in 0..3 {
+            self.drain(i);
+        }
+        while let Some(e) = self.q.pop_front() {
+            let to = e.to as usize;
+            if let Some(r) = self.r[to].as_mut() {
+                r.handle_message(self.now, e);
+                self.drain(to);
+            }
+        }
+    }
+
+    fn put(&mut self, at: usize, seq: u64, v: &str) {
+        let req = ClientRequest {
+            client: 0,
+            seq,
+            op: Op::Put {
+                key: "k".into(),
+                value: v.into(),
+            },
+        };
+        self.r[at].as_mut().unwrap().handle_client(self.now, req);
+        self.settle();
+    }
+
+    fn tick(&mut self, i: usize, dt: u64) {
+        self.now += dt;
+        if let Some(r) = self.r[i].as_mut() {
+            r.tick(self.now);
+        }
+        self.settle();
+    }
+
+    fn crash(&mut self, i: usize) {
+        let r = self.r[i].take().unwrap();
+        self.disks[i] = Some(r.crash(DiskMode::Clean, &mut Rng::new(0)));
+    }
+
+    fn restart(&mut self, i: usize) {
+        let d = self.disks[i].take().unwrap();
+        let cfg = self.cfg();
+        self.r[i] = Some(VrReplica::boot(
+            i as NodeId,
+            &cfg,
+            d,
+            Rng::new(100 + i as u64),
+            self.now,
+        ));
+        self.settle();
+    }
+
+    fn get(&self, i: usize) -> &VrReplica {
+        self.r[i].as_ref().unwrap()
+    }
+}
+
+#[test]
+fn primary_of_view_zero_commits() {
+    let mut n = Net::new(None);
+    n.put(0, 1, "a");
+    assert_eq!(n.get(0).commit, 1);
+    assert_eq!(n.replies.len(), 1);
+    assert_eq!(n.replies[0].reply, Reply::Ok(Response::Done));
+    // A backup learns the commit with the next heartbeat.
+    n.tick(0, 60_000);
+    assert_eq!(n.get(1).commit, 1);
+    assert_eq!(n.get(1).kv.read("k").as_deref(), Some("a"));
+}
+
+#[test]
+fn backup_redirects_clients_to_the_primary() {
+    let mut n = Net::new(None);
+    n.put(1, 1, "a");
+    assert_eq!(n.replies[0].reply, Reply::NotLeader(Some(0)));
+}
+
+#[test]
+fn view_change_preserves_committed_ops() {
+    let mut n = Net::new(None);
+    n.put(0, 1, "a");
+    n.put(0, 2, "b");
+    n.crash(0);
+    // n1's timer fires: view 1, whose primary is n1.
+    n.tick(1, 1_000_000);
+    assert_eq!(n.get(1).view, 1);
+    assert_eq!(n.get(1).status, Status::Normal);
+    assert_eq!(n.get(1).role(), Role::Leader);
+    assert_eq!(n.get(1).op(), 2);
+    n.put(1, 3, "c");
+    assert_eq!(n.get(1).commit, 3);
+    assert_eq!(n.get(1).kv.read("k").as_deref(), Some("c"));
+}
+
+#[test]
+fn recovery_waits_for_the_primary() {
+    let mut n = Net::new(None);
+    n.put(0, 1, "a");
+    n.crash(1);
+    n.crash(0);
+    n.restart(1);
+    // Only n2 is normal, and it is not the primary: n1 cannot recover yet.
+    assert_eq!(n.get(1).status, Status::Recovering);
+    assert_eq!(n.get(1).op(), 0);
+    n.restart(0);
+    // n0 also recovers; no primary is normal, so both wait.
+    assert_eq!(n.get(0).status, Status::Recovering);
+    assert!(n.replies.iter().all(|r| r.seq == 1));
+}
+
+#[test]
+fn recovered_replica_adopts_the_primarys_log() {
+    let mut n = Net::new(None);
+    n.put(0, 1, "a");
+    n.put(0, 2, "b");
+    n.crash(2);
+    n.restart(2);
+    assert_eq!(n.get(2).status, Status::Normal);
+    assert_eq!(n.get(2).op(), 2);
+    assert_eq!(n.get(2).kv.read("k").as_deref(), Some("b"));
+}
+
+#[test]
+fn skipping_recovery_rejoins_empty() {
+    let mut n = Net::new(Some(Bug::VrSkipRecovery));
+    n.put(0, 1, "a");
+    n.crash(1);
+    n.restart(1);
+    assert_eq!(n.get(1).status, Status::Normal);
+    assert_eq!(n.get(1).op(), 0);
+}
+
+#[test]
+fn vr_majority_down_is_safe() {
+    let p = FaultProfile {
+        protocol: Protocol::Vr,
+        ..FaultProfile::default()
+    };
+    for seed in 0..40 {
+        let mut s = Scenario::random(seed, &p);
+        // Crash two of three (or three of five) replicas together, then restart them.
+        let k = s.voters as usize / 2 + 1;
+        for i in 0..k {
+            s.faults.push(crate::scenario::TimedFault {
+                at_us: 3_000_000,
+                fault: crate::scenario::Fault::Crash {
+                    node: i as NodeId,
+                    disk: DiskMode::Clean,
+                },
+            });
+            s.faults.push(crate::scenario::TimedFault {
+                at_us: 3_500_000,
+                fault: crate::scenario::Fault::Restart { node: i as NodeId },
+            });
+        }
+        s.faults.sort_by_key(|f| f.at_us);
+        let r = sim::run(&s);
+        assert_ne!(r.verdict, Verdict::Fail, "seed {seed}: {:?}", r.violation);
+    }
+}
+
+#[test]
+fn vr_correct_build_passes_random_runs() {
+    let p = FaultProfile::named("vr").unwrap();
+    for seed in 0..60 {
+        let r = sim::run(&Scenario::random(seed, &p));
+        assert_eq!(r.verdict, Verdict::Pass, "seed {seed}: {:?}", r.violation);
+    }
+}
