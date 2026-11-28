@@ -8,6 +8,7 @@ pub mod bugs;
 pub mod check;
 pub mod config;
 pub mod kv;
+pub mod mc;
 pub mod raft;
 pub mod rng;
 pub mod scenario;

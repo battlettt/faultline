@@ -1,0 +1,60 @@
+name: model-check
+# Exhaustive search over interleavings of the real Raft node, at bounds too large for a laptop.
+# Results go to docs/results/mc.json.
+on:
+  workflow_dispatch:
+    inputs:
+      max_states:
+        description: state limit per run
+        default: "35000000"
+
+permissions:
+  contents: write
+
+jobs:
+  mc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -q -p faultline-cli
+      - name: bugs at small bounds
+        run: |
+          F=./target/release/faultline
+          $F mc --bug vote_not_persisted --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --out b1.json
+          $F mc --bug ack_before_fsync   --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --out b2.json
+          $F mc --bug commit_prior_term  --max-term 4 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --out b3.json
+          $F mc --bug stale_snapshot     --max-term 3 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --out b4.json
+      - name: correct build at the same bounds
+        run: |
+          F=./target/release/faultline
+          S=${{ inputs.max_states || '35000000' }}
+          $F mc --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c1.json
+          $F mc --max-term 4 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c2.json
+          $F mc --max-term 3 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --max-states $S --out c3.json
+      - name: merge
+        run: |
+          python3 - <<'PY'
+          import json, os, platform, datetime, glob
+          bugs = [json.load(open(f))[0] for f in sorted(glob.glob("b*.json"))]
+          correct = [json.load(open(f))[0] for f in sorted(glob.glob("c*.json"))]
+          out = {
+              "commit": os.environ["GITHUB_SHA"],
+              "date": datetime.datetime.utcnow().strftime("%Y-%m-%d"),
+              "runner": f"GitHub Actions {platform.system()} {platform.machine()}, {os.cpu_count()} cores",
+              "bugs": bugs,
+              "correct": correct,
+          }
+          json.dump(out, open("docs/results/mc.json", "w"), indent=1)
+          bad = [c for c in correct if c["report"]["violation"]]
+          raise SystemExit(1 if bad else 0)
+          PY
+      - name: commit results
+        run: |
+          git config user.name "faultline-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/results/mc.json
+          git diff --cached --quiet || git commit -m "model-check: results"
+          git pull --rebase -q && git push

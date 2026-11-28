@@ -78,6 +78,7 @@ struct PendingRead {
     round: u64,
 }
 
+#[derive(Clone)]
 pub struct Node {
     pub id: NodeId,
     cfg: RaftConfig,
@@ -181,6 +182,15 @@ impl Node {
 
     pub fn tick(&mut self, now: u64) {
         self.begin(now);
+        if self.cfg.timeless {
+            match self.role {
+                Role::Leader => self.need_round = true,
+                _ if self.config.contains(&self.id) => self.campaign(),
+                _ => {}
+            }
+            self.end();
+            return;
+        }
         match self.role {
             Role::Leader => {
                 if now >= self.check_quorum_deadline {
@@ -492,9 +502,10 @@ impl Node {
         // Leader stickiness: while a leader is known to be alive, ignore disruptive candidates.
         // This is also what makes leases safe.
         let sticky = self.role == Role::Leader
-            || self
-                .last_leader_contact
-                .is_some_and(|t| self.now < t + self.cfg.election_min_us);
+            || (!self.cfg.timeless
+                && self
+                    .last_leader_contact
+                    .is_some_and(|t| self.now < t + self.cfg.election_min_us));
         if term > cur && sticky {
             return;
         }
@@ -586,7 +597,7 @@ impl Node {
     /// Append an entry to the leader's own log and make it durable before it counts.
     fn append_local(&mut self, data: EntryData) -> Index {
         let term = self.st.cur.term;
-        let idx = self.st.cur.log.push(Rc::new(Entry { term, data }));
+        let idx = self.st.cur.log.push(Rc::new(Entry::new(term, data)));
         self.st.sync();
         idx
     }
@@ -1095,3 +1106,168 @@ impl Node {
 
 #[cfg(test)]
 mod tests;
+
+// ----- canonical encoding for the model checker -----------------------------------------------
+
+/// Writes anything `Hash` into a byte buffer (for `Kv`, whose fields are private).
+struct Sink<'a>(&'a mut Vec<u8>);
+
+impl std::hash::Hasher for Sink<'_> {
+    fn finish(&self) -> u64 {
+        0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        self.0.extend_from_slice(bytes);
+    }
+}
+
+pub(crate) fn put(out: &mut Vec<u8>, v: u64) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+
+pub(crate) fn put_id(out: &mut Vec<u8>, perm: &[NodeId], id: Option<NodeId>) {
+    out.push(id.map_or(255, |i| perm.get(i as usize).copied().unwrap_or(i)));
+}
+
+pub(crate) fn put_ids(out: &mut Vec<u8>, perm: &[NodeId], ids: &[NodeId]) {
+    let mut v: Vec<u8> = ids.iter().map(|&i| perm[i as usize]).collect();
+    v.sort_unstable();
+    out.push(v.len() as u8);
+    out.extend_from_slice(&v);
+}
+
+pub(crate) fn put_kv(out: &mut Vec<u8>, kv: &Kv) {
+    use std::hash::Hash;
+    kv.hash(&mut Sink(out));
+}
+
+pub(crate) fn put_log(out: &mut Vec<u8>, log: &Log) {
+    put(out, log.snap_index);
+    put(out, log.snap_term);
+    put(out, log.entries.len() as u64);
+    for e in &log.entries {
+        put(out, e.digest());
+    }
+}
+
+pub(crate) fn put_snapshot(out: &mut Vec<u8>, perm: &[NodeId], s: &Snapshot) {
+    put(out, s.index);
+    put(out, s.term);
+    put_kv(out, &s.kv);
+    put_ids(out, perm, &s.config);
+}
+
+impl Node {
+    /// Every protocol-relevant field, with node ids renamed through `perm`, for the model
+    /// checker's state hash. Leaves out clocks, deadlines, heartbeat rounds and the RNG: two
+    /// nodes that differ only there behave the same in timeless mode, except for read rounds,
+    /// which the model checker does not exercise.
+    pub fn encode(&self, perm: &[NodeId], out: &mut Vec<u8>) {
+        out.push(perm[self.id as usize]);
+        out.push(self.role as u8);
+        put(out, self.term());
+        put_id(out, perm, self.voted_for());
+        put_id(out, perm, self.leader);
+        put(out, self.commit);
+        put(out, self.applied);
+        put_ids(out, perm, &self.config);
+        put(out, self.config_index);
+        put(out, self.term_start);
+        put_log(out, &self.st.cur.log);
+        put_snapshot(out, perm, &self.st.cur.snapshot);
+        put_kv(out, &self.kv);
+        let d = self.st.durable();
+        put(out, d.term);
+        put_id(out, perm, d.voted_for);
+        put_log(out, &d.log);
+        put(out, d.snapshot.index);
+        put_ids(out, perm, &self.votes);
+        let mut prog: Vec<(u8, Index, Index)> = self
+            .progress
+            .iter()
+            .map(|(&p, pr)| (perm[p as usize], pr.next, pr.matched))
+            .collect();
+        prog.sort_unstable();
+        out.push(prog.len() as u8);
+        for (p, next, matched) in prog {
+            out.push(p);
+            put(out, next);
+            put(out, matched);
+        }
+        put(out, self.pending_writes.len() as u64);
+        for (i, (t, c, s)) in &self.pending_writes {
+            put(out, *i);
+            put(out, *t);
+            put(out, *c as u64);
+            put(out, *s);
+        }
+    }
+}
+
+impl Envelope {
+    /// Canonical bytes of a message (heartbeat rounds left out), ids renamed through `perm`.
+    pub fn encode(&self, perm: &[NodeId], out: &mut Vec<u8>) {
+        out.push(perm[self.from as usize]);
+        out.push(perm[self.to as usize]);
+        match &self.msg {
+            Msg::Vote {
+                term,
+                last_index,
+                last_term,
+            } => {
+                out.push(0);
+                put(out, *term);
+                put(out, *last_index);
+                put(out, *last_term);
+            }
+            Msg::VoteResp { term, granted } => {
+                out.push(1);
+                put(out, *term);
+                out.push(*granted as u8);
+            }
+            Msg::Append {
+                term,
+                prev_index,
+                prev_term,
+                entries,
+                commit,
+                ..
+            } => {
+                out.push(2);
+                put(out, *term);
+                put(out, *prev_index);
+                put(out, *prev_term);
+                put(out, *commit);
+                put(out, entries.len() as u64);
+                for e in entries {
+                    put(out, e.digest());
+                }
+            }
+            Msg::AppendResp {
+                term,
+                success,
+                match_index,
+                conflict_index,
+                conflict_term,
+                ..
+            } => {
+                out.push(3);
+                put(out, *term);
+                out.push(*success as u8);
+                put(out, *match_index);
+                put(out, *conflict_index);
+                put(out, conflict_term.unwrap_or(u64::MAX));
+            }
+            Msg::Snap { term, snap, .. } => {
+                out.push(4);
+                put(out, *term);
+                put_snapshot(out, perm, snap);
+            }
+            Msg::SnapResp { term, index, .. } => {
+                out.push(5);
+                put(out, *term);
+                put(out, *index);
+            }
+        }
+    }
+}

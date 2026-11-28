@@ -29,6 +29,11 @@ pub struct RaftConfig {
     /// The clock drift the lease logic assumes is never exceeded, in parts per million.
     pub drift_bound_ppm: u32,
     pub bugs: BugSet,
+    /// Model-checking mode: no clocks. Every `tick` fires at once (followers and candidates
+    /// campaign, leaders heartbeat), there is no CheckQuorum, and leader stickiness comes only
+    /// from being leader. Removing those time-based restrictions allows more behaviours, not
+    /// fewer, so safety shown in this mode covers the timed node as well.
+    pub timeless: bool,
 }
 
 impl Default for RaftConfig {
@@ -42,6 +47,7 @@ impl Default for RaftConfig {
             read_mode: ReadMode::ReadIndex,
             drift_bound_ppm: 1_000,
             bugs: BugSet::NONE,
+            timeless: false,
         }
     }
 }

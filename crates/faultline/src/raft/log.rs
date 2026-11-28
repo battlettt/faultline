@@ -15,11 +15,24 @@ pub enum EntryData {
 pub struct Entry {
     pub term: Term,
     pub data: EntryData,
+    /// `digest()` of the above, computed once.
+    dg: u64,
 }
 
 impl Entry {
-    /// A stable 64-bit digest of the entry, used by the State Machine Safety invariant.
+    pub fn new(term: Term, data: EntryData) -> Entry {
+        let mut e = Entry { term, data, dg: 0 };
+        e.dg = e.compute_digest();
+        e
+    }
+
+    /// A stable 64-bit digest of the entry, used by the State Machine Safety invariant and the
+    /// model checker's state hash.
     pub fn digest(&self) -> u64 {
+        self.dg
+    }
+
+    fn compute_digest(&self) -> u64 {
         let mut h = crate::sim::trace::Fnv::new();
         h.u64(self.term);
         match &self.data {
@@ -171,10 +184,7 @@ mod tests {
     use super::*;
 
     fn e(term: Term) -> Rc<Entry> {
-        Rc::new(Entry {
-            term,
-            data: EntryData::Noop,
-        })
+        Rc::new(Entry::new(term, EntryData::Noop))
     }
 
     #[test]

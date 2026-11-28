@@ -19,6 +19,8 @@ USAGE:
   faultline shrink --seed N [--profile P] [--bug B] [--max-runs R]
   faultline bench  [--seeds A..B]
   faultline fingerprints [--seeds A..B]   (one line per seed: seed, fingerprint, events)
+  faultline mc     [--bug B|none|all] [--nodes N] [--max-term T] [--proposals P] [--crashes C]
+                   [--drops D] [--dups U] [--max-msgs M] [--max-states S] [--out FILE]
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
 PROFILES: mixed (default), membership, lease, calm, out_of_model
@@ -71,6 +73,7 @@ fn main() {
         Some("bench") => cmd_bench(&args),
         Some("fingerprints") => cmd_fingerprints(&args),
         Some("hunt") => cmd_hunt(&args),
+        Some("mc") => cmd_mc(&args),
         _ => println!("{USAGE}"),
     }
 }
@@ -429,6 +432,67 @@ fn cmd_hunt(args: &[String]) {
         &serde_json::json!({ "budget": budget, "trials": trials, "rows": rows }),
     )
     .unwrap();
+    match arg(args, "--out") {
+        Some(f) => std::fs::write(f, json).unwrap(),
+        None => println!("{json}"),
+    }
+}
+
+fn cmd_mc(args: &[String]) {
+    use faultline::bugs::BugSet;
+    use faultline::mc::{check, McConfig};
+    let num = |name: &str, d: u64| arg(args, name).map_or(d, |s| s.parse().unwrap());
+    let base = McConfig::default();
+    let cfg = McConfig {
+        nodes: num("--nodes", base.nodes as u64) as u8,
+        max_term: num("--max-term", base.max_term),
+        proposals: num("--proposals", base.proposals as u64) as u8,
+        crashes: num("--crashes", base.crashes as u64) as u8,
+        drops: num("--drops", base.drops as u64) as u8,
+        duplicates: num("--dups", base.duplicates as u64) as u8,
+        max_msgs: num("--max-msgs", base.max_msgs as u64) as usize,
+        max_states: num("--max-states", base.max_states),
+        ..base
+    };
+    let bugs: Vec<Option<Bug>> = match arg(args, "--bug").as_deref() {
+        None | Some("none") => vec![None],
+        Some("all") => std::iter::once(None)
+            .chain(Bug::ALL.iter().map(|b| Some(*b)))
+            .collect(),
+        Some(b) => vec![Some(
+            Bug::from_name(b).unwrap_or_else(|| panic!("unknown bug {b}")),
+        )],
+    };
+    let mut out = Vec::new();
+    for bug in bugs {
+        let c = McConfig {
+            bugs: bug.map_or(BugSet::NONE, BugSet::only),
+            ..cfg.clone()
+        };
+        let start = Instant::now();
+        let r = check(&c);
+        let secs = start.elapsed().as_secs_f64();
+        eprintln!(
+            "{:<20} {:>10} states {:>11} transitions  depth {:>3}  {}  {:.1} s",
+            bug.map_or("correct build", Bug::name),
+            r.states,
+            r.transitions,
+            r.depth,
+            match &r.violation {
+                Some(v) => format!("{} in {} steps", v.kind.name(), v.trace.len()),
+                None if r.complete => "no violation, bound fully explored".into(),
+                None => "no violation, stopped at the state limit".into(),
+            },
+            secs
+        );
+        out.push(serde_json::json!({
+            "bug": bug.map(Bug::name),
+            "config": c,
+            "report": r,
+            "seconds": secs,
+        }));
+    }
+    let json = serde_json::to_string_pretty(&out).unwrap();
     match arg(args, "--out") {
         Some(f) => std::fs::write(f, json).unwrap(),
         None => println!("{json}"),
