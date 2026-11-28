@@ -6,7 +6,7 @@ Plan: `docs/superpowers/plans/2026-11-28-faultline.md`. Design: `docs/design.md`
 
 ## Current phase
 
-Phase 8 of 8: portfolio integration. Lab live at https://battlettt.github.io/faultline/, README written from the 20,000-seed Actions sweep.
+Complete. All 8 phases done. Portfolio card is Build 02 in `#opus` (site commit 54c49ef). Lab live at https://battlettt.github.io/faultline/, README written from the 20,000-seed Actions sweep.
 
 ## Done
 
@@ -23,7 +23,6 @@ Phase 8 of 8: portfolio integration. Lab live at https://battlettt.github.io/fau
 
 ## Next step
 
-- Add Faultline to the portfolio site (new "Capabilities of Opus 5.5" chapter, shared with Lure).
 - Later: PreVote; directed scenarios for the rare bugs.
 
 ## Notes
