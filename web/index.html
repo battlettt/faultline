@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faultline lab</title>
+<meta name="description" content="Break a Raft cluster on purpose in your browser and prove whether it stayed linearizable. Deterministic simulation, a linearizability checker and a shrinker, all compiled to WebAssembly.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5.2.5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5.2.5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5.2.5/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/500.css">
+<link rel="stylesheet" href="style.css?v=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2318181b'/%3E%3Cpath d='M3 18h6l3-9 4 15 3-11 2 5h8' fill='none' stroke='%23ff5a3c' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="bar">
+  <a class="mark" href="./" aria-label="Faultline home">
+    <svg viewBox="0 0 32 20" aria-hidden="true"><path d="M1 11h6l3-8 4 14 3-10 2 5h12" /></svg>
+    <span>Faultline</span>
+  </a>
+  <p class="tag">Break a Raft cluster on purpose. Prove whether it stayed correct.</p>
+  <nav class="links">
+    <a href="#how">How it works</a>
+    <a href="https://github.com/battlettt/faultline">Source</a>
+    <button id="theme" class="ghost icon" type="button" aria-label="Toggle dark mode">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4.2"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M4 4l1.4 1.4M14.6 14.6 16 16M4 16l1.4-1.4M14.6 5.4 16 4"/></svg>
+    </button>
+  </nav>
+</header>
+
+<main class="lab" id="lab">
+  <aside class="controls panel" aria-label="Scenario">
+    <h2 class="label">Scenario</h2>
+    <div class="field">
+      <label for="seed">Seed</label>
+      <div class="seedrow">
+        <input id="seed" type="number" min="0" step="1" value="5" inputmode="numeric">
+        <button id="dice" class="ghost icon" type="button" aria-label="Random seed" title="Random seed">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3"/><circle cx="7" cy="7" r="1.2"/><circle cx="13" cy="13" r="1.2"/><circle cx="10" cy="10" r="1.2"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="bug">Planted bug</label>
+      <select id="bug"></select>
+      <p class="hint" id="bugnote"></p>
+    </div>
+    <div class="field">
+      <label for="profile">Nemesis</label>
+      <select id="profile">
+        <option value="">Tuned for the bug</option>
+        <option value="mixed">Mixed faults</option>
+        <option value="membership">Membership changes</option>
+        <option value="lease">Lease reads, clock drift</option>
+        <option value="calm">Calm network</option>
+        <option value="out_of_model">Outside the fault model</option>
+      </select>
+    </div>
+    <div class="row2">
+      <button id="generate" type="button" class="primary">Generate and run</button>
+      <button id="hunt" type="button" class="ghost">Hunt</button>
+    </div>
+    <p class="hint" id="huntnote">Hunt tries seeds upward from this one until the checker finds a failure.</p>
+
+    <h2 class="label">Known failures</h2>
+    <div class="chips" id="presets"></div>
+
+    <h2 class="label">Fault schedule <span class="count" id="fcount"></span></h2>
+    <ol class="faults" id="faults"></ol>
+    <div class="row2">
+      <button id="clearfaults" type="button" class="ghost small">Clear all</button>
+      <button id="rerun" type="button" class="ghost small">Re-run</button>
+    </div>
+  </aside>
+
+  <section class="stage" aria-label="Cluster">
+    <div class="scope panel">
+      <div class="scopehead">
+        <h2 class="label">Cluster at <span id="clock" class="mono">0.000 s</span></h2>
+        <p class="hint" id="scopehint">Select a node to inspect it and inject a fault at this moment.</p>
+      </div>
+      <svg id="cluster" viewBox="-300 -235 600 470" role="img" aria-label="Cluster diagram"></svg>
+      <div class="netbar" aria-label="Inject a network fault at the playhead">
+        <span class="label">Inject now</span>
+        <button type="button" class="ghost small" data-net="heal">Heal</button>
+        <button type="button" class="ghost small" data-net="split">Split majority</button>
+        <button type="button" class="ghost small" data-net="drop">Lossy 30%</button>
+        <button type="button" class="ghost small" data-net="dup">Duplicate 20%</button>
+        <button type="button" class="ghost small" data-net="crash_leader">Crash leader</button>
+        <button type="button" class="ghost small" data-net="isolate_leader">Isolate leader</button>
+      </div>
+    </div>
+
+    <div class="seismo panel">
+      <div class="transport">
+        <button id="back" class="ghost icon" type="button" aria-label="Step back" title="Step back (left arrow)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4 7 10l6 6"/></svg></button>
+        <button id="play" class="primary icon" type="button" aria-label="Play" title="Play or pause (space)"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="ip" d="M6 4v12l10-6z"/></svg></button>
+        <button id="fwd" class="ghost icon" type="button" aria-label="Step forward" title="Step forward (right arrow)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg></button>
+        <select id="speed" aria-label="Playback speed">
+          <option value="0.01">0.01x</option>
+          <option value="0.05" selected>0.05x</option>
+          <option value="0.2">0.2x</option>
+          <option value="1">1x</option>
+        </select>
+        <span class="steptext mono" id="steptext"></span>
+      </div>
+      <canvas id="seis" height="150" aria-label="Timeline of node activity, faults and the playhead. Drag to scrub."></canvas>
+    </div>
+  </section>
+
+  <aside class="side" aria-label="Verdict and inspector">
+    <div class="verdict panel" id="verdict">
+      <div class="vhead">
+        <span class="vlabel" id="vlabel">Loading</span>
+        <span class="vsub" id="vsub">compiling the core</span>
+      </div>
+      <p class="vdetail" id="vdetail"></p>
+      <dl class="stats" id="stats"></dl>
+      <div class="fp">
+        <span class="label">Fingerprint</span>
+        <code id="fp">----------------</code>
+        <button id="replay" class="ghost small" type="button">Replay</button>
+      </div>
+      <p class="hint" id="replaynote"></p>
+      <div class="row2">
+        <button id="tofail" class="ghost small" type="button" hidden>Jump to violation</button>
+        <button id="shrink" class="ghost small" type="button" hidden>Shrink</button>
+      </div>
+      <div id="shrinkout" class="shrinkout" hidden></div>
+    </div>
+
+    <div class="inspector panel" id="inspector">
+      <h2 class="label">Inspector <span id="insname" class="mono"></span></h2>
+      <div id="insbody"><p class="hint">Select a node in the cluster.</p></div>
+    </div>
+
+    <div class="log panel">
+      <h2 class="label">Events</h2>
+      <ol id="log" class="events mono"></ol>
+    </div>
+  </aside>
+
+  <section class="history panel" aria-label="History">
+    <div class="histhead">
+      <h2 class="label">History <span class="hint" id="histnote"></span></h2>
+      <div class="keys" id="keys" role="tablist"></div>
+      <div class="zoom">
+        <button id="zout" class="ghost small" type="button" aria-label="Zoom out">-</button>
+        <span class="mono" id="zlabel"></span>
+        <button id="zin" class="ghost small" type="button" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+    <svg id="hist" role="img" aria-label="Operations per client over time"></svg>
+    <div class="trace" id="trace"></div>
+  </section>
+</main>
+
+<section class="about" id="how">
+  <div class="aboutgrid">
+    <div>
+      <h2>What this is</h2>
+      <p>A Raft key-value store written from scratch in Rust, run inside a deterministic simulator that owns the network, the disks and every clock. The nemesis partitions, drops, delays, duplicates and reorders messages, crashes nodes with or without their unsynced writes, and skews clocks. Afterwards a linearizability checker searches for any legal order of the observed history. Same seed, same run: the fingerprint above is a hash of every event, and the browser computes the same one as the native build.</p>
+      <p>Eight bugs are planted behind switches. Each is a mistake real systems have shipped. Turn one on, let the nemesis loose, and watch the checker catch it, then shrink the failure to a handful of faults.</p>
+    </div>
+    <div>
+      <h2>Catch rates</h2>
+      <p class="hint" id="sweepnote">Seed sweeps run in GitHub Actions.</p>
+      <table class="rates" id="rates"><thead><tr><th>Bug</th><th>Caught</th><th>Detector</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+  <p class="foot">No server. Everything on this page runs in your browser from one WebAssembly file. <a href="https://github.com/battlettt/faultline">Read the code and the limits.</a></p>
+</section>
+
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>

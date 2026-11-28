@@ -1,0 +1,1029 @@
+// Faultline lab. The Rust core runs in a worker; this file draws what it reports.
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtInt = (n) => Number(n).toLocaleString('en-US');
+const fmtS = (us) => (us / 1e6).toFixed(3) + ' s';
+const fmtMs = (us) => (us / 1000).toFixed(1) + ' ms';
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------------------------------------------------------------- worker RPC
+
+const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+let rpcId = 0;
+const waiting = new Map();
+worker.onmessage = (e) => {
+  const { id, ok, value, error, progress } = e.data;
+  const w = waiting.get(id);
+  if (!w) return;
+  if (progress) { w.onProgress && w.onProgress(progress); return; }
+  waiting.delete(id);
+  ok ? w.resolve(value) : w.reject(new Error(error));
+};
+function rpc(cmd, body, onProgress) {
+  const id = ++rpcId;
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve, reject, onProgress });
+    worker.postMessage({ id, cmd, body });
+  });
+}
+
+// ---------------------------------------------------------------- static knowledge
+
+const BUGS = {
+  vote_not_persisted: 'Grants a vote before the vote reaches disk. After a power loss the node forgets it voted and can vote again in the same term, so one term can elect two leaders.',
+  ack_before_fsync: 'A follower acknowledges entries before syncing them. A power loss then erases entries the leader already counted toward a majority, and a committed write can vanish.',
+  commit_prior_term: 'Commits an entry from an earlier term by counting replicas, and skips the election no-op. This is Figure 8 of the Raft paper: a committed entry gets overwritten.',
+  stale_leader_read: 'The leader answers reads from its own state without first confirming it is still the leader. A deposed leader on the wrong side of a partition serves old values.',
+  lease_from_ack: 'Lease reads timed from the heartbeat ack for a full election timeout, with no clock-drift margin and CheckQuorum off. A fast clock lets an old and a new leader overlap.',
+  stale_snapshot: 'A follower installs a snapshot older than what it already committed, rolling its state machine backwards.',
+  no_dedup: 'The state machine applies retried commands again. When a reply is lost and the client retries, an append lands twice.',
+  eager_config: 'Proposes a membership change before an entry of its own term commits, and allows several changes in flight. Old and new majorities stop overlapping.',
+};
+// One seed per bug that the nemesis is known to catch; pinned by a regression test in the repo.
+const PRESETS = [
+  ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
+  ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
+];
+const KIND_NAMES = { linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety' };
+const DISK = { clean: 'process only', lose_unsynced: 'power loss', torn_unsynced: 'torn write', wipe: 'disk wiped' };
+const ROLE = ['follower', 'candidate', 'leader'];
+
+// ---------------------------------------------------------------- state
+
+const S = {
+  scenario: null, report: null, rec: null,
+  steps: [], msgs: [], views: [], ops: [],
+  idx: -1, t: 0, playing: false, speed: 0.05,
+  sel: null, key: null, zoomUs: 400_000,
+  failT: null, lin: null, order: new Map(),
+  busy: false,
+};
+
+// ---------------------------------------------------------------- helpers
+
+function nodeName(i) { return 'n' + i; }
+function groupsText(groups, n) {
+  const listed = new Set(groups.flat());
+  const rest = [...Array(n).keys()].filter((i) => !listed.has(i));
+  const parts = groups.map((g) => g.map(nodeName).join(','));
+  if (rest.length) parts.push(rest.map(nodeName).join(','));
+  return parts.join(' | ');
+}
+function describeFault(f, n) {
+  switch (f.kind) {
+    case 'partition': return 'partition ' + groupsText(f.groups, n);
+    case 'isolate': return 'isolate ' + nodeName(f.node);
+    case 'bridge': return 'bridge ' + nodeName(f.node) + ' over ' + groupsText(f.groups, n);
+    case 'heal': return 'heal network';
+    case 'crash': return 'crash ' + nodeName(f.node) + ', ' + DISK[f.disk];
+    case 'restart': return 'restart ' + nodeName(f.node);
+    case 'drop': return 'lose ' + (f.ppm / 1e4).toFixed(0) + '% of messages';
+    case 'duplicate': return 'duplicate ' + (f.ppm / 1e4).toFixed(0) + '%';
+    case 'delay': return 'delay ' + (f.min_us / 1000).toFixed(0) + ' to ' + (f.max_us / 1000).toFixed(0) + ' ms';
+    case 'drift': return 'clock ' + nodeName(f.node) + ' ' + (f.ppm > 0 ? '+' : '') + fmtInt(f.ppm) + ' ppm';
+    case 'add_server': return 'add ' + nodeName(f.node) + ' to config';
+    case 'remove_server': return 'remove ' + nodeName(f.node) + ' from config';
+    case 'isolate_leader': return 'isolate the leader';
+    case 'crash_leader': return 'crash the leader, ' + DISK[f.disk];
+    case 'restart_all': return 'restart every node';
+    default: return f.kind;
+  }
+}
+function opText(op) {
+  const v = op.kind === 'get' ? (op.output === undefined ? '?' : op.output === null ? 'nil' : op.output) : op.value;
+  const verb = op.kind === 'get' ? 'get' : op.kind === 'put' ? 'put' : 'append';
+  return { verb, v };
+}
+function opLong(op) {
+  const { verb, v } = opText(op);
+  if (op.kind === 'get') return `c${op.client} get ${op.key} returned ${op.output === undefined ? '(no reply)' : op.output === null ? 'nil' : '"' + v + '"'}`;
+  return `c${op.client} ${verb} ${op.key} ${op.kind === 'put' ? '=' : '+='} "${v}"`;
+}
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function findIdx(t) {
+  const st = S.steps;
+  let lo = 0, hi = st.length - 1, ans = -1;
+  while (lo <= hi) {
+    const m = (lo + hi) >> 1;
+    if (st[m].t <= t) { ans = m; lo = m + 1; } else hi = m - 1;
+  }
+  return ans;
+}
+const viewAt = (idx) => S.views[idx + 1];
+const horizon = () => (S.report ? Math.max(S.report.end_us, 1) : S.scenario ? S.scenario.horizon_us : 1);
+
+// Network state at time t, derived from the fault schedule with the simulator's own rules.
+function netAt(t) {
+  const n = S.scenario.nodes;
+  const group = new Array(n).fill(0);
+  let bridge = null;
+  const drift = new Array(n).fill(0);
+  let drop = 0, dup = 0;
+  for (const f of S.scenario.faults) {
+    if (f.at_us > t) break;
+    const partition = (groups) => {
+      bridge = null; group.fill(0);
+      groups.forEach((g, gi) => g.forEach((x) => { if (x < n) group[x] = gi + 1; }));
+    };
+    switch (f.kind) {
+      case 'partition': partition(f.groups); break;
+      case 'bridge': partition(f.groups); if (f.node < n) bridge = f.node; break;
+      case 'isolate': if (f.node < n) group[f.node] = 1000 + f.node; break;
+      case 'isolate_leader': {
+        const l = leaderBefore(f.at_us);
+        if (l != null) group[l] = 1000 + l;
+        break;
+      }
+      case 'heal': bridge = null; group.fill(0); break;
+      case 'drift': if (f.node < n) drift[f.node] = f.ppm; break;
+      case 'drop': drop = f.ppm; break;
+      case 'duplicate': dup = f.ppm; break;
+    }
+  }
+  const cut = (a, b) => group[a] !== group[b] && bridge !== a && bridge !== b;
+  return { cut, drift, drop, dup };
+}
+function leaderBefore(t) {
+  let i = findIdx(t);
+  while (i >= 0 && S.steps[i].t === t && S.steps[i].kind === 'fault') i--;
+  const v = viewAt(i);
+  let best = null;
+  v.forEach((nv, k) => {
+    if (nv[0] && nv[1] === 2 && (best === null || nv[2] > v[best][2])) best = k;
+  });
+  return best;
+}
+
+// ---------------------------------------------------------------- loading a run
+
+async function runScenario(sc, { keepT = false } = {}) {
+  setBusy(true, 'Running', 'simulating and checking');
+  const t0 = performance.now();
+  let out;
+  try {
+    out = await rpc('run', sc);
+  } catch (err) {
+    setBusy(false);
+    showError(err);
+    return;
+  }
+  const ms = performance.now() - t0;
+  S.scenario = out.scenario;
+  S.report = out.report;
+  S.rec = out.recording;
+  S.steps = S.rec.steps;
+  S.msgs = S.rec.msgs;
+  S.ops = S.report.history.ops;
+  // Node views after every step.
+  const views = [S.rec.initial.map((v) => v.slice())];
+  for (const st of S.steps) {
+    const prev = views[views.length - 1];
+    if (st.nodes) {
+      const next = prev.slice();
+      for (const [k, v] of st.nodes) next[k] = v;
+      views.push(next);
+    } else views.push(prev);
+  }
+  S.views = views;
+  // Checker result.
+  S.lin = S.report.lin && S.report.lin.result === 'violation' ? S.report.lin : null;
+  S.order = new Map();
+  if (S.lin) S.lin.partial.forEach(([id], i) => S.order.set(id, i + 1));
+  const v = S.report.violation;
+  S.failT = null;
+  if (v) {
+    if (v.kind === 'linearizability' && S.lin) {
+      const op = S.ops[S.lin.stuck];
+      S.failT = op ? (op.ret != null ? op.ret : op.call) : v.at_us;
+    } else S.failT = v.at_us;
+  }
+  const keys = [...new Set(S.ops.map((o) => o.key))].sort();
+  if (!keys.includes(S.key)) S.key = keys[0] || null;
+  if (S.lin) S.key = S.lin.key;
+  S.runMs = ms;
+  if (!keepT) S.t = 0;
+  S.t = Math.min(S.t, horizon());
+  S.idx = findIdx(S.t);
+  $('#shrinkout').hidden = true;
+  $('#replaynote').textContent = '';
+  setBusy(false);
+  renderAll();
+}
+
+function setBusy(on, label, sub) {
+  S.busy = on;
+  for (const b of document.querySelectorAll('#generate, #hunt, #rerun, #shrink, #replay, #clearfaults')) b.disabled = on;
+  if (on) {
+    $('#vlabel').textContent = label;
+    $('#vsub').textContent = sub || '';
+    $('#verdict').classList.remove('fail');
+    $('#verdict').classList.add('busy');
+  } else $('#verdict').classList.remove('busy');
+}
+function showError(err) {
+  $('#vlabel').textContent = 'Error';
+  $('#vsub').textContent = String(err.message || err);
+}
+
+// ---------------------------------------------------------------- rendering
+
+function renderAll() {
+  renderVerdict();
+  renderFaults();
+  renderKeys();
+  drawSeis(true);
+  renderTime(true);
+  syncHash();
+}
+
+function renderTime(force) {
+  const idx = findIdx(S.t);
+  const changed = idx !== S.idx || force;
+  S.idx = idx;
+  $('#clock').textContent = fmtS(S.t);
+  drawCluster();
+  drawSeis(false);
+  drawHist();
+  if (changed) {
+    renderLog();
+    const st = S.steps[idx];
+    $('#steptext').textContent = st ? st.text : 'start';
+    markPastFaults();
+    queueInspect();
+  }
+}
+
+// Verdict card
+function renderVerdict() {
+  const r = S.report;
+  const card = $('#verdict');
+  card.classList.toggle('fail', r.verdict === 'fail');
+  const v = r.violation;
+  if (r.verdict === 'pass') {
+    $('#vlabel').textContent = 'Correct';
+    $('#vsub').textContent = 'linearizable, no safety violation';
+  } else if (r.verdict === 'fail') {
+    $('#vlabel').textContent = 'Violation';
+    $('#vsub').textContent = KIND_NAMES[v.kind] || v.kind;
+  } else {
+    $('#vlabel').textContent = 'Unknown';
+    $('#vsub').textContent = 'checker budget ran out; this is not a pass';
+  }
+  let detail = v ? v.detail : '';
+  if (r.out_of_model) detail = (detail ? detail + ' ' : '') + 'Outside the fault model: ' + r.out_of_model + '.';
+  $('#vdetail').textContent = detail;
+  const s = r.stats;
+  const items = [
+    ['sim time', fmtS(r.end_us)], ['events', fmtInt(r.events)], ['ran in', Math.round(S.runMs) + ' ms'],
+    ['ops ok', fmtInt(r.ops_completed)], ['ops unsure', fmtInt(r.ops_unknown)], ['leaders', fmtInt(s.leaders_elected)],
+    ['crashes', fmtInt(s.crashes)], ['msgs lost', fmtInt(s.msgs_lost)], ['fsyncs', fmtInt(s.disk_syncs)],
+  ];
+  $('#stats').innerHTML = items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('#fp').textContent = r.fingerprint;
+  $('#tofail').hidden = S.failT == null;
+  $('#shrink').hidden = r.verdict !== 'fail';
+}
+
+// Fault list
+function renderFaults() {
+  const n = S.scenario.nodes;
+  const fs = S.scenario.faults;
+  $('#fcount').textContent = fs.length;
+  if (!fs.length) {
+    $('#faults').innerHTML = '<li class="empty">No faults. Inject some from the cluster view.</li>';
+    return;
+  }
+  $('#faults').innerHTML = fs.map((f, i) =>
+    `<li data-i="${i}"><span class="t" data-t="${f.at_us}" title="Jump here">${(f.at_us / 1e6).toFixed(3)}</span><span>${esc(describeFault(f, n))}</span><button type="button" aria-label="Remove fault" data-del="${i}">&times;</button></li>`
+  ).join('');
+  markPastFaults();
+}
+function markPastFaults() {
+  if (!S.scenario) return;
+  document.querySelectorAll('#faults li[data-i]').forEach((li) => {
+    const f = S.scenario.faults[+li.dataset.i];
+    li.classList.toggle('past', f && f.at_us <= S.t);
+  });
+}
+
+// Event log around the playhead
+function renderLog() {
+  const a = Math.max(0, S.idx - 7), b = Math.min(S.steps.length, a + 16);
+  let html = '';
+  for (let i = a; i < b; i++) {
+    const st = S.steps[i];
+    const cls = [i === S.idx ? 'now' : '', st.kind === 'fault' ? 'fault' : '', st.kind === 'lost' ? 'lost' : ''].join(' ');
+    html += `<li class="${cls}" data-step="${i}"><span class="t">${(st.t / 1e6).toFixed(4)}</span><span>${esc(st.text)}</span></li>`;
+  }
+  $('#log').innerHTML = html || '<li><span></span><span>No events.</span></li>';
+  // Keep the current event in view without scrolling the page itself.
+  const now = $('#log .now'), box = $('#log');
+  if (now) box.scrollTop = Math.max(0, now.offsetTop - box.offsetTop - box.clientHeight / 2);
+}
+
+// ---------------------------------------------------------------- cluster SVG
+
+function layout() {
+  const n = S.scenario.nodes, c = S.scenario.clients;
+  const R = n > 3 ? 160 : 145;
+  const nodes = [...Array(n).keys()].map((i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    return [R * Math.cos(a), R * Math.sin(a) + 6];
+  });
+  const clients = [...Array(c).keys()].map((i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * (i + 0.5)) / Math.max(c, 1) + (n === c ? 0 : 0.2);
+    return [262 * Math.cos(a), 205 * Math.sin(a) + 6];
+  });
+  return { nodes, clients };
+}
+
+function drawCluster() {
+  if (!S.scenario) return;
+  const svg = $('#cluster');
+  const { nodes: P, clients: C } = layout();
+  const n = S.scenario.nodes;
+  const view = viewAt(S.idx);
+  const net = netAt(S.t);
+  const pos = (id) => (id >= 100 ? C[id - 100] : P[id]);
+  let h = '';
+  // Links
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+    const [x1, y1] = P[a], [x2, y2] = P[b];
+    const cut = net.cut(a, b);
+    h += `<line class="link${cut ? ' cut' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    if (cut) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      h += `<path class="cutx" d="M${mx - 6} ${my - 6}l12 12M${mx + 6} ${my - 6}l-12 12"/>`;
+    }
+  }
+  // Clients
+  C.forEach(([x, y], i) => {
+    h += `<g class="client"><rect x="${x - 15}" y="${y - 11}" width="30" height="22" rx="5"/><text x="${x}" y="${y}">c${i}</text></g>`;
+  });
+  // Messages in flight
+  const t = S.t;
+  for (const m of S.msgs) {
+    if (m.sent > t || m.at <= t || m.at === m.sent) continue;
+    const a = pos(m.from), b = pos(m.to);
+    if (!a || !b) continue;
+    const f = (t - m.sent) / (m.at - m.sent);
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const off = m.from < m.to ? 5 : -5;
+    const x = a[0] + dx * f - (dy / len) * off, y = a[1] + dy * f + (dx / len) * off;
+    let cls = 'msg';
+    if (m.fate !== 'delivered' && m.fate !== 'in_flight') cls += ' lost';
+    else if (m.from >= 100 || m.to >= 100) cls += ' client';
+    else if (m.kind === 'vote' || m.kind === 'vote_resp') cls += ' vote';
+    else if (m.kind === 'snap') cls += ' snap';
+    const r = m.kind === 'snap' ? 5.5 : 3.6;
+    h += `<circle class="${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}"><title>${esc(m.text)}</title></circle>`;
+  }
+  // Nodes
+  const maxLast = Math.max(1, ...view.map((v) => v[4]));
+  const leaders = new Map();
+  view.forEach((v, i) => {
+    const [x, y] = P[i];
+    const up = v[0] === 1;
+    const role = ROLE[v[1]];
+    if (up && v[1] === 2) leaders.set(v[2], (leaders.get(v[2]) || []).concat(i));
+    const cls = ['node', up ? role : 'down', S.sel === i ? 'sel' : ''].join(' ');
+    h += `<g class="${cls}" data-node="${i}" tabindex="0" role="button" aria-label="Node ${i}, ${up ? role + ', term ' + v[2] : 'down'}">`;
+    h += `<circle class="halo" cx="${x}" cy="${y}" r="41"/><circle class="body" cx="${x}" cy="${y}" r="33"/>`;
+    h += `<text class="nlabel" x="${x}" y="${y}">${nodeName(i)}</text>`;
+    const below = y + 48;
+    if (up) {
+      h += `<text class="nsub" x="${x}" y="${below}">term ${v[2]}</text>`;
+      const w = 64, lw = (w * v[4]) / maxLast, cw = (w * Math.min(v[3], v[4])) / maxLast;
+      h += `<rect class="meter" x="${x - w / 2}" y="${below + 8}" width="${w}" height="4" rx="2"/>`;
+      h += `<rect class="meter-last" x="${x - w / 2}" y="${below + 8}" width="${lw.toFixed(1)}" height="4" rx="2"/>`;
+      h += `<rect class="meter-commit" x="${x - w / 2}" y="${below + 8}" width="${cw.toFixed(1)}" height="4" rx="2"/>`;
+      h += `<text class="nsub" x="${x}" y="${below + 26}">${v[3]}/${v[4]}</text>`;
+    } else {
+      h += `<text class="nsub" x="${x}" y="${below}">down</text>`;
+    }
+    if (net.drift[i]) h += `<text class="drift" x="${x}" y="${y - 46}">${net.drift[i] > 0 ? '+' : ''}${fmtInt(net.drift[i])} ppm</text>`;
+    h += '</g>';
+  });
+  // Two leaders in one term is an election safety violation; say so on the diagram.
+  for (const [term, ls] of leaders) {
+    if (ls.length > 1) h += `<text class="banner" x="0" y="0">two leaders in term ${term}: ${ls.map(nodeName).join(', ')}</text>`;
+  }
+  // Legend
+  const lg = [['msg', 'replication'], ['msg vote', 'vote'], ['msg client', 'client'], ['msg lost', 'lost']];
+  h += '<g class="legend">' + lg.map(([c, l], i) => `<circle class="${c}" cx="-288" cy="${-222 + i * 16}" r="3.6"/><text x="-279" y="${-222 + i * 16}">${l}</text>`).join('') + '</g>';
+  const extra = [];
+  if (net.drop) extra.push(`loss ${(net.drop / 1e4).toFixed(0)}%`);
+  if (net.dup) extra.push(`dup ${(net.dup / 1e4).toFixed(0)}%`);
+  if (extra.length) h += `<text class="banner" x="250" y="-222">${extra.join('  ')}</text>`;
+  svg.innerHTML = h;
+}
+
+// ---------------------------------------------------------------- seismograph canvas
+
+let seisStatic = null;
+function drawSeis(rebuild) {
+  const cv = $('#seis');
+  if (!S.scenario) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = 150;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); rebuild = true; }
+  cv.height = H * dpr;
+  const g = cv.getContext('2d');
+  const left = 30, right = 8, top = 16, bottom = 18;
+  const x = (t) => left + ((W - left - right) * t) / horizon();
+  if (rebuild || !seisStatic) seisStatic = buildSeis(W, H, dpr, left, right, top, bottom);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.drawImage(seisStatic, 0, 0);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const px = x(S.t);
+  g.strokeStyle = css('--ink');
+  g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(px, 4); g.lineTo(px, H - bottom + 2); g.stroke();
+  g.fillStyle = css('--ink');
+  g.beginPath(); g.moveTo(px - 5, 2); g.lineTo(px + 5, 2); g.lineTo(px, 8); g.fill();
+}
+
+function buildSeis(W, H, dpr, left, right, top, bottom) {
+  const off = document.createElement('canvas');
+  off.width = Math.round(W * dpr); off.height = H * dpr;
+  const g = off.getContext('2d');
+  g.scale(dpr, dpr);
+  const c = { ink: css('--ink'), ink2: css('--ink2'), muted: css('--muted'), faint: css('--faint'), line: css('--line'), grid: css('--grid'), fault: css('--fault') };
+  const n = S.scenario.nodes;
+  const T = horizon();
+  const x = (t) => left + ((W - left - right) * t) / T;
+  const rowH = (H - top - bottom) / n;
+  g.font = '11px "Geist Mono", ui-monospace, monospace';
+  // Grid: one line per second.
+  g.strokeStyle = c.grid; g.lineWidth = 1;
+  g.fillStyle = c.faint; g.textAlign = 'center';
+  const tickUs = T > 2e6 ? 1e6 : T > 500_000 ? 100_000 : 50_000;
+  for (let k = 0; k * tickUs <= T; k++) {
+    const px = Math.round(x(k * tickUs)) + 0.5;
+    g.beginPath(); g.moveTo(px, top - 4); g.lineTo(px, H - bottom); g.stroke();
+    g.fillText(tickUs >= 1e6 ? k + 's' : ((k * tickUs) / 1e6).toFixed(1) + 's', px, H - 4);
+  }
+  // Per node: down periods, leader periods, activity trace.
+  const bucket = 2;
+  const cols = Math.ceil((W - left - right) / bucket) + 1;
+  const act = [...Array(n)].map(() => new Float32Array(cols));
+  for (const m of S.msgs) {
+    if (m.from >= 100) continue;
+    const k = Math.floor((x(m.sent) - left) / bucket);
+    if (k >= 0 && k < cols && m.from < n) act[m.from][k]++;
+  }
+  for (let i = 0; i < n; i++) {
+    const y0 = top + rowH * i, yc = y0 + rowH / 2;
+    g.fillStyle = c.muted; g.textAlign = 'left';
+    g.fillText(nodeName(i), 2, yc + 4);
+    // Segments from views.
+    let segStart = 0, cur = S.views[0][i];
+    const flush = (tEnd, v) => {
+      const a = x(segStart), b = x(tEnd);
+      if (!v[0]) {
+        g.fillStyle = c.grid; g.fillRect(a, y0 + 3, Math.max(1, b - a), rowH - 6);
+        g.strokeStyle = c.line; g.lineWidth = 1;
+        for (let hx = a - rowH; hx < b; hx += 5) {
+          g.beginPath(); g.moveTo(Math.max(a, hx), Math.min(y0 + rowH - 3, y0 + 3 + (Math.max(a, hx) - hx))); g.lineTo(Math.min(b, hx + rowH), Math.max(y0 + 3, y0 + rowH - 3 - (hx + rowH - Math.min(b, hx + rowH)))); g.stroke();
+        }
+      } else if (v[1] === 2) {
+        g.fillStyle = c.ink; g.fillRect(a, y0 + rowH - 5, Math.max(1.5, b - a), 3);
+        if (b - a > 22) { g.fillStyle = c.muted; g.textAlign = 'left'; g.font = '9.5px "Geist Mono", monospace'; g.fillText('t' + v[2], a + 2, y0 + rowH - 8); g.font = '11px "Geist Mono", ui-monospace, monospace'; }
+      } else if (v[1] === 1) {
+        g.fillStyle = c.faint; g.fillRect(a, y0 + rowH - 4, Math.max(1.5, b - a), 1.5);
+      }
+    };
+    for (let s = 0; s < S.steps.length; s++) {
+      const v = S.views[s + 1][i];
+      if (v !== cur && (v[0] !== cur[0] || v[1] !== cur[1] || v[2] !== cur[2])) {
+        flush(S.steps[s].t, cur);
+        segStart = S.steps[s].t; cur = v;
+      } else cur = v;
+    }
+    flush(T, cur);
+    // Activity: alternate above and below the centre line like a seismograph pen.
+    g.strokeStyle = c.ink2; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(left, yc);
+    const amp = rowH * 0.36;
+    for (let k = 0; k < cols; k++) {
+      const a = act[i][k];
+      const dy = a ? Math.min(amp, 2 + Math.sqrt(a) * 3) * (k % 2 ? 1 : -1) : 0;
+      g.lineTo(left + k * bucket, yc + dy);
+    }
+    g.stroke();
+  }
+  // Faults
+  g.strokeStyle = c.fault; g.fillStyle = c.fault; g.lineWidth = 1;
+  for (const f of S.scenario.faults) {
+    const px = Math.round(x(f.at_us)) + 0.5;
+    g.globalAlpha = 0.35;
+    g.beginPath(); g.moveTo(px, top - 2); g.lineTo(px, H - bottom); g.stroke();
+    g.globalAlpha = 1;
+    g.beginPath(); g.moveTo(px - 3, top - 8); g.lineTo(px + 3, top - 8); g.lineTo(px, top - 3); g.fill();
+  }
+  // Violation
+  if (S.failT != null) {
+    const px = x(S.failT);
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(px, top - 2); g.lineTo(px, H - bottom); g.stroke();
+    g.font = '500 10.5px "Geist Mono", monospace';
+    g.textAlign = px > W - 80 ? 'right' : 'left';
+    g.fillText('violation', px + (px > W - 80 ? -5 : 5), top - 4);
+  }
+  return off;
+}
+
+// ---------------------------------------------------------------- history lanes
+
+function renderKeys() {
+  const keys = [...new Set(S.ops.map((o) => o.key))].sort();
+  $('#keys').innerHTML = keys.map((k) => {
+    const bad = S.lin && S.lin.key === k;
+    return `<button type="button" role="tab" data-key="${esc(k)}" aria-selected="${k === S.key}" class="${bad ? 'bad' : ''}">${esc(k)}</button>`;
+  }).join('');
+  renderTrace();
+}
+
+function drawHist() {
+  const svg = $('#hist');
+  if (!S.scenario) return;
+  const W = svg.clientWidth || 800;
+  const nc = S.scenario.clients;
+  const laneH = 28, top = 6, axisH = 20, left = 34;
+  const H = top + nc * laneH + axisH;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  const span = S.zoomUs;
+  const t0 = Math.max(0, Math.min(S.t - span / 2, horizon() - span));
+  const t1 = t0 + span;
+  const x = (t) => left + ((W - left - 8) * (t - t0)) / span;
+  $('#zlabel').textContent = span >= 1e6 ? (span / 1e6).toFixed(1) + ' s' : Math.round(span / 1000) + ' ms';
+  let h = '';
+  for (let c = 0; c < nc; c++) {
+    const y = top + c * laneH;
+    h += `<rect class="lane" x="${left}" y="${y + 3}" width="${W - left - 8}" height="${laneH - 6}" rx="4"/>`;
+    h += `<text class="lanelabel" x="4" y="${y + laneH / 2}">c${c}</text>`;
+  }
+  const isBadKey = S.lin && S.lin.key === S.key;
+  for (const op of S.ops) {
+    if (op.key !== S.key) continue;
+    const end = op.ret != null ? op.ret : horizon();
+    if (end < t0 || op.call > t1) continue;
+    const a = Math.max(left, x(op.call)), b = Math.min(W - 8, x(end));
+    const y = top + op.client * laneH + 5;
+    const ord = isBadKey ? S.order.get(op.id) : undefined;
+    const stuck = isBadKey && S.lin.stuck === op.id;
+    const cls = ['op', op.kind === 'get' ? 'read' : '', op.ret == null ? 'pending' : '', ord ? 'lin' : '', stuck ? 'stuck' : ''].join(' ');
+    const { verb, v } = opText(op);
+    const label = `${verb} ${v}`;
+    h += `<g class="${cls}" data-op="${op.id}"><title>#${op.id} ${esc(opLong(op))}, ${fmtMs(op.call)} to ${op.ret != null ? fmtMs(op.ret) : 'never'}</title>`;
+    h += `<rect x="${a.toFixed(1)}" y="${y}" width="${Math.max(2, b - a).toFixed(1)}" height="${laneH - 10}" rx="3"/>`;
+    if (b - a > label.length * 6.4 + 8) h += `<text x="${(a + 5).toFixed(1)}" y="${y + (laneH - 10) / 2}">${esc(label)}</text>`;
+    if (ord || stuck) {
+      const tag = stuck ? '!' : String(ord);
+      h += `<text class="ord" x="${(b - 4 - tag.length * 5.6).toFixed(1)}" y="${y - 0.5}" dy="-1">${tag}</text>`;
+    }
+    h += '</g>';
+  }
+  // Axis
+  const yAxis = top + nc * laneH + 4;
+  h += `<line class="axis" x1="${left}" x2="${W - 8}" y1="${yAxis}" y2="${yAxis}"/>`;
+  const stepUs = span > 2e6 ? 500_000 : span > 800_000 ? 200_000 : span > 300_000 ? 50_000 : 20_000;
+  for (let t = Math.ceil(t0 / stepUs) * stepUs; t <= t1; t += stepUs) {
+    h += `<text class="tick" x="${x(t).toFixed(1)}" y="${yAxis + 12}">${(t / 1e6).toFixed(stepUs < 100_000 ? 2 : 1)}</text>`;
+  }
+  const px = x(S.t);
+  h += `<line class="ph" x1="${px}" x2="${px}" y1="${top}" y2="${yAxis}"/>`;
+  svg.innerHTML = h;
+}
+
+function renderTrace() {
+  const el = $('#trace');
+  const note = $('#histnote');
+  if (!S.lin || S.lin.key !== S.key) {
+    el.innerHTML = '';
+    note.textContent = S.report && S.report.verdict === 'pass' ? 'every key has a legal order' : '';
+    return;
+  }
+  note.textContent = 'numbers show the checker\'s deepest legal order';
+  const stuck = S.ops[S.lin.stuck];
+  const last = S.lin.partial.length ? S.lin.partial[S.lin.partial.length - 1][1] : null;
+  const rows = S.lin.partial.map(([id, st], i) => {
+    const op = S.ops[id];
+    const { verb, v } = opText(op);
+    return `<li data-op="${id}"><span class="n">${i + 1}</span><span>c${op.client} ${verb} ${esc(v)}</span><span class="s" title="${esc(st ?? 'nil')}">${esc(st ?? 'nil')}</span></li>`;
+  }).join('');
+  const { verb: sv, v: svv } = opText(stuck);
+  el.innerHTML = `
+    <div>
+      <h3>Legal order the checker found for ${esc(S.lin.key)} (op, value after)</h3>
+      <ol>${rows}<li class="stuck" data-op="${stuck.id}"><span class="n">!</span><span>c${stuck.client} ${sv} ${esc(svv)}</span><span class="s">no legal place</span></li></ol>
+    </div>
+    <div>
+      <h3>Why this is a violation</h3>
+      <p><strong>${esc(opLong(stuck))}</strong>, called at ${fmtMs(stuck.call)} and answered at ${stuck.ret != null ? fmtMs(stuck.ret) : 'no time'}.</p>
+      <p>The checker tried every order of the ${fmtInt(S.lin.ops)} operations on this key that respects real time. The longest legal prefix has ${S.lin.partial.length} operations and leaves ${esc(S.lin.key)} = ${last == null ? 'nil' : '"' + esc(last) + '"'}. No order lets op #${stuck.id} return what it returned, so no single copy of the data could have produced this history.</p>
+      <p class="hint">Search: ${fmtInt(S.lin.steps)} steps over ${S.lin.keys} keys.</p>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- inspector
+
+let inspectTimer = null, inspectSeq = 0;
+function queueInspect() {
+  if (S.sel == null || !S.scenario) return;
+  renderInspectorQuick();
+  clearTimeout(inspectTimer);
+  if (S.playing) return;
+  inspectTimer = setTimeout(inspect, 120);
+}
+function renderInspectorQuick() {
+  const v = viewAt(S.idx)[S.sel];
+  if (!v) return;
+  $('#insname').textContent = nodeName(S.sel);
+}
+async function inspect() {
+  const seq = ++inspectSeq;
+  const e = S.idx >= 0 ? S.steps[S.idx].e : 0;
+  let st;
+  try {
+    st = await rpc('stateAt', { scenario: S.scenario, events: e });
+  } catch (err) { return; }
+  if (seq !== inspectSeq) return;
+  const nd = st.nodes[S.sel];
+  if (!nd) return;
+  const body = $('#insbody');
+  if (!nd.up) {
+    body.innerHTML = `<dl class="kvs"><div><dt>state</dt><dd>down</dd></div><div><dt>term on disk</dt><dd>${nd.term ?? '-'}</dd></div><div><dt>log on disk</dt><dd>${nd.durable_last ?? '-'}</dd></div></dl>
+      <p class="hint">Whatever was on disk at the crash is all this node keeps. Restart it to see it recover.</p>
+      <div class="actions"><button type="button" class="small" data-act="restart">Restart ${nodeName(S.sel)}</button></div>`;
+    return;
+  }
+  const last = nd.log.length ? nd.log[nd.log.length - 1][0] : nd.snapshot;
+  const kv = [
+    ['role', nd.role], ['term', nd.term], ['voted for', nd.voted_for == null ? '-' : nodeName(nd.voted_for)],
+    ['commit', nd.commit], ['applied', nd.applied], ['last', last],
+    ['on disk', nd.durable_last], ['snapshot', nd.snapshot], ['config', '{' + nd.config.map(nodeName).join(',') + '}'],
+  ];
+  if (nd.clock_ppm) kv.push(['clock', (nd.clock_ppm > 0 ? '+' : '') + fmtInt(nd.clock_ppm) + ' ppm']);
+  if (nd.lease_reads) kv.push(['lease reads', nd.lease_reads]);
+  let logHtml = '';
+  for (const [i, term, what] of nd.log.slice().reverse()) {
+    const cls = [i > nd.commit ? 'uncommitted' : '', i > nd.durable_last ? 'volatile' : '', i === nd.commit ? 'commitline' : ''].join(' ');
+    logHtml += `<div class="${cls}" title="${i > nd.durable_last ? 'not yet on disk' : i > nd.commit ? 'not committed' : 'committed'}"><span class="i">${i}</span><span>t${term}</span><span>${esc(what)}</span></div>`;
+  }
+  const kvRows = nd.kv.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('');
+  body.innerHTML = `<dl class="kvs">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <div class="loglist" aria-label="Log, newest first">${logHtml || '<div><span></span><span></span><span>empty log</span></div>'}</div>
+    <p class="hint">Newest first. Grey: not committed. Red: not on disk yet, lost on power failure.</p>
+    <div class="kvtable">${kvRows}</div>
+    <div class="actions">
+      <button type="button" class="small danger" data-act="crash" data-disk="clean">Crash</button>
+      <button type="button" class="small danger" data-act="crash" data-disk="lose_unsynced">Power loss</button>
+      <button type="button" class="small danger" data-act="crash" data-disk="torn_unsynced">Torn write</button>
+      <button type="button" class="small danger" data-act="isolate">Isolate</button>
+      <button type="button" class="small danger" data-act="drift">Clock +5000 ppm</button>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- fault injection
+
+function inject(f) {
+  if (!S.scenario || S.busy) return;
+  const at = Math.max(1, Math.round(S.t));
+  const fault = { at_us: at, ...f };
+  const fs = S.scenario.faults.slice();
+  let i = fs.findIndex((x) => x.at_us > at);
+  if (i < 0) i = fs.length;
+  fs.splice(i, 0, fault);
+  runScenario({ ...S.scenario, faults: fs }, { keepT: true });
+}
+
+// ---------------------------------------------------------------- transport
+
+let lastFrame = 0;
+function play(on) {
+  S.playing = on;
+  $('#play').setAttribute('aria-label', on ? 'Pause' : 'Play');
+  $('#play svg').innerHTML = on ? '<path class="ip" d="M6 4h3v12H6zM11 4h3v12h-3z"/>' : '<path class="ip" d="M6 4v12l10-6z"/>';
+  if (on) {
+    if (S.t >= horizon()) S.t = 0;
+    lastFrame = performance.now();
+    requestAnimationFrame(tick);
+  } else queueInspect();
+}
+function tick(now) {
+  if (!S.playing) return;
+  const dt = Math.min(64, now - lastFrame);
+  lastFrame = now;
+  S.t = Math.min(horizon(), S.t + dt * 1000 * S.speed);
+  renderTime(false);
+  if (S.t >= horizon()) { play(false); return; }
+  requestAnimationFrame(tick);
+}
+function seekStep(i) {
+  i = Math.max(-1, Math.min(S.steps.length - 1, i));
+  S.t = i < 0 ? 0 : S.steps[i].t;
+  renderTime(true);
+}
+// Lin violations show best a little before the stuck op returns; safety violations at the instant.
+function jumpFail() {
+  if (S.failT == null) return;
+  seek(S.report.violation.kind === 'linearizability' ? Math.max(0, S.failT - S.zoomUs / 4) : S.failT);
+}
+function seek(t) {
+  S.t = Math.max(0, Math.min(horizon(), t));
+  renderTime(false);
+}
+
+// ---------------------------------------------------------------- controls
+
+function readControls() {
+  return {
+    seed: Math.max(0, parseInt($('#seed').value, 10) || 0),
+    bug: $('#bug').value || null,
+    profile: $('#profile').value || null,
+  };
+}
+async function generate() {
+  const c = readControls();
+  play(false);
+  let sc;
+  try {
+    sc = await rpc('random', c);
+  } catch (err) { showError(err); return; }
+  await runScenario(sc);
+  updateBugNote();
+}
+async function hunt() {
+  const c = readControls();
+  play(false);
+  setBusy(true, 'Hunting', 'trying seeds');
+  const from = c.seed;
+  const count = 400;
+  let found;
+  try {
+    found = await rpc('hunt', { from, count, bug: c.bug, profile: c.profile }, (p) => {
+      $('#vsub').textContent = `seed ${fmtInt(p.seed)}: ${p.verdict}`;
+      $('#huntnote').textContent = `Tried ${fmtInt(p.seed - from + 1)} of ${count} seeds.`;
+    });
+  } catch (err) { setBusy(false); showError(err); return; }
+  setBusy(false);
+  if (!found) {
+    $('#huntnote').textContent = `No failure in seeds ${fmtInt(from)} to ${fmtInt(from + count - 1)}. Some bugs need thousands of seeds; try a known failure.`;
+    $('#seed').value = from + count;
+    if (S.report) renderVerdict();
+    return;
+  }
+  $('#seed').value = found.seed;
+  $('#huntnote').textContent = `Seed ${fmtInt(found.seed)} fails after ${fmtInt(found.seed - from + 1)} tries.`;
+  await runScenario(found.scenario);
+  if (S.failT != null) jumpFail();
+}
+async function loadPreset(bug, seed) {
+  $('#bug').value = bug;
+  $('#profile').value = '';
+  $('#seed').value = seed;
+  document.querySelectorAll('#presets button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bug === bug)));
+  await generate();
+  if (S.failT != null) jumpFail();
+}
+function updateBugNote() {
+  const b = $('#bug').value;
+  $('#bugnote').textContent = b ? BUGS[b] : 'The correct build. It should survive every fault the nemesis throws at it.';
+}
+async function doShrink() {
+  play(false);
+  const before = S.scenario;
+  setBusy(true, 'Shrinking', 'delta debugging the fault schedule');
+  let r;
+  try {
+    r = await rpc('shrink', { scenario: before, max_runs: 250 });
+  } catch (err) { setBusy(false); showError(err); return; }
+  setBusy(false);
+  renderVerdict();
+  const out = $('#shrinkout');
+  out.hidden = false;
+  const row = (name, a, b) => `<tr><td>${name}</td><td>${a}</td><td>${b}</td></tr>`;
+  out.innerHTML = `<table><thead><tr><th>Same ${esc(KIND_NAMES[r.kind] || r.kind)} violation</th><th>before</th><th>after</th></tr></thead><tbody>
+    ${row('faults', r.faults_before, r.faults_after)}
+    ${row('events', fmtInt(r.events_before), fmtInt(r.events_after))}
+    ${row('sim time', fmtS(r.horizon_before_us), fmtS(r.horizon_after_us))}
+    ${row('clients', before.clients, r.minimal.clients)}
+    ${row('keys', before.keys, r.minimal.keys)}
+    </tbody></table>
+    <p class="hint">${fmtInt(r.runs)} candidate runs. Every one that counted failed with the same violation class.</p>
+    <div class="row2"><button type="button" class="primary small" id="loadmin">Load the minimal run</button></div>`;
+  $('#loadmin').onclick = async () => {
+    await runScenario(r.minimal);
+    if (S.failT != null) jumpFail();
+  };
+}
+async function replay() {
+  const fp = S.report.fingerprint;
+  $('#replaynote').textContent = 'Replaying from scratch.';
+  const r = await rpc('fingerprint', S.scenario);
+  $('#replaynote').textContent = r.fingerprint === fp
+    ? `Replayed ${fmtInt(r.events)} events from scratch: identical fingerprint.`
+    : `Fingerprint differs: ${r.fingerprint}. That would be a determinism bug.`;
+}
+
+function syncHash() {
+  const c = readControls();
+  const p = new URLSearchParams();
+  p.set('seed', c.seed);
+  if (c.bug) p.set('bug', c.bug);
+  if (c.profile) p.set('profile', c.profile);
+  history.replaceState(null, '', '#' + p.toString());
+}
+
+// ---------------------------------------------------------------- catch-rate table
+
+async function loadSweep() {
+  let d;
+  try {
+    const r = await fetch('./sweep.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error();
+    d = await r.json();
+  } catch {
+    $('#sweepnote').textContent = 'Sweep results appear here after the sweep workflow runs.';
+    $('#rates').hidden = true;
+    return;
+  }
+  const runs = d.bugs[0] ? d.bugs[0].runs : 0;
+  $('#sweepnote').textContent = `${fmtInt(runs)} random seeds per bug, run in ${d.runner} on ${d.date}. Click a seed to load it.`;
+  const rows = d.bugs.map((b) => {
+    const kinds = Object.keys(b.by_kind).map((k) => KIND_NAMES[k] || k).join(', ') || '-';
+    const seed = b.first_failing_seeds[0];
+    const pct = (b.catch_rate * 100);
+    return `<tr><td>${esc(b.bug)}</td><td>${pct >= 1 ? pct.toFixed(1) : pct.toFixed(2)}% <span class="hint">(${fmtInt(b.failed)})</span></td><td>${esc(kinds)}${seed != null ? ` <button type="button" data-preset="${esc(b.bug)}:${seed}">seed ${seed}</button>` : ''}</td></tr>`;
+  });
+  for (const c of d.correct) {
+    rows.push(`<tr class="correct"><td>correct, ${esc(c.profile)}</td><td>${fmtInt(c.failed)} of ${fmtInt(c.runs)}</td><td>${c.failed ? 'failures' : 'no violation'}</td></tr>`);
+  }
+  $('#rates tbody').innerHTML = rows.join('');
+}
+
+// ---------------------------------------------------------------- events
+
+function bind() {
+  $('#generate').onclick = generate;
+  $('#hunt').onclick = hunt;
+  $('#rerun').onclick = () => runScenario(S.scenario, { keepT: true });
+  $('#clearfaults').onclick = () => runScenario({ ...S.scenario, faults: [] }, { keepT: true });
+  $('#dice').onclick = () => { $('#seed').value = Math.floor(Math.random() * 100000); generate(); };
+  $('#bug').onchange = updateBugNote;
+  $('#seed').onkeydown = (e) => { if (e.key === 'Enter') generate(); };
+  $('#shrink').onclick = doShrink;
+  $('#replay').onclick = replay;
+  $('#tofail').onclick = () => { play(false); jumpFail(); };
+  $('#play').onclick = () => play(!S.playing);
+  $('#back').onclick = () => { play(false); seekStep(S.idx - 1); };
+  $('#fwd').onclick = () => { play(false); seekStep(S.idx + 1); };
+  $('#speed').onchange = (e) => { S.speed = +e.target.value; };
+  $('#zin').onclick = () => { S.zoomUs = Math.max(50_000, S.zoomUs / 2); drawHist(); };
+  $('#zout').onclick = () => { S.zoomUs = Math.min(horizon(), S.zoomUs * 2); drawHist(); };
+
+  $('#presets').innerHTML = PRESETS.map(([b, s]) => `<button type="button" data-bug="${b}" data-seed="${s}" aria-pressed="false" title="${esc(BUGS[b])}">${b} ${s}</button>`).join('');
+  $('#presets').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (b && !S.busy) loadPreset(b.dataset.bug, +b.dataset.seed);
+  };
+  $('#rates').onclick = (e) => {
+    const b = e.target.closest('button[data-preset]');
+    if (!b || S.busy) return;
+    const [bug, seed] = b.dataset.preset.split(':');
+    $('#lab').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
+    loadPreset(bug, +seed);
+  };
+
+  $('#faults').onclick = (e) => {
+    const del = e.target.closest('button[data-del]');
+    if (del && !S.busy) {
+      const fs = S.scenario.faults.filter((_, i) => i !== +del.dataset.del);
+      runScenario({ ...S.scenario, faults: fs }, { keepT: true });
+      return;
+    }
+    const t = e.target.closest('[data-t]');
+    if (t) { play(false); seek(+t.dataset.t); }
+  };
+  $('#log').onclick = (e) => {
+    const li = e.target.closest('li[data-step]');
+    if (li) { play(false); seekStep(+li.dataset.step); }
+  };
+
+  const pick = (e) => {
+    const g = e.target.closest('[data-node]');
+    if (!g) return;
+    S.sel = +g.dataset.node;
+    drawCluster();
+    $('#insname').textContent = nodeName(S.sel);
+    $('#insbody').innerHTML = '<p class="hint">Reading node state.</p>';
+    clearTimeout(inspectTimer);
+    inspect();
+    if (matchMedia('(max-width: 820px)').matches) $('#inspector').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+  };
+  $('#cluster').addEventListener('click', pick);
+  $('#cluster').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); } });
+
+  $('#insbody').onclick = (e) => {
+    const b = e.target.closest('button[data-act]');
+    if (!b || S.sel == null) return;
+    const node = S.sel;
+    const act = b.dataset.act;
+    if (act === 'crash') inject({ kind: 'crash', node, disk: b.dataset.disk });
+    else if (act === 'restart') inject({ kind: 'restart', node });
+    else if (act === 'isolate') inject({ kind: 'isolate', node });
+    else if (act === 'drift') inject({ kind: 'drift', node, ppm: 5000 });
+  };
+  document.querySelector('.netbar').onclick = (e) => {
+    const b = e.target.closest('button[data-net]');
+    if (!b) return;
+    const n = S.scenario.nodes;
+    switch (b.dataset.net) {
+      case 'heal': inject({ kind: 'heal' }); break;
+      case 'split': {
+        // A minority side starting at the selected node (or n0); the rest keep a majority.
+        const minority = [...Array(Math.floor((n - 1) / 2)).keys()].map((i) => ((S.sel ?? 0) + i) % n);
+        inject({ kind: 'partition', groups: [minority] });
+        break;
+      }
+      case 'drop': inject({ kind: 'drop', ppm: 300000 }); break;
+      case 'dup': inject({ kind: 'duplicate', ppm: 200000 }); break;
+      case 'crash_leader': inject({ kind: 'crash_leader', disk: 'lose_unsynced' }); break;
+      case 'isolate_leader': inject({ kind: 'isolate_leader' }); break;
+    }
+  };
+
+  $('#hist').addEventListener('click', (e) => {
+    const g = e.target.closest('[data-op]');
+    if (g) { play(false); seek(S.ops[+g.dataset.op].call); }
+  });
+  $('#trace').addEventListener('click', (e) => {
+    const li = e.target.closest('[data-op]');
+    if (li) { play(false); seek(S.ops[+li.dataset.op].call); }
+  });
+  $('#keys').onclick = (e) => {
+    const b = e.target.closest('button[data-key]');
+    if (b) { S.key = b.dataset.key; renderKeys(); drawHist(); }
+  };
+
+  // Scrubbing on the seismograph.
+  const cv = $('#seis');
+  const tAt = (e) => {
+    const r = cv.getBoundingClientRect();
+    return ((e.clientX - r.left - 30) / (r.width - 38)) * horizon();
+  };
+  let dragging = false;
+  cv.addEventListener('pointerdown', (e) => { dragging = true; cv.setPointerCapture(e.pointerId); play(false); seek(tAt(e)); });
+  cv.addEventListener('pointermove', (e) => { if (dragging) seek(tAt(e)); });
+  const up = () => { if (dragging) { dragging = false; renderTime(true); } };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, select, textarea') || e.metaKey || e.ctrlKey) return;
+    if (e.key === ' ' && !e.target.closest('button, [role="button"]')) { e.preventDefault(); play(!S.playing); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); play(false); seekStep(S.idx + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); play(false); seekStep(S.idx - 1); }
+  });
+
+  // Theme
+  const root = document.documentElement;
+  try { const saved = localStorage.getItem('fl-theme'); if (saved) root.dataset.theme = saved; } catch {}
+  $('#theme').onclick = () => {
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('fl-theme', root.dataset.theme); } catch {}
+    redrawAll();
+  };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawAll);
+  new ResizeObserver(() => redrawAll()).observe($('#seis'));
+  new ResizeObserver(() => drawHist()).observe($('#hist'));
+}
+function redrawAll() {
+  if (!S.scenario) return;
+  drawSeis(true);
+  drawHist();
+  drawCluster();
+}
+
+// ---------------------------------------------------------------- start
+
+async function start() {
+  const meta = await rpc('meta', {});
+  $('#bug').innerHTML = '<option value="">None (correct build)</option>' + meta.bugs.map((b) => `<option value="${b}">${b}</option>`).join('');
+  const p = new URLSearchParams(location.hash.slice(1));
+  $('#seed').value = p.get('seed') ?? 5;
+  $('#bug').value = p.has('seed') ? (p.get('bug') || '') : 'stale_leader_read';
+  $('#profile').value = p.get('profile') || '';
+  updateBugNote();
+  S.speed = +$('#speed').value;
+  bind();
+  loadSweep();
+  await generate();
+}
+start().catch(showError);

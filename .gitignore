@@ -2,3 +2,4 @@ target/
 web/pkg/
 *.wasm
 .DS_Store
+web/sweep.json
