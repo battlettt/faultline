@@ -152,6 +152,9 @@ pub fn call(cmd: u32, input: &str) -> String {
                 "verdict": r.verdict,
                 "fingerprint": r.fingerprint,
                 "events": r.events,
+                "ops_completed": r.ops_completed,
+                "ops_unknown": r.ops_unknown,
+                "leaders": r.stats.leaders_elected,
                 "violation": r.violation,
                 "out_of_model": r.out_of_model,
             }))

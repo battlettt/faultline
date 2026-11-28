@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5.2.5/600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/500.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2318181b'/%3E%3Cpath d='M3 18h6l3-9 4 15 3-11 2 5h8' fill='none' stroke='%23ff5a3c' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -41,6 +41,14 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3"/><circle cx="7" cy="7" r="1.2"/><circle cx="13" cy="13" r="1.2"/><circle cx="10" cy="10" r="1.2"/></svg>
         </button>
       </div>
+    </div>
+    <div class="field">
+      <label for="protocol">Protocol</label>
+      <select id="protocol">
+        <option value="">As the bug needs (Raft unless VR)</option>
+        <option value="raft">Raft</option>
+        <option value="vr">Viewstamped Replication</option>
+      </select>
     </div>
     <div class="field">
       <label for="bug">Planted bug</label>
@@ -128,7 +136,9 @@
       <div class="row2">
         <button id="tofail" class="ghost small" type="button" hidden>Jump to violation</button>
         <button id="shrink" class="ghost small" type="button" hidden>Shrink</button>
+        <button id="compare" class="ghost small" type="button">Same faults under VR</button>
       </div>
+      <table class="rates compare" id="cmp" hidden><thead><tr><th>Protocol</th><th>Verdict</th><th>Ops ok</th><th>Unsure</th><th>Leaders</th></tr></thead><tbody></tbody></table>
       <div id="shrinkout" class="shrinkout" hidden></div>
     </div>
 
@@ -192,6 +202,6 @@
   <p class="foot">No server. Everything on this page runs in your browser from one WebAssembly file. <a href="https://github.com/battlettt/faultline">Read the code and the limits.</a></p>
 </section>
 
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

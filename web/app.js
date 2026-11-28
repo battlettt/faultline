@@ -9,7 +9,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- worker RPC
 
-const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=4', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -39,11 +39,15 @@ const BUGS = {
   stale_snapshot: 'A follower installs a snapshot older than what it already committed, rolling its state machine backwards.',
   no_dedup: 'The state machine applies retried commands again. When a reply is lost and the client retries, an append lands twice.',
   eager_config: 'Proposes a membership change before an entry of its own term commits, and allows several changes in flight. Old and new majorities stop overlapping.',
+  txn_read_at_receipt: 'Transactions: the leader answers a transaction\'s reads the moment it arrives and logs only the appends, so reads and writes happen at different points. Read skew and lost updates follow.',
+  txn_split_apply: 'Transactions: the leader logs each append as its own entry and sends the rest later, so other transactions see one half done.',
+  vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
 // One seed per bug that the nemesis is known to catch; pinned by a regression test in the repo.
 const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
+  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['vr_skip_recovery', 0],
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update' };
 const KIND_NAMES = { isolation: 'Isolation', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety' };
@@ -310,10 +314,35 @@ function renderVerdict() {
     ['ops ok', fmtInt(r.ops_completed)], ['ops unsure', fmtInt(r.ops_unknown)], ['leaders', fmtInt(s.leaders_elected)],
     ['crashes', fmtInt(s.crashes)], ['msgs lost', fmtInt(s.msgs_lost)], ['fsyncs', fmtInt(s.disk_syncs)],
   ];
-  $('#stats').innerHTML = items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   $('#fp').textContent = r.fingerprint;
   $('#tofail').hidden = S.failT == null;
   $('#shrink').hidden = r.verdict !== 'fail';
+  const vr = S.scenario.protocol === 'vr';
+  $('#compare').textContent = vr ? 'Same faults under Raft' : 'Same faults under VR';
+  $('#cmp').hidden = true;
+  items[5][0] = vr ? 'primaries' : 'leaders';
+  $('#stats').innerHTML = items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+}
+
+const PROTO_NAME = { raft: 'Raft', vr: 'VR' };
+async function compare() {
+  if (!S.scenario || S.busy) return;
+  const mine = S.scenario.protocol === 'vr' ? 'vr' : 'raft';
+  const other = mine === 'vr' ? 'raft' : 'vr';
+  $('#compare').disabled = true;
+  try {
+    const o = await rpc('judge', withProtocol(S.scenario, other));
+    const r = S.report;
+    const row = (name, verdict, ok, unk, leaders) => `<tr><td>${name}</td><td>${verdict}</td><td>${fmtInt(ok)}</td><td>${fmtInt(unk)}</td><td>${fmtInt(leaders)}</td></tr>`;
+    $('#cmp tbody').innerHTML =
+      row(PROTO_NAME[mine], r.verdict, r.ops_completed, r.ops_unknown, r.stats.leaders_elected) +
+      row(PROTO_NAME[other], o.verdict, o.ops_completed, o.ops_unknown, o.leaders);
+    $('#cmp').hidden = false;
+  } catch (err) {
+    $('#replaynote').textContent = `Could not run under ${PROTO_NAME[other]}: ${err.message}`;
+  } finally {
+    $('#compare').disabled = false;
+  }
 }
 
 // Fault list
@@ -425,7 +454,7 @@ function drawCluster() {
     h += `<text class="nlabel" x="${x}" y="${y}">${nodeName(i)}</text>`;
     const below = y + 48;
     if (up) {
-      h += `<text class="nsub" x="${x}" y="${below}">term ${v[2]}</text>`;
+      h += `<text class="nsub" x="${x}" y="${below}">${S.scenario.protocol === 'vr' ? 'view' : 'term'} ${v[2]}</text>`;
       const w = 64, lw = (w * v[4]) / maxLast, cw = (w * Math.min(v[3], v[4])) / maxLast;
       h += `<rect class="meter" x="${x - w / 2}" y="${below + 8}" width="${w}" height="4" rx="2"/>`;
       h += `<rect class="meter-last" x="${x - w / 2}" y="${below + 8}" width="${lw.toFixed(1)}" height="4" rx="2"/>`;
@@ -741,6 +770,12 @@ async function inspect() {
   const nd = st.nodes[S.sel];
   if (!nd) return;
   const body = $('#insbody');
+  if (!nd.up && nd.protocol === 'vr') {
+    body.innerHTML = `<dl class="kvs"><div><dt>state</dt><dd>down</dd></div><div><dt>last view</dt><dd>${nd.term ?? '-'}</dd></div></dl>
+      <p class="hint">VR keeps nothing on disk. On restart this replica runs recovery: it needs answers from a majority, including the current primary, before it may take part again.</p>
+      <div class="actions"><button type="button" class="small" data-act="restart">Restart ${nodeName(S.sel)}</button></div>`;
+    return;
+  }
   if (!nd.up) {
     body.innerHTML = `<dl class="kvs"><div><dt>state</dt><dd>down</dd></div><div><dt>term on disk</dt><dd>${nd.term ?? '-'}</dd></div><div><dt>log on disk</dt><dd>${nd.durable_last ?? '-'}</dd></div></dl>
       <p class="hint">Whatever was on disk at the crash is all this node keeps. Restart it to see it recover.</p>
@@ -748,6 +783,7 @@ async function inspect() {
     return;
   }
   const last = nd.log.length ? nd.log[nd.log.length - 1][0] : nd.snapshot;
+  if (nd.protocol === 'vr') return inspectVr(body, nd, last);
   const kv = [
     ['role', nd.role], ['term', nd.term], ['voted for', nd.voted_for == null ? '-' : nodeName(nd.voted_for)],
     ['commit', nd.commit], ['applied', nd.applied], ['last', last],
@@ -769,6 +805,30 @@ async function inspect() {
       <button type="button" class="small danger" data-act="crash" data-disk="clean">Crash</button>
       <button type="button" class="small danger" data-act="crash" data-disk="lose_unsynced">Power loss</button>
       <button type="button" class="small danger" data-act="crash" data-disk="torn_unsynced">Torn write</button>
+      <button type="button" class="small danger" data-act="isolate">Isolate</button>
+      <button type="button" class="small danger" data-act="drift">Clock +5000 ppm</button>
+    </div>`;
+}
+
+function inspectVr(body, nd, last) {
+  const kv = [
+    ['role', nd.role === 'leader' ? 'primary' : nd.role === 'candidate' ? 'view change' : nd.status === 'recovering' ? 'recovering' : 'backup'],
+    ['view', nd.term], ['normal in', 'v' + nd.last_normal], ['commit', nd.commit], ['applied', nd.applied], ['last op', last],
+    ['primary', nd.leader == null ? '-' : nodeName(nd.leader)], ['replicas', '{' + nd.config.map(nodeName).join(',') + '}'],
+  ];
+  if (nd.clock_ppm) kv.push(['clock', (nd.clock_ppm > 0 ? '+' : '') + fmtInt(nd.clock_ppm) + ' ppm']);
+  let logHtml = '';
+  for (const [i, view, what] of nd.log.slice().reverse()) {
+    const cls = [i > nd.commit ? 'uncommitted' : '', i === nd.commit ? 'commitline' : ''].join(' ');
+    logHtml += `<div class="${cls}" title="${i > nd.commit ? 'not committed' : 'committed'}"><span class="i">${i}</span><span>v${view}</span><span>${esc(what)}</span></div>`;
+  }
+  const kvRows = nd.kv.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('');
+  body.innerHTML = `<dl class="kvs">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <div class="loglist" aria-label="Log, newest first">${logHtml || '<div><span></span><span></span><span>empty log</span></div>'}</div>
+    <p class="hint">Newest first. Grey: not committed. VR keeps nothing on disk: a crash loses the whole log, and the replica must recover from the others before it answers again.</p>
+    <div class="kvtable">${kvRows}</div>
+    <div class="actions">
+      <button type="button" class="small danger" data-act="crash" data-disk="clean">Crash</button>
       <button type="button" class="small danger" data-act="isolate">Isolate</button>
       <button type="button" class="small danger" data-act="drift">Clock +5000 ppm</button>
     </div>`;
@@ -831,14 +891,21 @@ function readControls() {
     seed: Math.max(0, parseInt($('#seed').value, 10) || 0),
     bug: $('#bug').value || null,
     profile: $('#profile').value || null,
+    protocol: $('#protocol').value || null,
   };
+}
+function withProtocol(sc, protocol) {
+  const out = { ...sc };
+  if (protocol === 'vr') out.protocol = 'vr';
+  else if (protocol === 'raft') delete out.protocol;
+  return out;
 }
 async function generate() {
   const c = readControls();
   play(false);
   let sc;
   try {
-    sc = await rpc('random', c);
+    sc = withProtocol(await rpc('random', c), c.protocol);
   } catch (err) { showError(err); return; }
   await runScenario(sc);
   updateBugNote();
@@ -851,7 +918,7 @@ async function hunt() {
   const count = 400;
   let found;
   try {
-    found = await rpc('hunt', { from, count, bug: c.bug, profile: c.profile }, (p) => {
+    found = await rpc('hunt', { from, count, bug: c.bug, profile: c.profile, protocol: c.protocol }, (p) => {
       $('#vsub').textContent = `seed ${fmtInt(p.seed)}: ${p.verdict}`;
       $('#huntnote').textContent = `Tried ${fmtInt(p.seed - from + 1)} of ${count} seeds.`;
     });
@@ -922,6 +989,7 @@ function syncHash() {
   p.set('seed', c.seed);
   if (c.bug) p.set('bug', c.bug);
   if (c.profile) p.set('profile', c.profile);
+  if (c.protocol) p.set('protocol', c.protocol);
   history.replaceState(null, '', '#' + p.toString());
 }
 
@@ -1048,6 +1116,7 @@ function bind() {
     const b = e.target.closest('button');
     if (b && !S.busy) loadPreset(b.dataset.bug, +b.dataset.seed);
   };
+  $('#compare').onclick = compare;
   $('#mcbtns').onclick = (e) => {
     const b = e.target.closest('button[data-mc]');
     if (b) runMc(b.dataset.mc);
@@ -1180,6 +1249,7 @@ async function start() {
   $('#seed').value = p.get('seed') ?? 5;
   $('#bug').value = p.has('seed') ? (p.get('bug') || '') : 'stale_leader_read';
   $('#profile').value = p.get('profile') || '';
+  $('#protocol').value = p.get('protocol') || '';
   updateBugNote();
   S.speed = +$('#speed').value;
   bind();

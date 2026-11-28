@@ -24,9 +24,11 @@ function call(cmd, body) {
 }
 
 // Bug hunt: try seeds until one fails, reporting progress.
-function hunt(id, { from, count, bug, profile }) {
+function hunt(id, { from, count, bug, profile, protocol }) {
   for (let seed = from; seed < from + count; seed++) {
     const scenario = call(CMD.random, { seed, bug, profile });
+    if (protocol === 'vr') scenario.protocol = 'vr';
+    else if (protocol === 'raft') delete scenario.protocol;
     const r = call(CMD.judge, scenario);
     self.postMessage({ id, progress: { seed, events: r.events, verdict: r.verdict } });
     if (r.verdict === 'fail') return { seed, scenario, judged: r };
