@@ -43,8 +43,8 @@ impl Role {
 }
 
 #[derive(Clone, Debug)]
-pub enum Output {
-    Send(Envelope),
+pub enum Output<M = Msg> {
+    Send(Envelope<M>),
     Reply(ClientReply),
     /// The node applied the entry at `index` to its state machine.
     Applied {

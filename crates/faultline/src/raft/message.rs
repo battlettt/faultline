@@ -119,11 +119,13 @@ impl Msg {
     }
 }
 
+/// A message between servers. Generic so other protocols can share the simulator; Raft uses the
+/// default.
 #[derive(Clone, Debug)]
-pub struct Envelope {
+pub struct Envelope<M = Msg> {
     pub from: NodeId,
     pub to: NodeId,
-    pub msg: Msg,
+    pub msg: M,
 }
 
 #[derive(Clone, Debug)]

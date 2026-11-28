@@ -18,8 +18,8 @@ use crate::check::{Violation, ViolationKind};
 use crate::config::RaftConfig;
 use crate::kv::{Mop, Op, Response};
 use crate::raft::message::{ClientReply, ClientRequest, Envelope, Reply};
-use crate::raft::storage::Storage;
 use crate::raft::{ConfigChange, Node, Output, Role};
+use crate::replica::{Replica, WireMsg};
 use crate::rng::Rng;
 use crate::scenario::{Fault, Scenario, Workload};
 use crate::{Index, NodeId, Term};
@@ -46,9 +46,9 @@ pub const LIN_BUDGET: u64 = 4_000_000;
 /// Hard cap on processed events, so a pathological scenario cannot hang the browser.
 pub const MAX_EVENTS: u64 = 3_000_000;
 
-enum Ev {
+enum Ev<M> {
     Msg {
-        env: Envelope,
+        env: Envelope<M>,
         rec: u32,
         dup: bool,
     },
@@ -76,24 +76,24 @@ enum Ev {
     },
 }
 
-struct Queued {
+struct Queued<M> {
     t: u64,
     seq: u64,
-    ev: Ev,
+    ev: Ev<M>,
 }
 
-impl PartialEq for Queued {
+impl<M> PartialEq for Queued<M> {
     fn eq(&self, o: &Self) -> bool {
         self.t == o.t && self.seq == o.seq
     }
 }
-impl Eq for Queued {}
-impl PartialOrd for Queued {
+impl<M> Eq for Queued<M> {}
+impl<M> PartialOrd for Queued<M> {
     fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
         Some(self.cmp(o))
     }
 }
-impl Ord for Queued {
+impl<M> Ord for Queued<M> {
     fn cmp(&self, o: &Self) -> Ordering {
         // BinaryHeap is a max-heap: invert for earliest-first.
         (o.t, o.seq).cmp(&(self.t, self.seq))
@@ -169,15 +169,18 @@ struct Net {
     stall: Vec<(u64, u64)>,
 }
 
-pub struct World {
+/// The Raft simulator. Other protocols use [`Sim`] directly.
+pub type World = Sim<Node>;
+
+pub struct Sim<R: Replica> {
     sc: Scenario,
     cfg: RaftConfig,
     now: u64,
     seq: u64,
-    queue: BinaryHeap<Queued>,
+    queue: BinaryHeap<Queued<R::Msg>>,
     n: usize,
-    nodes: Vec<Option<Node>>,
-    down_storage: Vec<Option<Storage>>,
+    nodes: Vec<Option<R>>,
+    down_storage: Vec<Option<R::Disk>>,
     incarnation: Vec<u64>,
     clocks: Vec<Clock>,
     wake_epoch: Vec<u64>,
@@ -210,8 +213,8 @@ impl Net {
     }
 }
 
-impl World {
-    pub fn new(sc: &Scenario) -> World {
+impl<R: Replica> Sim<R> {
+    pub fn new(sc: &Scenario) -> Self {
         let sc = sc.clone();
         let n = (sc.nodes as usize).clamp(1, crate::MAX_NODES);
         let voters = (sc.voters as usize).clamp(1, n);
@@ -220,13 +223,9 @@ impl World {
         let initial: Vec<NodeId> = (0..voters as NodeId).collect();
         let mut nodes = Vec::with_capacity(n);
         for i in 0..n {
-            let st = Storage::new(if i < voters {
-                initial.clone()
-            } else {
-                Vec::new()
-            });
+            let st = R::fresh_disk(i as NodeId, if i < voters { &initial } else { &[] });
             let rng = root.fork(0x100 + i as u64).fork(0);
-            nodes.push(Some(Node::new(i as NodeId, &cfg, st, rng, 0)));
+            nodes.push(Some(R::boot(i as NodeId, &cfg, st, rng, 0)));
         }
         let mut link_rng = Vec::with_capacity(n * n);
         for a in 0..n {
@@ -255,7 +254,7 @@ impl World {
             max_delay: sc.net.max_delay_us.max(sc.net.min_delay_us),
             stall: vec![(0, 0); n],
         };
-        let mut w = World {
+        let mut w = Sim {
             cfg,
             now: 0,
             seq: 0,
@@ -327,7 +326,7 @@ impl World {
         self.events
     }
 
-    pub fn node(&self, i: usize) -> Option<&Node> {
+    pub fn node(&self, i: usize) -> Option<&R> {
         self.nodes.get(i).and_then(|n| n.as_ref())
     }
 
@@ -351,7 +350,7 @@ impl World {
         self.net.cut(a, b)
     }
 
-    fn push(&mut self, t: u64, ev: Ev) {
+    fn push(&mut self, t: u64, ev: Ev<R::Msg>) {
         self.seq += 1;
         self.queue.push(Queued {
             t,
@@ -449,7 +448,7 @@ impl World {
         while self.events < events && self.step() {}
     }
 
-    pub fn down_storage(&self, i: usize) -> Option<&Storage> {
+    pub fn down_storage(&self, i: usize) -> Option<&R::Disk> {
         self.down_storage.get(i).and_then(|s| s.as_ref())
     }
 
@@ -507,8 +506,8 @@ impl World {
         stats.leaders_elected = self.inv.leaders_elected() as u64;
         stats.disk_syncs = (0..self.n)
             .map(|i| match (&self.nodes[i], &self.down_storage[i]) {
-                (Some(n), _) => n.st.syncs,
-                (None, Some(s)) => s.syncs,
+                (Some(n), _) => n.syncs(),
+                (None, Some(s)) => R::disk_summary(s).3,
                 _ => 0,
             })
             .sum();
@@ -536,7 +535,7 @@ impl World {
 
     // ----- dispatch -------------------------------------------------------------------------
 
-    fn dispatch(&mut self, ev: Ev, step: &mut Option<Step>) {
+    fn dispatch(&mut self, ev: Ev<R::Msg>, step: &mut Option<Step>) {
         match ev {
             Ev::Msg { env, rec, dup } => {
                 self.fp.u8(1);
@@ -642,10 +641,10 @@ impl World {
                 self.fp.u8(4);
                 self.fp.u8(node);
                 self.wake_at[i] = u64::MAX;
-                let before = self.nodes[i].as_ref().map(|n| (n.role, n.term()));
+                let before = self.nodes[i].as_ref().map(|n| (n.role(), n.term()));
                 self.cov_tag = 0x71C4;
                 self.with_node(i, |n, l| n.tick(l));
-                let after = self.nodes[i].as_ref().map(|n| (n.role, n.term()));
+                let after = self.nodes[i].as_ref().map(|n| (n.role(), n.term()));
                 if let Some(s) = step {
                     if before != after {
                         if let Some((role, term)) = after {
@@ -724,18 +723,18 @@ impl World {
         (r.msgs.len() - 1) as u32
     }
 
-    fn with_node(&mut self, i: usize, f: impl FnOnce(&mut Node, u64)) {
+    fn with_node(&mut self, i: usize, f: impl FnOnce(&mut R, u64)) {
         let local = self.clocks[i].local(self.now);
         let Some(node) = self.nodes[i].as_mut() else {
             return;
         };
         let before = self.cov.is_some().then(|| CovBefore {
-            role: node.role,
+            role: node.role(),
             term: node.term(),
-            commit: node.commit,
-            last: node.log().last_index(),
-            snap: node.log().snap_index,
-            config: node.config.len(),
+            commit: node.commit(),
+            last: node.last_index(),
+            snap: node.snap_index(),
+            config: node.members().len(),
         });
         f(node, local);
         if let Some(b) = before {
@@ -745,7 +744,7 @@ impl World {
             return;
         };
         let outs = node.take_outbox();
-        let leader = (node.role == Role::Leader).then(|| node.term());
+        let leader = (node.role() == Role::Leader).then(|| node.term());
         if let Some(term) = leader {
             if let Some(v) = self.inv.leader(self.now, term, i as NodeId) {
                 self.violation.get_or_insert(v);
@@ -790,29 +789,29 @@ impl World {
             .nodes
             .iter()
             .flatten()
-            .filter(|n| n.role == Role::Leader)
+            .filter(|n| n.role() == Role::Leader)
             .count();
         let split = (0..self.n).any(|x| self.net.cut(i, x));
         let max_commit = self
             .nodes
             .iter()
             .flatten()
-            .map(|n| n.commit)
+            .map(|n| n.commit())
             .max()
             .unwrap_or(0);
         let mut h = Fnv::new();
         h.u64(self.cov_tag);
         h.u8(b.role as u8);
-        h.u8(n.role as u8);
+        h.u8(n.role() as u8);
         h.u8((n.term() > b.term) as u8);
-        h.u8((n.commit > b.commit) as u8);
-        h.u8(n.log().last_index().cmp(&b.last) as i8 as u8);
-        h.u8((n.log().snap_index > b.snap) as u8);
-        h.u8(n.config.len().cmp(&b.config) as i8 as u8);
+        h.u8((n.commit() > b.commit) as u8);
+        h.u8(n.last_index().cmp(&b.last) as i8 as u8);
+        h.u8((n.snap_index() > b.snap) as u8);
+        h.u8(n.members().len().cmp(&b.config) as i8 as u8);
         h.u8(n.voted_for().is_some() as u8);
         // Entries this node holds but has not synced: what a power loss would take away.
-        h.u8((n.st.durable().log.last_index() < n.log().last_index()) as u8);
-        h.u8((n.commit < max_commit) as u8);
+        h.u8(n.unsynced() as u8);
+        h.u8((n.commit() < max_commit) as u8);
         h.u8(self.incarnation[i].min(2) as u8);
         h.u8(ups as u8);
         h.u8(leaders.min(3) as u8);
@@ -829,7 +828,7 @@ impl World {
         rng.range(net.min_delay, net.max_delay + 1)
     }
 
-    fn send_msg(&mut self, env: Envelope) {
+    fn send_msg(&mut self, env: Envelope<R::Msg>) {
         self.stats.msgs_sent += 1;
         let (from, to) = (env.from as usize, env.to as usize);
         let text = if self.rec.is_some() {
@@ -1106,7 +1105,7 @@ impl World {
     fn current_leader(&self) -> Option<usize> {
         (0..self.n)
             .filter_map(|i| self.nodes[i].as_ref().map(|n| (i, n)))
-            .filter(|(_, n)| n.role == Role::Leader)
+            .filter(|(_, n)| n.role() == Role::Leader)
             .max_by_key(|(i, n)| (n.term(), std::cmp::Reverse(*i)))
             .map(|(i, _)| i)
     }
@@ -1163,8 +1162,7 @@ impl World {
                     return;
                 }
                 if let Some(n) = self.nodes[i].take() {
-                    let mut st = n.st;
-                    st.crash(disk, &mut self.crash_rng);
+                    let st = n.crash(disk, &mut self.crash_rng);
                     self.down_storage[i] = Some(st);
                     self.wake_epoch[i] += 1;
                     self.wake_at[i] = u64::MAX;
@@ -1180,7 +1178,7 @@ impl World {
                     self.incarnation[i] += 1;
                     let rng = self.root.fork(0x100 + i as u64).fork(self.incarnation[i]);
                     let local = self.clocks[i].local(self.now);
-                    self.nodes[i] = Some(Node::new(node, &self.cfg, st, rng, local));
+                    self.nodes[i] = Some(R::boot(node, &self.cfg, st, rng, local));
                     self.stats.restarts += 1;
                     self.reschedule(i);
                 }
@@ -1256,6 +1254,7 @@ impl World {
             }
             Err(e)
                 if e == "already a member"
+                    || e == "membership changes are not supported"
                     || e == "not a member"
                     || e == "cannot remove the last member" => {}
             Err(_) => {
@@ -1277,30 +1276,31 @@ impl World {
             None => {
                 let mut v = [0i64; 10];
                 if let Some(st) = &self.down_storage[i] {
-                    v[2] = st.cur.term as i64;
-                    v[4] = st.cur.log.last_index() as i64;
-                    v[5] = st.cur.log.snap_index as i64;
+                    let (term, last, snap, _) = R::disk_summary(st);
+                    v[2] = term as i64;
+                    v[4] = last as i64;
+                    v[5] = snap as i64;
                 }
                 v[7] = -1;
                 v[8] = -1;
                 v
             }
             Some(n) => {
-                let bits = n.config.iter().fold(0i64, |b, &m| b | (1 << m));
+                let bits = n.members().iter().fold(0i64, |b, &m| b | (1 << m));
                 [
                     1,
-                    match n.role {
+                    match n.role() {
                         Role::Follower => 0,
                         Role::Candidate => 1,
                         Role::Leader => 2,
                     },
                     n.term() as i64,
-                    n.commit as i64,
-                    n.log().last_index() as i64,
-                    n.log().snap_index as i64,
-                    n.applied as i64,
+                    n.commit() as i64,
+                    n.last_index() as i64,
+                    n.snap_index() as i64,
+                    n.applied() as i64,
                     n.voted_for().map_or(-1, |v| v as i64),
-                    n.leader.map_or(-1, |v| v as i64),
+                    n.leader().map_or(-1, |v| v as i64),
                     bits,
                 ]
             }

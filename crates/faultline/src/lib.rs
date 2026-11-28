@@ -10,6 +10,7 @@ pub mod config;
 pub mod kv;
 pub mod mc;
 pub mod raft;
+pub mod replica;
 pub mod rng;
 pub mod scenario;
 pub mod search;
