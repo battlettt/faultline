@@ -92,7 +92,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 1. Online invariants after every event: Election Safety (one leader per term) and State Machine
    Safety (no two nodes apply different commands at one index).
 2. Offline linearizability per key: WGL search over call/return events with a
-   `(linearized bitset, state)` cache. Budgeted so the browser stays responsive; an exhausted
+   `(128-bit Zobrist hash of the linearized set, interned state)` cache. Budgeted so the browser stays responsive; an exhausted
    budget is reported as `unknown`, never as a pass. On failure it reports the deepest partial
    linearization for the visualizer.
 
@@ -102,9 +102,9 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 |---|---|---|
 | `vote_not_persisted` | grants a vote before syncing term and vote | two leaders in one term |
 | `ack_before_fsync` | follower acknowledges entries before syncing them | lost committed write |
-| `commit_prior_term` | leader commits an older-term entry by counting replicas (Figure 8) | overwritten commit |
+| `commit_prior_term` | leader commits an older-term entry by counting replicas, and skips the election no-op (Figure 8) | overwritten commit |
 | `stale_leader_read` | leader answers reads from local state without confirming leadership | stale read |
-| `lease_from_ack` | lease timed from the heartbeat ack instead of the send, no drift margin | stale read |
+| `lease_from_ack` | lease reads with CheckQuorum off: lease timed from the ack for a full election timeout, no drift margin | stale read |
 | `stale_snapshot` | follower installs a snapshot older than its commit index | state rollback |
 | `no_dedup` | state machine re-applies retried commands | duplicated append |
 | `eager_config` | membership change proposed before committing an entry of the current term, and several may be in flight | split majority |

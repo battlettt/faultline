@@ -55,6 +55,7 @@ pub const CMD_SHRINK: u32 = 2;
 pub const CMD_RANDOM: u32 = 3;
 pub const CMD_FINGERPRINT: u32 = 4;
 pub const CMD_META: u32 = 5;
+pub const CMD_JUDGE: u32 = 6;
 
 #[derive(Deserialize)]
 struct StateAt {
@@ -123,6 +124,17 @@ pub fn call(cmd: u32, input: &str) -> String {
             let mut w = World::new(&sc);
             w.run_to_end();
             Ok(json!({ "fingerprint": format!("{:016x}", w.fingerprint()), "events": w.events() }))
+        }
+        CMD_JUDGE => {
+            let sc: Scenario = serde_json::from_str(input).map_err(|e| e.to_string())?;
+            let r = faultline::sim::run(&sc);
+            Ok(json!({
+                "verdict": r.verdict,
+                "fingerprint": r.fingerprint,
+                "events": r.events,
+                "violation": r.violation,
+                "out_of_model": r.out_of_model,
+            }))
         }
         CMD_META => Ok(json!({
             "bugs": Bug::ALL.iter().map(|b| b.name()).collect::<Vec<_>>(),

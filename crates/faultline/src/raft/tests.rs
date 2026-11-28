@@ -6,17 +6,25 @@ use super::*;
 use crate::config::RaftConfig;
 use crate::kv::Op;
 use crate::rng::Rng;
+use std::collections::BTreeMap;
 
 struct Cluster {
     nodes: Vec<Node>,
     inbox: VecDeque<Envelope>,
     now: u64,
     cut: Vec<NodeId>,
+    /// index -> (digest, node) of the first entry anyone applied there.
+    applied: BTreeMap<Index, (u64, NodeId)>,
+    /// Set when two nodes apply different entries at one index.
+    conflict: Option<(Index, NodeId, NodeId)>,
 }
 
 impl Cluster {
     fn new(n: u8) -> Cluster {
-        let cfg = RaftConfig::default();
+        Cluster::with(n, RaftConfig::default())
+    }
+
+    fn with(n: u8, cfg: RaftConfig) -> Cluster {
         let voters: Vec<NodeId> = (0..n).collect();
         let nodes = (0..n)
             .map(|i| {
@@ -34,15 +42,39 @@ impl Cluster {
             inbox: VecDeque::new(),
             now: 0,
             cut: vec![],
+            applied: BTreeMap::new(),
+            conflict: None,
         }
     }
 
     fn collect(&mut self, i: usize) {
         for o in self.nodes[i].take_outbox() {
-            if let Output::Send(e) = o {
-                self.inbox.push_back(e);
+            match o {
+                Output::Send(e) => self.inbox.push_back(e),
+                Output::Applied { index, digest, .. } => {
+                    let (d0, n0) = *self.applied.entry(index).or_insert((digest, i as NodeId));
+                    if d0 != digest && self.conflict.is_none() {
+                        self.conflict = Some((index, n0, i as NodeId));
+                    }
+                }
+                Output::Reply(_) => {}
             }
         }
+    }
+
+    /// Advance time and fire node `i`'s timer only (other nodes do not tick).
+    fn fire(&mut self, i: usize) {
+        // Leaders only move to their next heartbeat (a long jump would trip CheckQuorum);
+        // everyone else jumps far enough for leader stickiness to expire.
+        let jump = if self.nodes[i].role == Role::Leader {
+            0
+        } else {
+            1_000_000
+        };
+        self.now = (self.now + jump).max(self.nodes[i].next_deadline());
+        self.nodes[i].tick(self.now);
+        self.collect(i);
+        self.deliver_all();
     }
 
     fn deliver_all(&mut self) {
@@ -204,4 +236,72 @@ fn vote_reaches_disk_before_reply() {
             assert_eq!(n.st.durable().voted_for, n.voted_for());
         }
     }
+}
+
+/// The Raft paper's Figure 8, step by step, on five nodes. "Down" is modelled by cutting a node
+/// off; nothing is lost from disk. Returns the first index where two nodes applied different
+/// entries, if any.
+fn figure_8(bugs: crate::bugs::BugSet) -> Option<(Index, NodeId, NodeId)> {
+    let cfg = RaftConfig {
+        bugs,
+        ..RaftConfig::default()
+    };
+    let mut c = Cluster::with(5, cfg);
+    let (s1, s5) = (0usize, 4usize);
+    c.fire(s1);
+    assert_eq!(c.nodes[s1].role, Role::Leader);
+    c.put(s1, 1, "a");
+    c.fire(s1); // heartbeat: everyone learns the commit
+                // (a) S1 replicates "x" to S2 only.
+    c.cut = vec![2, 3, 4];
+    c.put(s1, 2, "x");
+    let x_index = c.nodes[s1].log().last_index();
+    // (b) S1 and S2 are down. S5 wins with S3 and S4, then appends "y" that reaches nobody.
+    c.cut = vec![0, 1];
+    c.fire(s5);
+    if c.nodes[s5].role != Role::Leader {
+        return c.conflict;
+    }
+    c.cut = vec![0, 1, 2, 3];
+    c.put(s5, 3, "y");
+    // (c) S5 is down. S1 comes back, wins, and replicates "x" to S3: a majority.
+    c.cut = vec![3, 4];
+    let t5 = c.nodes[s5].term();
+    for _ in 0..6 {
+        if !(c.nodes[s1].role == Role::Leader && c.nodes[s1].term() > t5) {
+            c.fire(s1);
+        }
+    }
+    if !(c.nodes[s1].role == Role::Leader && c.nodes[s1].term() > t5) {
+        // The correct build gets stuck here: S5's election no-op reached S3 and S4, so S1's
+        // log is no longer up to date enough to win. That is the protection working.
+        return c.conflict;
+    }
+    c.fire(s1);
+    c.fire(s1);
+    assert!(c.nodes[2].log().last_index() >= x_index, "x reached S3");
+    // (d) S1 is down. S5 comes back and, if its log is more up to date, overwrites index 2.
+    c.cut = vec![0];
+    let t1 = c.nodes[s1].term();
+    for _ in 0..6 {
+        if !(c.nodes[s5].role == Role::Leader && c.nodes[s5].term() > t1) {
+            c.fire(s5);
+        }
+    }
+    if c.nodes[s5].role == Role::Leader {
+        c.fire(s5);
+        c.fire(s5);
+    }
+    c.conflict
+}
+
+#[test]
+fn figure_8_is_caught_with_the_bug_and_safe_without_it() {
+    use crate::bugs::{Bug, BugSet};
+    let bad = figure_8(BugSet::only(Bug::CommitPriorTerm));
+    assert!(
+        bad.is_some(),
+        "the planted bug should let two nodes apply different entries"
+    );
+    assert_eq!(figure_8(BugSet::NONE), None);
 }

@@ -31,7 +31,7 @@ use std::collections::BinaryHeap;
 use trace::Fnv;
 
 /// Default linearizability search budget (steps) for a run.
-pub const LIN_BUDGET: u64 = 20_000_000;
+pub const LIN_BUDGET: u64 = 4_000_000;
 /// Hard cap on processed events, so a pathological scenario cannot hang the browser.
 pub const MAX_EVENTS: u64 = 3_000_000;
 

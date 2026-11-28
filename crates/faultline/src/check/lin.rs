@@ -194,9 +194,15 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
         *state_ids.entry(s.clone()).or_insert(len)
     };
 
-    let words = n.div_ceil(64);
-    let mut linearized = vec![0u64; words];
-    let mut cache: HashSet<(Vec<u64>, u32)> = HashSet::new();
+    // The set of linearized ops is tracked as a 128-bit Zobrist hash, updated by XOR as ops are
+    // linearized and undone. Storing the hash instead of the bitset keeps every cache entry at
+    // 20 bytes; a false hit needs a 128-bit collision.
+    let mut zr = crate::rng::Rng::new(0x005E_ED0F_11AE);
+    let zob: Vec<u128> = (0..n)
+        .map(|_| ((zr.next_u64() as u128) << 64) | zr.next_u64() as u128)
+        .collect();
+    let mut linearized: u128 = 0;
+    let mut cache: HashSet<(u128, u32)> = HashSet::new();
     let mut state: Option<String> = None;
     let mut stack: Vec<(usize, Option<String>)> = Vec::new();
     let mut best: Vec<(u32, Option<String>)> = Vec::new();
@@ -214,9 +220,9 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
             let op = ops[e.op];
             let mut ok = false;
             if let Some(ns) = step(&state, op) {
-                linearized[e.op / 64] |= 1 << (e.op % 64);
+                linearized ^= zob[e.op];
                 let sid = intern(&ns);
-                if cache.insert((linearized.clone(), sid)) {
+                if cache.insert((linearized, sid)) {
                     ok = true;
                     let old = std::mem::replace(&mut state, ns);
                     stack.push((cur, old));
@@ -238,7 +244,7 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
                     }
                     cur = next[head];
                 } else {
-                    linearized[e.op / 64] &= !(1 << (e.op % 64));
+                    linearized ^= zob[e.op];
                 }
             }
             if !ok {
@@ -261,7 +267,7 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
             };
             state = old;
             let opi = evs[c].op;
-            linearized[opi / 64] &= !(1 << (opi % 64));
+            linearized ^= zob[opi];
             let pair = evs[c].pair;
             unlift(&mut next, &mut prev, pair);
             unlift(&mut next, &mut prev, c);
@@ -285,7 +291,7 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
             };
             state = old;
             let opi = evs[c].op;
-            linearized[opi / 64] &= !(1 << (opi % 64));
+            linearized ^= zob[opi];
             let pair = evs[c].pair;
             unlift(&mut next, &mut prev, pair);
             unlift(&mut next, &mut prev, c);

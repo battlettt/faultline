@@ -801,8 +801,12 @@ impl Node {
             p.next = p.matched + 1;
             p.next <= last
         } else {
+            let before = p.next;
             p.next = fallback_next.max(p.matched + 1).clamp(1, last + 1);
-            true
+            // Retry at once only if we backed off. A nack that changes nothing (a stale,
+            // reordered reply, or a follower that lost entries it had acknowledged) waits for
+            // the next heartbeat instead of ping-ponging at network speed.
+            p.next < before
         };
         self.update_lease();
         if success {

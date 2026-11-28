@@ -6,7 +6,7 @@ Plan: `docs/superpowers/plans/2026-11-28-faultline.md`. Design: `docs/design.md`
 
 ## Current phase
 
-Phase 4 of 8: planted bugs and catch rates (Tasks 1-4 done, Task 5 partly folded in).
+Phase 5 of 8: web lab. Core, bugs and catch rates done; every bug has a pinned catching seed.
 
 ## Done
 
@@ -23,9 +23,15 @@ Phase 4 of 8: planted bugs and catch rates (Tasks 1-4 done, Task 5 partly folded
 
 ## Next step
 
-- Raise catch rates for `vote_not_persisted` and `commit_prior_term` (0 in 1,000 seeds).
 - Sweep workflow in Actions (`.github/workflows/sweep.yml`) writing `docs/results/sweep.json`.
 - Web lab (`web/`), Pages deploy.
+
+## Notes
+
+- Nack pacing: a leader only retries an append at once when it backed `next` off; otherwise it
+  waits for the heartbeat. Without this, a follower that lost acked entries caused an event storm.
+- CheckQuorum masks the lease bug: a leader that loses its quorum steps down before its lease
+  could serve a stale read. `lease_from_ack` therefore also turns CheckQuorum off.
 
 ## Known issues
 

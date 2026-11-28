@@ -78,3 +78,53 @@ fn correct_build_survives_random_faults() {
         }
     }
 }
+
+/// One seed per planted bug that the random nemesis is known to catch, found by `faultline
+/// sweep`. Each must fail with the bug and pass without it.
+#[test]
+fn every_planted_bug_is_caught_at_a_known_seed() {
+    use crate::bugs::{Bug, BugSet};
+    let pinned = [
+        (Bug::VoteNotPersisted, 4116),
+        (Bug::AckBeforeFsync, 4),
+        (Bug::CommitPriorTerm, 2179),
+        (Bug::StaleLeaderRead, 5),
+        (Bug::LeaseFromAck, 2),
+        (Bug::StaleSnapshot, 536),
+        (Bug::NoDedup, 0),
+        (Bug::EagerConfig, 567),
+    ];
+    for (bug, seed) in pinned {
+        let p = FaultProfile::for_bug(Some(bug));
+        let s = Scenario::random(seed, &p);
+        let r = run(&s);
+        assert_eq!(
+            r.verdict,
+            Verdict::Fail,
+            "{} seed {seed} should fail",
+            bug.name()
+        );
+        let clean = Scenario {
+            bugs: BugSet::NONE,
+            ..s
+        };
+        let r = run(&clean);
+        assert_eq!(
+            r.verdict,
+            Verdict::Pass,
+            "{} seed {seed} without the bug: {:?}",
+            bug.name(),
+            r.violation
+        );
+    }
+}
+
+#[test]
+fn shrink_preserves_violation_class() {
+    use crate::bugs::Bug;
+    let s = Scenario::random(4116, &FaultProfile::for_bug(Some(Bug::VoteNotPersisted)));
+    let r = crate::shrink::shrink(&s, 200).expect("fails");
+    assert!(r.faults_after < r.faults_before);
+    let again = run(&r.minimal);
+    assert_eq!(again.violation_kind(), Some(r.kind));
+}
