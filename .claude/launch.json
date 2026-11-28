@@ -1,6 +1,29 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "lab", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "8737", "-d", "web"], "port": 8737 }
+    {
+      "name": "lab",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8737",
+        "-d",
+        "web"
+      ],
+      "port": 8737
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8738",
+        "-d",
+        "/Users/marcelslowly/Downloads/232 final project file /battlettt.github.io"
+      ],
+      "port": 8738
+    }
   ]
 }
