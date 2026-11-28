@@ -1,0 +1,63 @@
+name: sweep
+# Large seed sweeps run here, not on a laptop. Results are committed to docs/results/sweep.json,
+# which the README and the web lab read.
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: seeds per bug and per profile
+        default: "20000"
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: build
+        run: cargo build --release -q -p faultline-cli
+      - name: planted bugs
+        run: ./target/release/faultline sweep --seeds 0..${SEEDS} --bug all --shrink 5 --out bugs.json
+        env:
+          SEEDS: ${{ inputs.seeds || '20000' }}
+      - name: correct build
+        run: |
+          for p in mixed membership lease; do
+            ./target/release/faultline sweep --seeds 0..${SEEDS} --profile $p --out correct-$p.json
+          done
+        env:
+          SEEDS: ${{ inputs.seeds || '20000' }}
+      - name: merge
+        run: |
+          python3 - <<'PY'
+          import json, os, platform, datetime
+          bugs = json.load(open("bugs.json"))
+          correct = [json.load(open(f"correct-{p}.json"))[0] for p in ("mixed", "membership", "lease")]
+          out = {
+              "commit": os.environ["GITHUB_SHA"],
+              "date": datetime.datetime.utcnow().strftime("%Y-%m-%d"),
+              "runner": f"GitHub Actions {platform.system()} {platform.machine()}, {os.cpu_count()} cores",
+              "bugs": bugs,
+              "correct": correct,
+          }
+          json.dump(out, open("docs/results/sweep.json", "w"), indent=1)
+          bad = sum(c["failed"] for c in correct)
+          print("correct build failures:", bad)
+          raise SystemExit(1 if bad else 0)
+          PY
+      - name: commit results
+        run: |
+          git config user.name "faultline-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/results/sweep.json
+          git diff --cached --quiet || git commit -m "sweep: ${SEEDS} seeds per bug and profile" 
+          git pull --rebase -q && git push
+        env:
+          SEEDS: ${{ inputs.seeds || '20000' }}
