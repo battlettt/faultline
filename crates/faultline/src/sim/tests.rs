@@ -93,6 +93,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::StaleSnapshot, 536),
         (Bug::NoDedup, 0),
         (Bug::EagerConfig, 567),
+        (Bug::TxnReadAtReceipt, 0),
+        (Bug::TxnSplitApply, 3),
     ];
     for (bug, seed) in pinned {
         let p = FaultProfile::for_bug(Some(bug));
@@ -237,4 +239,28 @@ fn faults_add_coverage() {
         ..rough.clone()
     };
     assert!(cov_count(&rough) > cov_count(&calm));
+}
+
+#[test]
+fn correct_build_has_no_isolation_anomalies() {
+    let p = FaultProfile::named("txn").unwrap();
+    for seed in 0..40 {
+        let r = run(&Scenario::random(seed, &p));
+        assert_eq!(r.verdict, Verdict::Pass, "seed {seed}: {:?}", r.violation);
+        let e = r.elle.expect("list-append runs are checked by elle");
+        assert!(e.txns > 50 && e.edges > 0, "seed {seed}: {} txns", e.txns);
+    }
+}
+
+#[test]
+fn isolation_failures_shrink() {
+    use crate::bugs::Bug;
+    let s = Scenario::random(3, &FaultProfile::for_bug(Some(Bug::TxnSplitApply)));
+    let r = crate::shrink::shrink(&s, 400).expect("fails");
+    assert_eq!(r.kind, ViolationKind::Isolation);
+    assert!(
+        r.faults_after < r.faults_before,
+        "{} faults",
+        r.faults_after
+    );
 }

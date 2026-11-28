@@ -150,7 +150,7 @@ fn par_run(lo: u64, hi: u64, p: &FaultProfile) -> (Vec<SeedResult>, f64) {
                     kind: r.violation.as_ref().map(|v| v.kind.name()),
                     events: r.events,
                     at_us: r.violation.as_ref().map_or(r.end_us, |v| v.at_us),
-                    ops: r.history.ops.len(),
+                    ops: r.history.ops.len() + r.history.txns.len(),
                     out_of_model: r.out_of_model.is_some(),
                 };
                 out.lock().unwrap().push(res);

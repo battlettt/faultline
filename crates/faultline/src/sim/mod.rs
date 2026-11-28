@@ -10,6 +10,7 @@ pub mod clock;
 pub mod record;
 pub mod trace;
 
+use crate::check::elle::{self, ElleReport};
 use crate::check::history::{HOp, HTxn, History, OpKind};
 use crate::check::invariants::Invariants;
 use crate::check::lin::{self, LinReport, LinResult};
@@ -137,6 +138,8 @@ pub struct RunReport {
     pub violation: Option<Violation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lin: Option<LinReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elle: Option<ElleReport>,
     /// Set when the scenario contains a fault outside Raft's model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub out_of_model: Option<String>,
@@ -464,9 +467,21 @@ impl World {
         // Ops still in flight at the horizon have unknown outcomes; nothing to do, ret is None.
         let mut violation = self.violation.clone();
         let mut lin_report = None;
+        let mut elle_report = None;
         let mut verdict = Verdict::Pass;
         if violation.is_some() {
             verdict = Verdict::Fail;
+        } else if !self.history.txns.is_empty() {
+            let r = elle::check(&self.history);
+            if let Some(a) = r.anomalies.first() {
+                verdict = Verdict::Fail;
+                violation = Some(Violation {
+                    kind: ViolationKind::Isolation,
+                    at_us: self.now,
+                    detail: a.detail.clone(),
+                });
+            }
+            elle_report = Some(r);
         } else {
             let r = lin::check(&self.history, lin_budget);
             match &r.result {
@@ -506,6 +521,7 @@ impl World {
             ops_unknown: self.history.unknown(),
             violation,
             lin: lin_report,
+            elle: elle_report,
             out_of_model: self.sc.out_of_model(),
             stats,
             history: self.history.clone(),

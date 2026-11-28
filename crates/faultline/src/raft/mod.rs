@@ -104,6 +104,9 @@ pub struct Node {
     lease_until: u64,
     pending_reads: Vec<PendingRead>,
     pending_writes: BTreeMap<Index, (Term, u32, u64)>,
+    /// Later parts of split transactions, waiting for the next request or heartbeat (only the
+    /// `TxnSplitApply` bug uses this).
+    split_queue: Vec<(Command, bool)>,
     need_sync: bool,
     need_round: bool,
     outbox: Vec<Output>,
@@ -143,6 +146,7 @@ impl Node {
             lease_until: 0,
             pending_reads: Vec::new(),
             pending_writes: BTreeMap::new(),
+            split_queue: Vec::new(),
             need_sync: false,
             need_round: false,
             outbox: Vec::new(),
@@ -199,6 +203,7 @@ impl Node {
                 if self.role == Role::Leader && now >= self.heartbeat_deadline {
                     self.heartbeat_deadline = now + self.cfg.heartbeat_us;
                     self.need_round = true;
+                    self.flush_split();
                 }
             }
             _ => {
@@ -436,6 +441,7 @@ impl Node {
         if self.role == Role::Leader {
             self.pending_reads.clear();
             self.pending_writes.clear();
+            self.split_queue.clear();
             self.progress.clear();
             self.heartbeat_deadline = u64::MAX;
             self.check_quorum_deadline = u64::MAX;
@@ -558,6 +564,7 @@ impl Node {
         self.progress.clear();
         self.pending_reads.clear();
         self.pending_writes.clear();
+        self.split_queue.clear();
         self.lease_until = 0;
         self.refresh_config();
         self.term_start = if self.bug(Bug::CommitPriorTerm) {
@@ -893,6 +900,7 @@ impl Node {
         }
         self.applied = index;
         self.pending_writes.clear();
+        self.split_queue.clear();
         self.refresh_config();
         self.need_sync = true;
         self.send(from, Msg::SnapResp { term, index, round });
@@ -1023,9 +1031,10 @@ impl Node {
                 self.need_round = true;
             }
             Op::Txn { mops, .. } if self.bug(Bug::TxnSplitApply) => {
-                // Bug: one entry per append, so the parts of a transaction interleave with other
-                // entries. Part i carries seq * 16 + i so that session dedup still works, and
-                // `cont` makes the state machine carry the earlier parts' reads forward.
+                // Bug: one entry per append. The first part is logged now and the rest wait for
+                // the next request or heartbeat, so other transactions land in between. Part i
+                // carries seq * 16 + i so that session dedup still works, and `cont` makes the
+                // state machine carry the earlier parts' reads forward.
                 let mut parts: Vec<Vec<Mop>> = vec![Vec::new()];
                 for m in mops {
                     let split = matches!(m, Mop::Append { .. });
@@ -1037,19 +1046,20 @@ impl Node {
                 if parts.len() > 1 && parts.last().unwrap().is_empty() {
                     parts.pop();
                 }
-                let term = self.st.cur.term;
                 let n = parts.len();
-                let mut last = 0;
-                for (i, mops) in parts.into_iter().enumerate() {
+                let mut cmds = parts.into_iter().enumerate().map(|(i, mops)| {
                     let cmd = Command {
                         client: req.client,
                         seq: req.seq * 16 + i as u64,
                         op: Op::Txn { mops, cont: i > 0 },
                     };
-                    last = self.append_local(EntryData::Cmd(cmd));
-                }
-                self.pending_writes
-                    .insert(last, (term, req.client, req.seq * 16 + n as u64 - 1));
+                    (cmd, i + 1 == n)
+                });
+                let first = cmds.next().unwrap();
+                let rest: Vec<_> = cmds.collect();
+                self.flush_split();
+                self.propose_part(first);
+                self.split_queue.extend(rest);
                 self.broadcast(false);
                 self.maybe_commit();
             }
@@ -1084,6 +1094,26 @@ impl Node {
                 self.maybe_commit();
             }
         }
+    }
+
+    fn propose_part(&mut self, (cmd, last): (Command, bool)) {
+        let term = self.st.cur.term;
+        let (client, seq) = (cmd.client, cmd.seq);
+        let idx = self.append_local(EntryData::Cmd(cmd));
+        if last {
+            self.pending_writes.insert(idx, (term, client, seq));
+        }
+    }
+
+    fn flush_split(&mut self) {
+        if self.split_queue.is_empty() || self.role != Role::Leader {
+            return;
+        }
+        for part in std::mem::take(&mut self.split_queue) {
+            self.propose_part(part);
+        }
+        self.broadcast(false);
+        self.maybe_commit();
     }
 
     /// The highest round acknowledged by a quorum (the leader counts itself for every round).

@@ -1,5 +1,6 @@
 //! Judging a run: online Raft safety invariants and offline linearizability.
 
+pub mod elle;
 pub mod history;
 pub mod invariants;
 pub mod lin;
@@ -15,6 +16,8 @@ pub enum ViolationKind {
     StateMachineSafety,
     /// The client-visible history has no legal sequential explanation.
     Linearizability,
+    /// The transactions are not serializable (an Elle-style anomaly).
+    Isolation,
 }
 
 impl ViolationKind {
@@ -23,6 +26,7 @@ impl ViolationKind {
             ViolationKind::ElectionSafety => "election_safety",
             ViolationKind::StateMachineSafety => "state_machine_safety",
             ViolationKind::Linearizability => "linearizability",
+            ViolationKind::Isolation => "isolation",
         }
     }
 }
