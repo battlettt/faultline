@@ -1,5 +1,5 @@
 {
- "commit": "637d58c95e96b8a4a9f7c1685a56aedad0e439c5",
+ "commit": "067499fca7f95f7e7b3e502ab40603b1ed133e97",
  "date": "2026-11-28",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
@@ -30,8 +30,8 @@
    ],
    "events": 150597844,
    "ops": 4852518,
-   "wall_seconds": 17.279634195,
-   "events_per_second": 8715337,
+   "wall_seconds": 17.726251276,
+   "events_per_second": 8495752,
    "shrink": [
     {
      "seed": 1064,
@@ -112,8 +112,8 @@
    ],
    "events": 134296171,
    "ops": 4245318,
-   "wall_seconds": 14.473549616,
-   "events_per_second": 9278730,
+   "wall_seconds": 14.519782939,
+   "events_per_second": 9249185,
    "shrink": [
     {
      "seed": 4,
@@ -185,8 +185,8 @@
    ],
    "events": 147370230,
    "ops": 4580603,
-   "wall_seconds": 16.757985075,
-   "events_per_second": 8794030,
+   "wall_seconds": 16.467746083,
+   "events_per_second": 8949022,
    "shrink": [
     {
      "seed": 2179,
@@ -227,8 +227,8 @@
    ],
    "events": 143800921,
    "ops": 5292541,
-   "wall_seconds": 16.695099983,
-   "events_per_second": 8613360,
+   "wall_seconds": 16.731949098,
+   "events_per_second": 8594391,
    "shrink": [
     {
      "seed": 5,
@@ -309,8 +309,8 @@
    ],
    "events": 141255590,
    "ops": 5230376,
-   "wall_seconds": 17.157940829,
-   "events_per_second": 8232665,
+   "wall_seconds": 17.578359666,
+   "events_per_second": 8035766,
    "shrink": [
     {
      "seed": 2,
@@ -391,8 +391,8 @@
    ],
    "events": 150363708,
    "ops": 4839317,
-   "wall_seconds": 17.17181687,
-   "events_per_second": 8756423,
+   "wall_seconds": 17.240529751,
+   "events_per_second": 8721524,
    "shrink": [
     {
      "seed": 536,
@@ -473,8 +473,8 @@
    ],
    "events": 150682674,
    "ops": 4849853,
-   "wall_seconds": 14.584235559,
-   "events_per_second": 10331887,
+   "wall_seconds": 14.754135367,
+   "events_per_second": 10212911,
    "shrink": [
     {
      "seed": 0,
@@ -557,8 +557,8 @@
    ],
    "events": 177877179,
    "ops": 5014201,
-   "wall_seconds": 19.834743361,
-   "events_per_second": 8967959,
+   "wall_seconds": 20.296032771,
+   "events_per_second": 8764135,
    "shrink": [
     {
      "seed": 256,
@@ -611,6 +611,170 @@
      "runs": 202
     }
    ]
+  },
+  {
+   "bug": "txn_read_at_receipt",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 19999,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.99995,
+   "by_kind": {
+    "isolation": 19999
+   },
+   "median_events_to_catch": 8392,
+   "median_sim_ms_to_catch": 10000,
+   "first_failing_seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "events": 179787289,
+   "ops": 4872285,
+   "wall_seconds": 26.328474803,
+   "events_per_second": 6828625,
+   "shrink": [
+    {
+     "seed": 0,
+     "faults_before": 54,
+     "faults_after": 0,
+     "events_before": 13597,
+     "events_after": 917,
+     "ops_before": 274,
+     "ops_after": 23,
+     "runs": 35
+    },
+    {
+     "seed": 1,
+     "faults_before": 51,
+     "faults_after": 0,
+     "events_before": 9495,
+     "events_after": 420,
+     "ops_before": 171,
+     "ops_after": 6,
+     "runs": 36
+    },
+    {
+     "seed": 2,
+     "faults_before": 37,
+     "faults_after": 0,
+     "events_before": 14530,
+     "events_after": 501,
+     "ops_before": 239,
+     "ops_after": 12,
+     "runs": 32
+    },
+    {
+     "seed": 3,
+     "faults_before": 37,
+     "faults_after": 0,
+     "events_before": 4633,
+     "events_after": 698,
+     "ops_before": 164,
+     "ops_after": 25,
+     "runs": 32
+    },
+    {
+     "seed": 4,
+     "faults_before": 49,
+     "faults_after": 0,
+     "events_before": 9108,
+     "events_after": 1933,
+     "ops_before": 212,
+     "ops_after": 51,
+     "runs": 33
+    }
+   ]
+  },
+  {
+   "bug": "txn_split_apply",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 8778,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.4389,
+   "by_kind": {
+    "isolation": 8778
+   },
+   "median_events_to_catch": 9865,
+   "median_sim_ms_to_catch": 10000,
+   "first_failing_seeds": [
+    3,
+    5,
+    7,
+    8,
+    10,
+    12,
+    13,
+    14,
+    17,
+    20
+   ],
+   "events": 215994625,
+   "ops": 4384748,
+   "wall_seconds": 37.271985261,
+   "events_per_second": 5795093,
+   "shrink": [
+    {
+     "seed": 3,
+     "faults_before": 37,
+     "faults_after": 1,
+     "events_before": 5279,
+     "events_after": 9341,
+     "ops_before": 160,
+     "ops_after": 375,
+     "runs": 86
+    },
+    {
+     "seed": 5,
+     "faults_before": 60,
+     "faults_after": 7,
+     "events_before": 9206,
+     "events_after": 9043,
+     "ops_before": 173,
+     "ops_after": 375,
+     "runs": 156
+    },
+    {
+     "seed": 7,
+     "faults_before": 51,
+     "faults_after": 11,
+     "events_before": 9273,
+     "events_after": 8370,
+     "ops_before": 201,
+     "ops_after": 208,
+     "runs": 300
+    },
+    {
+     "seed": 8,
+     "faults_before": 35,
+     "faults_after": 1,
+     "events_before": 9530,
+     "events_after": 7950,
+     "ops_before": 194,
+     "ops_after": 311,
+     "runs": 60
+    },
+    {
+     "seed": 10,
+     "faults_before": 39,
+     "faults_after": 5,
+     "events_before": 7702,
+     "events_after": 4638,
+     "ops_before": 220,
+     "ops_after": 187,
+     "runs": 67
+    }
+   ]
   }
  ],
  "correct": [
@@ -628,8 +792,8 @@
    "first_failing_seeds": [],
    "events": 150682674,
    "ops": 4849853,
-   "wall_seconds": 17.285845262,
-   "events_per_second": 8717113,
+   "wall_seconds": 17.327132326,
+   "events_per_second": 8696342,
    "shrink": []
   },
   {
@@ -646,8 +810,8 @@
    "first_failing_seeds": [],
    "events": 178319936,
    "ops": 5015529,
-   "wall_seconds": 20.202307726,
-   "events_per_second": 8826711,
+   "wall_seconds": 20.029223796,
+   "events_per_second": 8902987,
    "shrink": []
   },
   {
@@ -664,8 +828,26 @@
    "first_failing_seeds": [],
    "events": 144048169,
    "ops": 5277965,
-   "wall_seconds": 17.908936286,
-   "events_per_second": 8043368,
+   "wall_seconds": 18.516185498,
+   "events_per_second": 7779581,
+   "shrink": []
+  },
+  {
+   "bug": null,
+   "profile": "txn",
+   "runs": 20000,
+   "failed": 0,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.0,
+   "by_kind": {},
+   "median_events_to_catch": null,
+   "median_sim_ms_to_catch": null,
+   "first_failing_seeds": [],
+   "events": 179787289,
+   "ops": 4872285,
+   "wall_seconds": 35.909546223,
+   "events_per_second": 5006671,
    "shrink": []
   }
  ]
