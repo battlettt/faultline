@@ -45,7 +45,8 @@ const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
 ];
-const KIND_NAMES = { linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety' };
+const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update' };
+const KIND_NAMES = { isolation: 'Isolation', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety' };
 const DISK = { clean: 'process only', lose_unsynced: 'power loss', torn_unsynced: 'torn write', wipe: 'disk wiped' };
 const ROLE = ['follower', 'candidate', 'leader'];
 
@@ -91,12 +92,29 @@ function describeFault(f, n) {
     default: return f.kind;
   }
 }
+function mopText(m, r) {
+  if (m.f === 'append') return `a ${m.key} ${m.value}`;
+  const l = m.f === 'fixed' ? m.list : r;
+  return `r ${m.key}${l === undefined ? '' : ' ' + listText(l)}`;
+}
+function listText(l) {
+  return l.length > 4 ? `[${l.length - 4} earlier, ${l.slice(-4).join(' ')}]` : `[${l.join(' ')}]`;
+}
+function txnText(t, withResults) {
+  let ri = 0;
+  return t.mops.map((m) => {
+    const r = m.f !== 'append' && withResults && t.results ? t.results[ri++] : undefined;
+    return mopText(m, r);
+  }).join(', ');
+}
 function opText(op) {
+  if (op.kind === 'txn') return { verb: 'T' + op.id, v: txnText(op.txn, false) };
   const v = op.kind === 'get' ? (op.output === undefined ? '?' : op.output === null ? 'nil' : op.output) : op.value;
   const verb = op.kind === 'get' ? 'get' : op.kind === 'put' ? 'put' : 'append';
   return { verb, v };
 }
 function opLong(op) {
+  if (op.kind === 'txn') return `c${op.client} T${op.id} [${txnText(op.txn, true)}]${op.ret == null ? ', outcome unknown' : ''}`;
   const { verb, v } = opText(op);
   if (op.kind === 'get') return `c${op.client} get ${op.key} returned ${op.output === undefined ? '(no reply)' : op.output === null ? 'nil' : '"' + v + '"'}`;
   return `c${op.client} ${verb} ${op.key} ${op.kind === 'put' ? '=' : '+='} "${v}"`;
@@ -175,7 +193,17 @@ async function runScenario(sc, { keepT = false } = {}) {
   S.rec = out.recording;
   S.steps = S.rec.steps;
   S.msgs = S.rec.msgs;
-  S.ops = S.report.history.ops;
+  // List-append runs: one history row per transaction, all under one tab.
+  S.txn = !!(S.report.history.txns && S.report.history.txns.length);
+  S.ops = S.txn
+    ? S.report.history.txns.map((t) => ({ id: t.id, client: t.client, key: 'transactions', kind: 'txn', call: t.call, ret: t.ret, txn: t }))
+    : S.report.history.ops;
+  S.elle = S.report.elle && S.report.elle.anomalies.length ? S.report.elle.anomalies[0] : null;
+  S.cyc = new Set();
+  if (S.elle) {
+    if (S.elle.cycle && S.elle.cycle.length) S.elle.cycle.forEach(([t]) => S.cyc.add(t));
+    else for (const m of S.elle.detail.matchAll(/T(\d+)/g)) S.cyc.add(+m[1]);
+  }
   // Node views after every step.
   const views = [S.rec.initial.map((v) => v.slice())];
   for (const st of S.steps) {
@@ -197,6 +225,8 @@ async function runScenario(sc, { keepT = false } = {}) {
     if (v.kind === 'linearizability' && S.lin) {
       const op = S.ops[S.lin.stuck];
       S.failT = op ? (op.ret != null ? op.ret : op.call) : v.at_us;
+    } else if (v.kind === 'isolation' && S.cyc.size) {
+      S.failT = Math.max(...[...S.cyc].map((t) => S.ops[t].ret ?? S.ops[t].call));
     } else S.failT = v.at_us;
   }
   const keys = [...new Set(S.ops.map((o) => o.key))].sort();
@@ -469,7 +499,8 @@ function buildSeis(W, H, dpr, left, right, top, bottom) {
   }
   // Per node: down periods, leader periods, activity trace.
   const bucket = 2;
-  const cols = Math.ceil((W - left - right) / bucket) + 1;
+  // The canvas can be zero-width while the page is hidden; keep the buffer non-negative.
+  const cols = Math.max(1, Math.ceil((W - left - right) / bucket) + 1);
   const act = [...Array(n)].map(() => new Float32Array(cols));
   for (const m of S.msgs) {
     if (m.from >= 100) continue;
@@ -542,7 +573,7 @@ function buildSeis(W, H, dpr, left, right, top, bottom) {
 function renderKeys() {
   const keys = [...new Set(S.ops.map((o) => o.key))].sort();
   $('#keys').innerHTML = keys.map((k) => {
-    const bad = S.lin && S.lin.key === k;
+    const bad = (S.lin && S.lin.key === k) || (S.txn && S.elle);
     return `<button type="button" role="tab" data-key="${esc(k)}" aria-selected="${k === S.key}" class="${bad ? 'bad' : ''}">${esc(k)}</button>`;
   }).join('');
   renderTrace();
@@ -576,7 +607,7 @@ function drawHist() {
     const a = Math.max(left, x(op.call)), b = Math.min(W - 8, x(end));
     const y = top + op.client * laneH + 5;
     const ord = isBadKey ? S.order.get(op.id) : undefined;
-    const stuck = isBadKey && S.lin.stuck === op.id;
+    const stuck = (isBadKey && S.lin.stuck === op.id) || (S.txn && S.cyc.has(op.id));
     const cls = ['op', op.kind === 'get' ? 'read' : '', op.ret == null ? 'pending' : '', ord ? 'lin' : '', stuck ? 'stuck' : ''].join(' ');
     const { verb, v } = opText(op);
     const label = `${verb} ${v}`;
@@ -604,6 +635,7 @@ function drawHist() {
 function renderTrace() {
   const el = $('#trace');
   const note = $('#histnote');
+  if (S.txn) return renderAnomaly(el, note);
   if (!S.lin || S.lin.key !== S.key) {
     el.innerHTML = '';
     note.textContent = S.report && S.report.verdict === 'pass' ? 'every key has a legal order' : '';
@@ -628,6 +660,58 @@ function renderTrace() {
       <p><strong>${esc(opLong(stuck))}</strong>, called at ${fmtMs(stuck.call)} and answered at ${stuck.ret != null ? fmtMs(stuck.ret) : 'no time'}.</p>
       <p>The checker tried every order of the ${fmtInt(S.lin.ops)} operations on this key that respects real time. The longest legal prefix has ${S.lin.partial.length} operations and leaves ${esc(S.lin.key)} = ${last == null ? 'nil' : '"' + esc(last) + '"'}. No order lets op #${stuck.id} return what it returned, so no single copy of the data could have produced this history.</p>
       <p class="hint">Search: ${fmtInt(S.lin.steps)} steps over ${S.lin.keys} keys.</p>
+    </div>`;
+}
+
+const EDGE_TEXT = {
+  ww: 'appended to a key before',
+  wr: 'wrote what was then read by',
+  rw: 'read a key before it was appended to by',
+};
+const ANOMALY_TEXT = {
+  g0: 'Two transactions each overwrote the other: a cycle of writes alone.',
+  g1a: 'A transaction read a value from a transaction that failed.',
+  g1b: 'A transaction saw another transaction half done: a read ending in one of its middle appends.',
+  g1c: 'Information flowed in a circle: each transaction saw the other\'s writes.',
+  g_single: 'Read skew: a transaction saw some of another\'s writes but missed others. The cycle has exactly one read-before-write edge.',
+  g2: 'Write skew: transactions each acted on a state the others were about to change. The cycle has several read-before-write edges.',
+  incompatible_order: 'Two reads of one key disagree on the order of its appends, so no single copy of the data produced both.',
+  lost_update: 'Two transactions read the same version of a key and both appended to it, so one never saw the other\'s update.',
+};
+function renderAnomaly(el, note) {
+  const e = S.report.elle;
+  if (!e) { el.innerHTML = ''; note.textContent = ''; return; }
+  if (!S.elle) {
+    el.innerHTML = '';
+    note.textContent = `${fmtInt(e.txns)} transactions, ${fmtInt(e.edges)} dependency edges, no cycle: serializable`;
+    return;
+  }
+  const a = S.elle;
+  note.textContent = 'highlighted transactions form the anomaly';
+  const counts = Object.entries(e.counts).map(([k, n]) => `${fmtInt(n)} ${esc(KIND_LABEL[k] || k)}`).join(', ');
+  const ids = a.cycle && a.cycle.length ? a.cycle.map(([t]) => t) : [...S.cyc];
+  const box = (t) => {
+    const op = S.ops[t];
+    return `<li data-op="${t}"><span class="n">T${t}</span><span>c${op.client}: ${esc(txnText(op.txn, true))}</span><span class="s">${op.ret != null ? fmtMs(op.ret) : 'unknown'}</span></li>`;
+  };
+  let rows = '';
+  if (a.cycle && a.cycle.length) {
+    a.cycle.forEach(([t, k], i) => {
+      const next = a.cycle[(i + 1) % a.cycle.length][0];
+      rows += box(t) + `<li class="edge"><span class="n">${k}</span><span>T${t} ${EDGE_TEXT[k]} T${next}</span><span></span></li>`;
+    });
+    rows += box(a.cycle[0][0]);
+  } else rows = ids.map(box).join('');
+  el.innerHTML = `
+    <div>
+      <h3>${esc(KIND_LABEL[a.kind] || a.kind)}: the transactions involved</h3>
+      <ol class="cycle">${rows}</ol>
+    </div>
+    <div>
+      <h3>Why this is a violation</h3>
+      <p>${ANOMALY_TEXT[a.kind] || ''}</p>
+      <p class="mono">${esc(a.detail)}</p>
+      <p class="hint">Every append writes a unique value and every read returns the whole list, so reads reveal the order of appends. From that order the checker builds ${fmtInt(e.edges)} dependency edges between ${fmtInt(e.txns)} transactions. A serializable history has no cycle. Found: ${counts}.</p>
     </div>`;
 }
 
