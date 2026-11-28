@@ -6,7 +6,7 @@ Break a Raft cluster on purpose, then prove whether it stayed correct.
 
 Faultline is a Raft key-value store, a deterministic simulator that owns its network, disks and
 clocks, a linearizability checker, and a shrinker. All of it is written from scratch in Rust with no
-consensus or checking libraries, and all of it compiles to one 680 KB WebAssembly file that the lab
+consensus or checking libraries, and all of it compiles to one 770 KB WebAssembly file that the lab
 runs in a worker.
 
 Eight bugs that real systems have shipped are planted behind switches. Turn one on, let the nemesis
@@ -109,6 +109,37 @@ ddmin over the fault list, then reducers for clients, op budget, keys, horizon a
 candidate only counts if it fails with the same class of violation, so the shrinker cannot "find" a
 smaller, different bug.
 
+### Smarter search
+
+The rare bugs above need specific interleavings, so v2 adds three ways to look for them and
+measures each against plain random seeds. From [`docs/results/search.json`](docs/results/search.json),
+written by the [hunt workflow](.github/workflows/hunt.yml): 10 independent trials per bug and
+strategy, each with a budget of 5,000 runs. "Median first catch" is the run number of the first
+failure in a trial, with a missed trial counted as 5,001.
+
+- **swarm**: every run picks a random subset of fault kinds and a random fault density, so some
+  runs are all crashes and others all partitions.
+- **pct**: adds 1 to 3 stalls, where one node's outgoing messages are held back for a while
+  (a cheap version of PCT priority changes).
+- **coverage**: an AFL-style fuzzer. A 65,536-bit map records abstract transitions (role changes,
+  term and commit moves, unsynced entries, split networks). Scenarios that light new bits join a
+  corpus, and new scenarios are mutated from rarely-hit corpus entries.
+
+| Planted bug | Trials caught: random / swarm / pct / coverage | Median first catch: random, best |
+|---|---|---|
+| `commit_prior_term` | 4 / 5 / 4 / **8** of 10 | missed in most trials; coverage 2,475 |
+| `vote_not_persisted` | 9 / 10 / 10 / 10 of 10 | 1,517; coverage **513**, swarm 515 |
+| `eager_config` | 10 of 10 for all | 515; swarm **218** |
+| `stale_snapshot` | 10 / 9 / 10 / 10 of 10 | 665; no strategy beat random |
+| the four common bugs | 10 of 10 for all | 1 to 6 runs; random is already enough |
+
+The honest reading: coverage guidance doubles how often the rarest bug is found within the budget
+and finds `vote_not_persisted` three times sooner, and swarm testing does the same for
+`eager_config`. It costs something on the common bugs: coverage mutates a few scenarios hard, so
+it lands fewer total catches per 1,000 runs (424 against 858 for `no_dedup`). `stale_snapshot`
+did not move. For a bug that sits behind an exact message order, the model checker below is the
+better tool.
+
 ## Findings worth reading
 
 **Figure 8 is a test, not a sweep result.** `commit_prior_term` reproduces the Raft paper's
@@ -130,7 +161,8 @@ for the heartbeat. A 1,000 seed sweep went from 84 s and 1.3 GB to under a secon
 
 - **Rare bugs are rare.** `commit_prior_term`, `vote_not_persisted`, `stale_snapshot` and
   `eager_config` need specific interleavings that a random nemesis seldom builds: 1 to 28 catches
-  in 20,000 runs. Directed tests cover them better than sweeps.
+  in 20,000 runs. Coverage-guided and swarm search help (above), and the model checker finds
+  four of them in seconds, but only inside its bound.
 - **No PreVote.** A partitioned node that rejoins with a higher term deposes a healthy leader. That
   costs availability, not safety.
 - **Single-server membership changes only**, no joint consensus.

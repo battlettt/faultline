@@ -283,6 +283,12 @@ input[type="number"] { font-family: var(--mono); }
 .aboutgrid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; }
 .about h2 { font-size: 20px; letter-spacing: -0.01em; margin: 0 0 10px; font-weight: 600; }
 .about p { max-width: 68ch; color: var(--ink2); }
+.aboutgrid.second { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line); }
+.mcbtns { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
+.mcbtns button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+.mctrace { margin: 10px 0 0; padding-left: 2.6em; font-size: 12px; line-height: 1.7; color: var(--ink2); max-width: 68ch; }
+.mctrace li::marker { color: var(--muted); }
+.rates b { font-weight: 600; color: var(--ink); }
 .rates { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
 .rates th { text-align: left; font-weight: 400; color: var(--muted); font-size: 11.5px; border-bottom: 1px solid var(--line); padding: 4px 0; }
 .rates td { padding: 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }

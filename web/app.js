@@ -868,6 +868,77 @@ async function loadSweep() {
   $('#rates tbody').innerHTML = rows.join('');
 }
 
+
+// ---------------------------------------------------------------- model checker
+
+const MC = {
+  correct: { label: 'the correct build', config: { max_term: 2, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3 } },
+  vote_not_persisted: { label: 'vote_not_persisted', bug: 'vote_not_persisted', config: { max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 6 } },
+  ack_before_fsync: { label: 'ack_before_fsync', bug: 'ack_before_fsync', config: { max_term: 3, proposals: 2, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4 } },
+};
+
+function mcBound(c) {
+  return `3 nodes, terms up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight`;
+}
+
+async function runMc(key) {
+  if (S.busy) return;
+  const m = MC[key];
+  const btns = [...document.querySelectorAll('#mcbtns button')];
+  btns.forEach((b) => { b.disabled = true; b.setAttribute('aria-pressed', String(b.dataset.mc === key)); });
+  $('#mcnote').textContent = `Exploring ${mcBound(m.config)}...`;
+  $('#mctrace').hidden = true;
+  const t0 = performance.now();
+  try {
+    const out = await rpc('mc', { bug: m.bug, config: m.config });
+    const r = out.report;
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    const head = `${fmtInt(r.states)} distinct states, ${fmtInt(r.transitions)} transitions, ${secs} s. Bound: ${mcBound(m.config)}.`;
+    if (r.violation) {
+      const v = r.violation;
+      $('#mcnote').textContent = `${KIND_NAMES[v.kind] || v.kind} broken in ${v.trace.length} steps, the shortest path to it. ${v.detail}. ${head}`;
+      $('#mctrace').innerHTML = v.trace.map((t) => `<li>${esc(t)}</li>`).join('');
+      $('#mctrace').hidden = false;
+    } else {
+      $('#mcnote').textContent = r.complete
+        ? `No violation in any reachable state. ${head}`
+        : `No violation before the state limit. ${head}`;
+    }
+  } catch (err) {
+    $('#mcnote').textContent = `The model checker stopped: ${err.message}`;
+  } finally {
+    btns.forEach((b) => { b.disabled = false; });
+  }
+}
+
+// ---------------------------------------------------------------- search comparison
+
+async function loadSearch() {
+  let d;
+  try {
+    const r = await fetch('./search.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error();
+    d = await r.json();
+  } catch {
+    $('#search').hidden = true;
+    return;
+  }
+  const strategies = ['random', 'swarm', 'pct', 'coverage'];
+  $('#searchnote').textContent = `${d.trials} trials of ${fmtInt(d.budget)} runs per bug and strategy, in ${d.runner} on ${d.date}. Each cell is random / swarm / pct / coverage; the best is marked. A missed trial counts as ${fmtInt(d.budget + 1)}.`;
+  const bugs = [...new Set(d.rows.map((r) => r.bug))];
+  const rows = bugs.map((bug) => {
+    const by = Object.fromEntries(d.rows.filter((r) => r.bug === bug).map((r) => [r.strategy, r]));
+    const caught = strategies.map((s) => by[s].trials_caught);
+    const first = strategies.map((s) => by[s].median_runs_to_first_catch ?? d.budget + 1);
+    const best = (xs, better) => xs.map((x) => xs.every((y) => better(x, y) || x === y) && !xs.every((y) => y === x));
+    const bc = best(caught, (a, b) => a >= b);
+    const bf = best(first, (a, b) => a <= b);
+    const cell = (xs, marks, f) => xs.map((x, i) => marks[i] ? `<b>${f(x)}</b>` : f(x)).join(' / ');
+    return `<tr><td>${esc(bug)}</td><td>${cell(caught, bc, String)}</td><td>${cell(first, bf, (x) => x > d.budget ? 'miss' : fmtInt(x))}</td></tr>`;
+  });
+  $('#search tbody').innerHTML = rows.join('');
+}
+
 // ---------------------------------------------------------------- events
 
 function bind() {
@@ -892,6 +963,10 @@ function bind() {
   $('#presets').onclick = (e) => {
     const b = e.target.closest('button');
     if (b && !S.busy) loadPreset(b.dataset.bug, +b.dataset.seed);
+  };
+  $('#mcbtns').onclick = (e) => {
+    const b = e.target.closest('button[data-mc]');
+    if (b) runMc(b.dataset.mc);
   };
   $('#rates').onclick = (e) => {
     const b = e.target.closest('button[data-preset]');
@@ -1025,6 +1100,7 @@ async function start() {
   S.speed = +$('#speed').value;
   bind();
   loadSweep();
+  loadSearch();
   await generate();
 }
 start().catch(showError);

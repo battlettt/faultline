@@ -2,7 +2,7 @@
 //! memory it got from `fl_alloc`, calls `fl_call`, and reads the JSON reply from `fl_out_ptr`.
 //! The same functions are plain Rust underneath, so the native tests call [`call`] directly.
 
-use faultline::bugs::Bug;
+use faultline::bugs::{Bug, BugSet};
 use faultline::raft::log::EntryData;
 use faultline::raft::Role;
 use faultline::scenario::{FaultProfile, Scenario};
@@ -56,6 +56,7 @@ pub const CMD_RANDOM: u32 = 3;
 pub const CMD_FINGERPRINT: u32 = 4;
 pub const CMD_META: u32 = 5;
 pub const CMD_JUDGE: u32 = 6;
+pub const CMD_MC: u32 = 7;
 
 #[derive(Deserialize)]
 struct StateAt {
@@ -81,6 +82,14 @@ struct RandomReq {
     profile: Option<String>,
     #[serde(default)]
     bug: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct McReq {
+    #[serde(default)]
+    bug: Option<String>,
+    #[serde(default)]
+    config: faultline::mc::McConfig,
 }
 
 /// Dispatch one request. Errors come back as `{"error": "..."}`.
@@ -135,6 +144,17 @@ pub fn call(cmd: u32, input: &str) -> String {
                 "violation": r.violation,
                 "out_of_model": r.out_of_model,
             }))
+        }
+        CMD_MC => {
+            let req: McReq = serde_json::from_str(input).map_err(|e| e.to_string())?;
+            let mut cfg = req.config;
+            if let Some(b) = req.bug.as_deref() {
+                cfg.bugs = BugSet::only(Bug::from_name(b).ok_or("unknown bug")?);
+            }
+            // The browser gets a smaller ceiling than the CLI: about 650 bytes per state.
+            cfg.max_states = cfg.max_states.min(400_000);
+            let r = faultline::mc::check(&cfg);
+            Ok(json!({ "config": cfg, "report": r }))
         }
         CMD_META => Ok(json!({
             "bugs": Bug::ALL.iter().map(|b| b.name()).collect::<Vec<_>>(),
@@ -239,5 +259,15 @@ mod tests {
         let a: Value = serde_json::from_str(&call(CMD_RUN, &s)).unwrap();
         let b: Value = serde_json::from_str(&call(CMD_FINGERPRINT, &s)).unwrap();
         assert_eq!(a["report"]["fingerprint"], b["fingerprint"]);
+    }
+
+    #[test]
+    fn model_checker_finds_vote_not_persisted() {
+        let req = json!({ "bug": "vote_not_persisted",
+            "config": { "max_term": 2, "proposals": 0, "crashes": 1, "drops": 0, "duplicates": 0 } });
+        let out: Value = serde_json::from_str(&call(CMD_MC, &req.to_string())).unwrap();
+        let v = &out["report"]["violation"];
+        assert_eq!(v["kind"], "election_safety", "{out}");
+        assert!(!v["trace"].as_array().unwrap().is_empty());
     }
 }
