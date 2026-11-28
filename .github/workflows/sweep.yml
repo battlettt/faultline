@@ -48,7 +48,7 @@ jobs:
               "correct": correct,
           }
           json.dump(out, open("docs/results/sweep.json", "w"), indent=1)
-          bad = sum(c["failed"] for c in correct)
+          bad = sum(c["failed"] + c["unknown"] for c in correct)
           print("correct build failures:", bad)
           raise SystemExit(1 if bad else 0)
           PY

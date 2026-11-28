@@ -6,7 +6,7 @@ Plan: `docs/superpowers/plans/2026-11-28-faultline.md`. Design: `docs/design.md`
 
 ## Current phase
 
-Phase 5 of 8: web lab. Core, bugs and catch rates done; every bug has a pinned catching seed.
+Phase 8 of 8: portfolio integration. Lab live at https://battlettt.github.io/faultline/, README written from the 20,000-seed Actions sweep.
 
 ## Done
 
@@ -23,8 +23,8 @@ Phase 5 of 8: web lab. Core, bugs and catch rates done; every bug has a pinned c
 
 ## Next step
 
-- Sweep workflow in Actions (`.github/workflows/sweep.yml`) writing `docs/results/sweep.json`.
-- Web lab (`web/`), Pages deploy.
+- Add Faultline to the portfolio site (new "Capabilities of Opus 5.5" chapter, shared with Lure).
+- Later: PreVote; directed scenarios for the rare bugs.
 
 ## Notes
 
