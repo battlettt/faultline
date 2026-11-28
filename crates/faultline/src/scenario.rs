@@ -169,6 +169,35 @@ pub struct Scenario {
     pub horizon_us: u64,
     pub net: NetConfig,
     pub faults: Vec<TimedFault>,
+    /// What clients do. Left out of the JSON when it is the default, so v1 scenarios and their
+    /// fingerprints are unchanged.
+    #[serde(skip_serializing_if = "Workload::is_register")]
+    pub workload: Workload,
+}
+
+/// Client workload.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Workload {
+    /// Single-key gets, puts and appends, checked for linearizability.
+    #[default]
+    Register,
+    /// Multi-key list-append transactions, checked for isolation anomalies.
+    ListAppend,
+}
+
+impl Workload {
+    pub fn is_register(&self) -> bool {
+        *self == Workload::Register
+    }
+
+    pub fn from_name(s: &str) -> Option<Workload> {
+        match s {
+            "register" => Some(Workload::Register),
+            "list_append" => Some(Workload::ListAppend),
+            _ => None,
+        }
+    }
 }
 
 impl Default for Scenario {
@@ -185,6 +214,7 @@ impl Default for Scenario {
             horizon_us: 10_000_000,
             net: NetConfig::default(),
             faults: Vec::new(),
+            workload: Workload::Register,
         }
     }
 }
@@ -235,6 +265,7 @@ impl Scenario {
             read_mode: profile.read_mode,
             horizon_us: profile.horizon_us,
             max_ops: profile.max_ops,
+            workload: profile.workload,
             ..Scenario::default()
         };
         let horizon = s.horizon_us;
@@ -485,6 +516,7 @@ pub struct FaultProfile {
     pub read_mode: ReadMode,
     /// Add 1 to 3 `Stall` faults (PCT-style schedule perturbation).
     pub pct: bool,
+    pub workload: Workload,
 }
 
 impl Default for FaultProfile {
@@ -510,6 +542,7 @@ impl Default for FaultProfile {
             bugs: BugSet::NONE,
             read_mode: ReadMode::ReadIndex,
             pct: false,
+            workload: Workload::Register,
         }
     }
 }
@@ -576,6 +609,7 @@ impl FaultProfile {
             match b {
                 Bug::LeaseFromAck => p.read_mode = ReadMode::Lease,
                 Bug::EagerConfig => p.membership = true,
+                Bug::TxnReadAtReceipt | Bug::TxnSplitApply => p.workload = Workload::ListAppend,
                 _ => {}
             }
         }
@@ -588,6 +622,7 @@ impl FaultProfile {
         match name {
             "mixed" => {}
             "membership" => p.membership = true,
+            "txn" => p.workload = Workload::ListAppend,
             "lease" => p.read_mode = ReadMode::Lease,
             "calm" => {
                 p.partitions = false;

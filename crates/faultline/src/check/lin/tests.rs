@@ -32,7 +32,14 @@ fn get(id: u32, out: Option<&str>, call: u64, ret: u64) -> HOp {
 }
 
 fn run(ops: Vec<HOp>) -> LinResult {
-    check(&History { ops }, 1_000_000).result
+    check(
+        &History {
+            ops,
+            txns: Vec::new(),
+        },
+        1_000_000,
+    )
+    .result
 }
 
 #[test]
@@ -120,7 +127,14 @@ fn budget_exhaustion_is_unknown_not_ok() {
         ops.push(app(i, &format!("v{i}"), 0, None));
     }
     ops.push(get(99, Some("nope"), 1, 2_000));
-    let r = check(&History { ops }, 1_000).result;
+    let r = check(
+        &History {
+            ops,
+            txns: Vec::new(),
+        },
+        1_000,
+    )
+    .result;
     assert!(matches!(r, LinResult::Unknown { .. }), "{r:?}");
 }
 

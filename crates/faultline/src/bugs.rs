@@ -26,10 +26,16 @@ pub enum Bug {
     /// A leader proposes a membership change before committing an entry of its own term, and
     /// lets several changes be in flight at once.
     EagerConfig,
+    /// A leader evaluates a transaction's reads on its applied state when the request arrives
+    /// and logs only the result, so the reads and the appends happen at different moments.
+    TxnReadAtReceipt,
+    /// A leader logs each append of a transaction as its own entry, so other transactions
+    /// interleave with its parts.
+    TxnSplitApply,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 8] = [
+    pub const ALL: [Bug; 10] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -38,6 +44,8 @@ impl Bug {
         Bug::StaleSnapshot,
         Bug::NoDedup,
         Bug::EagerConfig,
+        Bug::TxnReadAtReceipt,
+        Bug::TxnSplitApply,
     ];
 
     pub fn name(self) -> &'static str {
@@ -50,6 +58,8 @@ impl Bug {
             Bug::StaleSnapshot => "stale_snapshot",
             Bug::NoDedup => "no_dedup",
             Bug::EagerConfig => "eager_config",
+            Bug::TxnReadAtReceipt => "txn_read_at_receipt",
+            Bug::TxnSplitApply => "txn_split_apply",
         }
     }
 

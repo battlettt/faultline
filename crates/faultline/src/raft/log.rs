@@ -56,6 +56,30 @@ impl Entry {
                         h.u8(2);
                         h.str(key);
                     }
+                    crate::kv::Op::Txn { mops, cont } => {
+                        h.u8(3);
+                        h.u8(*cont as u8);
+                        for m in mops {
+                            match m {
+                                crate::kv::Mop::Read { key } => {
+                                    h.u8(0);
+                                    h.str(key);
+                                }
+                                crate::kv::Mop::Append { key, value } => {
+                                    h.u8(1);
+                                    h.str(key);
+                                    h.u64(*value as u64);
+                                }
+                                crate::kv::Mop::Fixed { key, list } => {
+                                    h.u8(2);
+                                    h.str(key);
+                                    for v in list {
+                                        h.u64(*v as u64);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             EntryData::Config(v) => {

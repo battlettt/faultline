@@ -1,7 +1,7 @@
 //! Simulated clients. Each runs one operation at a time, retries across nodes, and gives up after
 //! a deadline, recording the op with an unknown outcome.
 
-use crate::kv::Op;
+use crate::kv::{Mop, Op};
 use crate::rng::Rng;
 use crate::NodeId;
 
@@ -57,5 +57,26 @@ impl Client {
             4..=6 => Op::Put { key, value },
             _ => Op::Append { key, value },
         }
+    }
+
+    /// Draw a list-append transaction of 1 to 4 steps, each a read (50%) or an append of a value
+    /// unique to this run: `client * 1,000,000 + seq * 4 + step`.
+    pub fn next_txn(&mut self, keys: u8) -> Op {
+        self.seq += 1;
+        let n = 1 + self.rng.below(4) as u32;
+        let mops = (0..n)
+            .map(|i| {
+                let key = format!("k{}", self.rng.below(keys.max(1) as u64));
+                if self.rng.below(2) == 0 {
+                    Mop::Read { key }
+                } else {
+                    Mop::Append {
+                        key,
+                        value: self.id * 1_000_000 + self.seq as u32 * 4 + i,
+                    }
+                }
+            })
+            .collect();
+        Op::Txn { mops, cont: false }
     }
 }

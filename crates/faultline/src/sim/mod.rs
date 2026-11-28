@@ -10,17 +10,17 @@ pub mod clock;
 pub mod record;
 pub mod trace;
 
-use crate::check::history::{HOp, History, OpKind};
+use crate::check::history::{HOp, HTxn, History, OpKind};
 use crate::check::invariants::Invariants;
 use crate::check::lin::{self, LinReport, LinResult};
 use crate::check::{Violation, ViolationKind};
 use crate::config::RaftConfig;
-use crate::kv::{Op, Response};
+use crate::kv::{Mop, Op, Response};
 use crate::raft::message::{ClientReply, ClientRequest, Envelope, Reply};
 use crate::raft::storage::Storage;
 use crate::raft::{ConfigChange, Node, Output, Role};
 use crate::rng::Rng;
-use crate::scenario::{Fault, Scenario};
+use crate::scenario::{Fault, Scenario, Workload};
 use crate::{Index, NodeId, Term};
 use client::{Client, Pending};
 use clock::Clock;
@@ -606,6 +606,7 @@ impl World {
                         match &reply.reply {
                             Reply::Ok(Response::Done) => "ok".to_string(),
                             Reply::Ok(Response::Value(v)) => format!("value {}", show(v)),
+                            Reply::Ok(Response::Txn(r)) => format!("read {}", show_lists(r)),
                             Reply::NotLeader(Some(h)) => format!("not leader, try n{h}"),
                             Reply::NotLeader(None) => "not leader".to_string(),
                         }
@@ -967,24 +968,43 @@ impl World {
         }
         self.ops_issued += 1;
         let keys = self.sc.keys;
-        let op = self.clients[c].next_op(keys);
-        let seq = self.clients[c].seq;
-        let (kind, value) = match &op {
-            Op::Get { .. } => (OpKind::Get, None),
-            Op::Put { value, .. } => (OpKind::Put, Some(value.clone())),
-            Op::Append { value, .. } => (OpKind::Append, Some(value.clone())),
+        let op = match self.sc.workload {
+            Workload::Register => self.clients[c].next_op(keys),
+            Workload::ListAppend => self.clients[c].next_txn(keys),
         };
-        let hist = self.history.ops.len();
-        self.history.ops.push(HOp {
-            id: hist as u32,
-            client: c as u32,
-            key: op.key().to_string(),
-            kind,
-            value,
-            output: None,
-            call: now,
-            ret: None,
-        });
+        let seq = self.clients[c].seq;
+        let hist = if let Op::Txn { mops, .. } = &op {
+            let hist = self.history.txns.len();
+            self.history.txns.push(HTxn {
+                id: hist as u32,
+                client: c as u32,
+                mops: mops.clone(),
+                results: None,
+                call: now,
+                ret: None,
+                failed: false,
+            });
+            hist
+        } else {
+            let (kind, value) = match &op {
+                Op::Get { .. } => (OpKind::Get, None),
+                Op::Put { value, .. } => (OpKind::Put, Some(value.clone())),
+                Op::Append { value, .. } => (OpKind::Append, Some(value.clone())),
+                Op::Txn { .. } => unreachable!(),
+            };
+            let hist = self.history.ops.len();
+            self.history.ops.push(HOp {
+                id: hist as u32,
+                client: c as u32,
+                key: op.key().to_string(),
+                kind,
+                value,
+                output: None,
+                call: now,
+                ret: None,
+            });
+            hist
+        };
         if let Some(s) = step {
             s.kind = "invoke";
             s.text = format!("c{c} invokes {}", describe_op(&op));
@@ -1033,10 +1053,18 @@ impl World {
         }
         match r.reply {
             Reply::Ok(resp) => {
-                let h = &mut self.history.ops[p.hist];
-                h.ret = Some(now);
-                if let Response::Value(v) = resp {
-                    h.output = Some(v);
+                if let Op::Txn { .. } = p.op {
+                    let t = &mut self.history.txns[p.hist];
+                    t.ret = Some(now);
+                    if let Response::Txn(r) = resp {
+                        t.results = Some(r);
+                    }
+                } else {
+                    let h = &mut self.history.ops[p.hist];
+                    h.ret = Some(now);
+                    if let Response::Value(v) = resp {
+                        h.output = Some(v);
+                    }
                 }
                 self.clients[c].cur = None;
                 self.clients[c].guess = r.from;
@@ -1271,11 +1299,35 @@ fn show(v: &Option<String>) -> String {
     }
 }
 
+fn show_lists(r: &[Vec<u32>]) -> String {
+    let parts: Vec<String> = r
+        .iter()
+        .map(|l| {
+            let v: Vec<String> = l.iter().map(u32::to_string).collect();
+            format!("[{}]", v.join(" "))
+        })
+        .collect();
+    parts.join(", ")
+}
+
 pub fn describe_op(op: &Op) -> String {
     match op {
         Op::Get { key } => format!("get {key}"),
         Op::Put { key, value } => format!("put {key}={value}"),
         Op::Append { key, value } => format!("append {key}+={value}"),
+        Op::Txn { mops, .. } => {
+            let parts: Vec<String> = mops
+                .iter()
+                .map(|m| match m {
+                    Mop::Read { key } => format!("r {key}"),
+                    Mop::Append { key, value } => format!("a {key} {value}"),
+                    Mop::Fixed { key, list } => {
+                        format!("r {key} = {}", show_lists(std::slice::from_ref(list)))
+                    }
+                })
+                .collect();
+            format!("txn [{}]", parts.join(", "))
+        }
     }
 }
 

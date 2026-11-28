@@ -16,7 +16,7 @@ pub mod storage;
 
 use crate::bugs::Bug;
 use crate::config::{RaftConfig, ReadMode};
-use crate::kv::{Command, Kv, Op, Response};
+use crate::kv::{Command, Kv, Mop, Op, Response};
 use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
 use log::{Entry, EntryData, Log, Snapshot};
@@ -958,6 +958,12 @@ impl Node {
                 let resp = self.kv.apply(c, dedup);
                 if let Some((t, client, seq)) = self.pending_writes.remove(&idx) {
                     if t == e.term && client == c.client && seq == c.seq {
+                        let seq = if self.bug(Bug::TxnSplitApply) && matches!(c.op, Op::Txn { .. })
+                        {
+                            seq / 16
+                        } else {
+                            seq
+                        };
                         self.reply(client, seq, Reply::Ok(resp));
                     }
                 }
@@ -1016,7 +1022,56 @@ impl Node {
                 });
                 self.need_round = true;
             }
+            Op::Txn { mops, .. } if self.bug(Bug::TxnSplitApply) => {
+                // Bug: one entry per append, so the parts of a transaction interleave with other
+                // entries. Part i carries seq * 16 + i so that session dedup still works, and
+                // `cont` makes the state machine carry the earlier parts' reads forward.
+                let mut parts: Vec<Vec<Mop>> = vec![Vec::new()];
+                for m in mops {
+                    let split = matches!(m, Mop::Append { .. });
+                    parts.last_mut().unwrap().push(m);
+                    if split {
+                        parts.push(Vec::new());
+                    }
+                }
+                if parts.len() > 1 && parts.last().unwrap().is_empty() {
+                    parts.pop();
+                }
+                let term = self.st.cur.term;
+                let n = parts.len();
+                let mut last = 0;
+                for (i, mops) in parts.into_iter().enumerate() {
+                    let cmd = Command {
+                        client: req.client,
+                        seq: req.seq * 16 + i as u64,
+                        op: Op::Txn { mops, cont: i > 0 },
+                    };
+                    last = self.append_local(EntryData::Cmd(cmd));
+                }
+                self.pending_writes
+                    .insert(last, (term, req.client, req.seq * 16 + n as u64 - 1));
+                self.broadcast(false);
+                self.maybe_commit();
+            }
             op => {
+                let op = match op {
+                    Op::Txn { mops, cont } if self.bug(Bug::TxnReadAtReceipt) => {
+                        // Bug: the reads are answered now, from this node's applied state, and
+                        // only their results are logged.
+                        let mops = mops
+                            .into_iter()
+                            .map(|m| match m {
+                                Mop::Read { key } => {
+                                    let list = self.kv.list(&key);
+                                    Mop::Fixed { key, list }
+                                }
+                                m => m,
+                            })
+                            .collect();
+                        Op::Txn { mops, cont }
+                    }
+                    op => op,
+                };
                 let cmd = Command {
                     client: req.client,
                     seq: req.seq,
