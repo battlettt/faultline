@@ -128,3 +128,84 @@ fn shrink_preserves_violation_class() {
     let again = run(&r.minimal);
     assert_eq!(again.violation_kind(), Some(r.kind));
 }
+
+#[test]
+fn v1_fingerprints_unchanged_by_new_kinds() {
+    let golden = include_str!("../../../../docs/results/fingerprints.txt");
+    assert!(golden.lines().count() >= 24);
+    for line in golden.lines() {
+        let f: Vec<&str> = line.split(' ').collect();
+        let (seed, name) = (f[0].parse::<u64>().unwrap(), f[1]);
+        let mut w = World::new(&Scenario::random(seed, &FaultProfile::named(name).unwrap()));
+        w.run_to_end();
+        assert_eq!(format!("{:016x}", w.fingerprint()), f[2], "seed {seed}");
+    }
+}
+
+fn first_leader(sc: &Scenario) -> Option<u8> {
+    let mut w = World::new(sc);
+    w.record();
+    w.run_to_end();
+    let rec = w.recording()?;
+    rec.steps
+        .iter()
+        .flat_map(|s| s.nodes.iter())
+        .find(|(_, v)| v[1] == 2)
+        .map(|(n, _)| *n)
+}
+
+#[test]
+fn stall_delays_only_the_stalled_node() {
+    use crate::scenario::{Fault, TimedFault};
+    let mut n0_first = 0;
+    for seed in 0..20 {
+        let sc = Scenario {
+            seed,
+            horizon_us: 2_000_000,
+            max_ops: 30,
+            faults: vec![TimedFault {
+                at_us: 1,
+                fault: Fault::Stall {
+                    node: 0,
+                    extra_us: 400_000,
+                    until_us: 2_000_000,
+                },
+            }],
+            ..Scenario::default()
+        };
+        if first_leader(&sc) == Some(0) {
+            n0_first += 1;
+        }
+    }
+    assert!(n0_first <= 2, "n0 led first in {n0_first} of 20 runs");
+}
+
+#[test]
+fn swarm_profiles_differ_and_keep_the_bug() {
+    use crate::bugs::Bug;
+    let base = FaultProfile::for_bug(Some(Bug::NoDedup));
+    let a = FaultProfile::swarm(1, &base);
+    let b = FaultProfile::swarm(2, &base);
+    assert_eq!(a.bugs, base.bugs);
+    assert!(a.kinds() != b.kinds() || a.gap_min_us != b.gap_min_us);
+    for seed in 0..50 {
+        assert!(!FaultProfile::swarm(seed, &base).kinds().is_empty());
+    }
+}
+
+#[test]
+fn pct_profiles_add_stalls() {
+    use crate::scenario::Fault;
+    let p = FaultProfile {
+        pct: true,
+        ..FaultProfile::default()
+    };
+    let s = Scenario::random(3, &p);
+    let stalls = s
+        .faults
+        .iter()
+        .filter(|f| matches!(f.fault, Fault::Stall { .. }))
+        .count();
+    assert!((1..=3).contains(&stalls));
+    assert_eq!(run(&s).verdict, Verdict::Pass);
+}

@@ -152,6 +152,8 @@ struct Net {
     dup_ppm: u32,
     min_delay: u64,
     max_delay: u64,
+    /// Per node: (extra delay, until) for `Fault::Stall`.
+    stall: Vec<(u64, u64)>,
 }
 
 pub struct World {
@@ -234,6 +236,7 @@ impl World {
             dup_ppm: sc.net.dup_ppm,
             min_delay: sc.net.min_delay_us,
             max_delay: sc.net.max_delay_us.max(sc.net.min_delay_us),
+            stall: vec![(0, 0); n],
         };
         let mut w = World {
             cfg,
@@ -737,7 +740,8 @@ impl World {
             self.set_fate(r, Fate::Dropped);
             return;
         }
-        let d = Self::delay(rng, &self.net);
+        let (extra, until) = self.net.stall[from];
+        let d = Self::delay(rng, &self.net) + if self.now < until { extra } else { 0 };
         let dup = rng.chance_ppm(self.net.dup_ppm).then(|| {
             // Duplicates arrive late, so they also reorder.
             rng.range(self.net.min_delay, self.net.max_delay * 4 + 1)
@@ -1040,6 +1044,15 @@ impl World {
                     self.nodes[i] = Some(Node::new(node, &self.cfg, st, rng, local));
                     self.stats.restarts += 1;
                     self.reschedule(i);
+                }
+            }
+            Fault::Stall {
+                node,
+                extra_us,
+                until_us,
+            } => {
+                if (node as usize) < self.n {
+                    self.net.stall[node as usize] = (extra_us, until_us);
                 }
             }
             Fault::Drop { ppm } => self.net.drop_ppm = ppm,

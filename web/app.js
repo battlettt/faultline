@@ -87,6 +87,7 @@ function describeFault(f, n) {
     case 'isolate_leader': return 'isolate the leader';
     case 'crash_leader': return 'crash the leader, ' + DISK[f.disk];
     case 'restart_all': return 'restart every node';
+    case 'stall': return 'stall ' + nodeName(f.node) + ' +' + (f.extra_us / 1000).toFixed(0) + ' ms until ' + (f.until_us / 1e6).toFixed(2) + ' s';
     default: return f.kind;
   }
 }

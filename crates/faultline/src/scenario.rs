@@ -62,6 +62,13 @@ pub enum Fault {
     },
     /// Restart every crashed node.
     RestartAll,
+    /// Every message `node` sends to another server before `until_us` arrives `extra_us` later.
+    /// A PCT-style priority change: one node's view of the world falls behind everyone else's.
+    Stall {
+        node: NodeId,
+        extra_us: u64,
+        until_us: u64,
+    },
 }
 
 impl Fault {
@@ -106,6 +113,15 @@ impl Fault {
             Fault::IsolateLeader => "isolate the leader".into(),
             Fault::CrashLeader { disk } => format!("crash the leader ({disk:?})"),
             Fault::RestartAll => "restart crashed nodes".into(),
+            Fault::Stall {
+                node,
+                extra_us,
+                until_us,
+            } => format!(
+                "stall n{node} +{} ms until {} ms",
+                extra_us / 1000,
+                until_us / 1000
+            ),
         }
     }
 }
@@ -412,6 +428,21 @@ impl Scenario {
             }
             t += rng.range(profile.gap_min_us, profile.gap_max_us);
         }
+        if profile.pct {
+            // A separate stream, so profiles without PCT draw exactly what they always drew.
+            let mut prng = Rng::new(seed).fork(0x9C7);
+            for _ in 0..prng.range(1, 4) {
+                let at = prng.range(200_000, horizon.saturating_sub(500_000).max(200_001));
+                faults.push(TimedFault {
+                    at_us: at,
+                    fault: Fault::Stall {
+                        node: prng.below(nodes as u64) as NodeId,
+                        extra_us: prng.range(50_000, 600_001),
+                        until_us: at + prng.range(100_000, 2_000_001),
+                    },
+                });
+            }
+        }
         faults.sort_by_key(|f| f.at_us);
         faults.retain(|f| f.at_us < horizon);
         s.faults = faults;
@@ -420,7 +451,7 @@ impl Scenario {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Partition,
     Crash,
     Lossy,
@@ -452,6 +483,8 @@ pub struct FaultProfile {
     pub max_ops: u32,
     pub bugs: BugSet,
     pub read_mode: ReadMode,
+    /// Add 1 to 3 `Stall` faults (PCT-style schedule perturbation).
+    pub pct: bool,
 }
 
 impl Default for FaultProfile {
@@ -476,12 +509,45 @@ impl Default for FaultProfile {
             max_ops: 1_500,
             bugs: BugSet::NONE,
             read_mode: ReadMode::ReadIndex,
+            pct: false,
         }
     }
 }
 
 impl FaultProfile {
-    fn kinds(&self) -> Vec<Kind> {
+    /// Swarm testing: a random subset of fault kinds and a random fault density, so some runs
+    /// see one kind of trouble in depth instead of a little of everything. Keeps the bug, read
+    /// mode, horizon and workload of `base`, and keeps membership changes if `base` needs them.
+    pub fn swarm(seed: u64, base: &FaultProfile) -> FaultProfile {
+        let mut r = Rng::new(seed).fork(0x5A4D);
+        let mut p = base.clone();
+        loop {
+            p.partitions = r.chance_ppm(500_000);
+            p.crashes = r.chance_ppm(500_000);
+            p.lossy = r.chance_ppm(500_000);
+            p.duplicates = r.chance_ppm(500_000);
+            p.slow = r.chance_ppm(500_000);
+            p.drift = r.chance_ppm(500_000);
+            if p.partitions || p.crashes || p.lossy || p.duplicates || p.slow || p.drift {
+                break;
+            }
+        }
+        let modes: Vec<DiskMode> = base
+            .disk_modes
+            .iter()
+            .copied()
+            .filter(|_| r.chance_ppm(600_000))
+            .collect();
+        if !modes.is_empty() {
+            p.disk_modes = modes;
+        }
+        p.gap_min_us = r.range(20_000, 300_001);
+        p.gap_max_us = r.range(p.gap_min_us + 50_000, 900_001);
+        p.pct = r.chance_ppm(500_000);
+        p
+    }
+
+    pub(crate) fn kinds(&self) -> Vec<Kind> {
         let mut k = Vec::new();
         let mut add = |on: bool, kind: Kind, weight: usize| {
             if on {
