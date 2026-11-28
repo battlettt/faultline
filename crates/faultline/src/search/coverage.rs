@@ -36,6 +36,20 @@ impl Bitmap {
         self.0.iter().map(|w| w.count_ones()).sum()
     }
 
+    /// Indices of the set bits.
+    pub fn ones(&self) -> Vec<u16> {
+        let mut v = Vec::new();
+        for (w, &word) in self.0.iter().enumerate() {
+            let mut x = word;
+            while x != 0 {
+                let b = x.trailing_zeros();
+                v.push((w * 64 + b as usize) as u16);
+                x &= x - 1;
+            }
+        }
+        v
+    }
+
     /// Set every bit of `other` here; returns how many were new.
     pub fn merge_new(&mut self, other: &Bitmap) -> u32 {
         let mut new = 0;

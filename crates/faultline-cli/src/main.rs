@@ -19,6 +19,7 @@ USAGE:
   faultline shrink --seed N [--profile P] [--bug B] [--max-runs R]
   faultline bench  [--seeds A..B]
   faultline fingerprints [--seeds A..B]   (one line per seed: seed, fingerprint, events)
+  faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
 PROFILES: mixed (default), membership, lease, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
@@ -69,6 +70,7 @@ fn main() {
         Some("shrink") => cmd_shrink(&args),
         Some("bench") => cmd_bench(&args),
         Some("fingerprints") => cmd_fingerprints(&args),
+        Some("hunt") => cmd_hunt(&args),
         _ => println!("{USAGE}"),
     }
 }
@@ -322,5 +324,113 @@ fn cmd_fingerprints(args: &[String]) {
         let mut w = sim::World::new(&s);
         w.run_to_end();
         println!("{seed} {name} {:016x} {}", w.fingerprint(), w.events());
+    }
+}
+
+#[derive(Serialize)]
+struct HuntRow {
+    bug: &'static str,
+    strategy: &'static str,
+    budget: u32,
+    trials: u32,
+    trials_caught: u32,
+    /// Median over trials of the run number of the first catch; trials that never caught count
+    /// as budget + 1, so the median is honest when most trials miss.
+    median_runs_to_first_catch: Option<u32>,
+    first_catch_per_trial: Vec<Option<u32>>,
+    catches_per_1000: f64,
+    median_coverage: u32,
+    kinds: BTreeMap<&'static str, u32>,
+}
+
+fn cmd_hunt(args: &[String]) {
+    use faultline::search::fuzz::{hunt, Strategy};
+    let budget: u32 = arg(args, "--budget").map_or(2_000, |s| s.parse().unwrap());
+    let trials: u64 = arg(args, "--trials").map_or(5, |s| s.parse().unwrap());
+    let strategies: Vec<Strategy> = match arg(args, "--strategy").as_deref() {
+        None | Some("all") => Strategy::ALL.to_vec(),
+        Some(s) => vec![Strategy::from_name(s).unwrap_or_else(|| panic!("unknown strategy {s}"))],
+    };
+    let bugs: Vec<Bug> = match arg(args, "--bug").as_deref() {
+        None | Some("all") => Bug::ALL.to_vec(),
+        Some(b) => vec![Bug::from_name(b).unwrap_or_else(|| panic!("unknown bug {b}"))],
+    };
+    // Every (bug, strategy, trial) is independent: run them all on a thread pool.
+    let jobs: Vec<(Bug, Strategy, u64)> = bugs
+        .iter()
+        .flat_map(|&b| {
+            strategies
+                .iter()
+                .flat_map(move |&s| (0..trials).map(move |t| (b, s, t)))
+        })
+        .collect();
+    let next = AtomicU64::new(0);
+    let results = Mutex::new(BTreeMap::new());
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let start = Instant::now();
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let j = next.fetch_add(1, Ordering::Relaxed) as usize;
+                let Some(&(b, s, t)) = jobs.get(j) else { break };
+                let r = hunt(Some(b), s, budget, t);
+                results.lock().unwrap().insert((b.name(), s.name(), t), r);
+            });
+        }
+    });
+    let results = results.into_inner().unwrap();
+    let mut rows = Vec::new();
+    for &b in &bugs {
+        for &s in &strategies {
+            let rs: Vec<_> = (0..trials)
+                .map(|t| &results[&(b.name(), s.name(), t)])
+                .collect();
+            let firsts: Vec<Option<u32>> = rs.iter().map(|r| r.runs_to_first_catch).collect();
+            let caught = firsts.iter().filter(|f| f.is_some()).count() as u32;
+            let mut m: Vec<u32> = firsts.iter().map(|f| f.unwrap_or(budget + 1)).collect();
+            m.sort_unstable();
+            let med = m[m.len() / 2];
+            let catches: u32 = rs.iter().map(|r| r.catches).sum();
+            let mut kinds = BTreeMap::new();
+            for r in &rs {
+                for (k, v) in &r.kinds {
+                    *kinds.entry(*k).or_insert(0) += v;
+                }
+            }
+            let mut cov: Vec<u32> = rs.iter().map(|r| r.coverage).collect();
+            cov.sort_unstable();
+            let row = HuntRow {
+                bug: b.name(),
+                strategy: s.name(),
+                budget,
+                trials: trials as u32,
+                trials_caught: caught,
+                median_runs_to_first_catch: (med <= budget).then_some(med),
+                first_catch_per_trial: firsts,
+                catches_per_1000: catches as f64 * 1000.0 / (budget as f64 * trials as f64),
+                median_coverage: cov[cov.len() / 2],
+                kinds,
+            };
+            eprintln!(
+                "{:<20} {:<9} caught in {}/{} trials  median first catch {:>6}  {:>7.2} per 1000  cov {}",
+                row.bug,
+                row.strategy,
+                row.trials_caught,
+                row.trials,
+                row.median_runs_to_first_catch.map_or("-".into(), |m| m.to_string()),
+                row.catches_per_1000,
+                row.median_coverage
+            );
+            rows.push(row);
+        }
+    }
+    eprintln!("{:.1} s", start.elapsed().as_secs_f64());
+    let json = serde_json::to_string_pretty(
+        &serde_json::json!({ "budget": budget, "trials": trials, "rows": rows }),
+    )
+    .unwrap();
+    match arg(args, "--out") {
+        Some(f) => std::fs::write(f, json).unwrap(),
+        None => println!("{json}"),
     }
 }

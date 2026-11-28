@@ -30,6 +30,16 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use trace::Fnv;
 
+/// A node's coverage-relevant fields just before it handles an event.
+struct CovBefore {
+    role: Role,
+    term: Term,
+    commit: Index,
+    last: Index,
+    snap: Index,
+    config: usize,
+}
+
 /// Default linearizability search budget (steps) for a run.
 pub const LIN_BUDGET: u64 = 4_000_000;
 /// Hard cap on processed events, so a pathological scenario cannot hang the browser.
@@ -702,10 +712,14 @@ impl World {
         let Some(node) = self.nodes[i].as_mut() else {
             return;
         };
-        let before = self
-            .cov
-            .is_some()
-            .then(|| (node.role, node.term(), node.commit, node.log().last_index()));
+        let before = self.cov.is_some().then(|| CovBefore {
+            role: node.role,
+            term: node.term(),
+            commit: node.commit,
+            last: node.log().last_index(),
+            snap: node.log().snap_index,
+            config: node.config.len(),
+        });
         f(node, local);
         if let Some(b) = before {
             self.cover(i, b);
@@ -750,7 +764,7 @@ impl World {
         self.cov.as_ref()
     }
 
-    fn cover(&mut self, i: usize, (role0, term0, commit0, last0): (Role, Term, Index, Index)) {
+    fn cover(&mut self, i: usize, b: CovBefore) {
         let Some(n) = self.nodes[i].as_ref() else {
             return;
         };
@@ -761,14 +775,28 @@ impl World {
             .flatten()
             .filter(|n| n.role == Role::Leader)
             .count();
-        let split = (0..self.n).any(|b| self.net.cut(i, b));
+        let split = (0..self.n).any(|x| self.net.cut(i, x));
+        let max_commit = self
+            .nodes
+            .iter()
+            .flatten()
+            .map(|n| n.commit)
+            .max()
+            .unwrap_or(0);
         let mut h = Fnv::new();
         h.u64(self.cov_tag);
-        h.u8(role0 as u8);
+        h.u8(b.role as u8);
         h.u8(n.role as u8);
-        h.u8((n.term() > term0) as u8);
-        h.u8((n.commit > commit0) as u8);
-        h.u8(n.log().last_index().cmp(&last0) as i8 as u8);
+        h.u8((n.term() > b.term) as u8);
+        h.u8((n.commit > b.commit) as u8);
+        h.u8(n.log().last_index().cmp(&b.last) as i8 as u8);
+        h.u8((n.log().snap_index > b.snap) as u8);
+        h.u8(n.config.len().cmp(&b.config) as i8 as u8);
+        h.u8(n.voted_for().is_some() as u8);
+        // Entries this node holds but has not synced: what a power loss would take away.
+        h.u8((n.st.durable().log.last_index() < n.log().last_index()) as u8);
+        h.u8((n.commit < max_commit) as u8);
+        h.u8(self.incarnation[i].min(2) as u8);
         h.u8(ups as u8);
         h.u8(leaders.min(3) as u8);
         h.u8(split as u8);

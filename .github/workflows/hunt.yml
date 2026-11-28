@@ -1,0 +1,49 @@
+name: hunt
+# Compares search strategies on equal budgets: for every planted bug and strategy, `trials`
+# independent hunts of `budget` runs each. Results go to docs/results/search.json.
+on:
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: runs per hunt
+        default: "5000"
+      trials:
+        description: independent hunts per bug and strategy
+        default: "10"
+  schedule:
+    - cron: "41 7 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -q -p faultline-cli
+      - name: hunt
+        run: ./target/release/faultline hunt --strategy all --bug all --budget ${BUDGET} --trials ${TRIALS} --out raw.json
+        env:
+          BUDGET: ${{ inputs.budget || '5000' }}
+          TRIALS: ${{ inputs.trials || '10' }}
+      - name: annotate
+        run: |
+          python3 - <<'PY'
+          import json, os, platform, datetime
+          d = json.load(open("raw.json"))
+          d["commit"] = os.environ["GITHUB_SHA"]
+          d["date"] = datetime.datetime.utcnow().strftime("%Y-%m-%d")
+          d["runner"] = f"GitHub Actions {platform.system()} {platform.machine()}, {os.cpu_count()} cores"
+          json.dump(d, open("docs/results/search.json", "w"), indent=1)
+          PY
+      - name: commit results
+        run: |
+          git config user.name "faultline-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/results/search.json
+          git diff --cached --quiet || git commit -m "hunt: strategy comparison"
+          git pull --rebase -q && git push

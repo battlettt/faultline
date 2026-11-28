@@ -2,3 +2,5 @@
 //! stalls (in `scenario`), a coverage signal, a scenario mutator and a coverage-guided fuzzer.
 
 pub mod coverage;
+pub mod fuzz;
+pub mod mutate;
