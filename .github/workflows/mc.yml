@@ -1,12 +1,12 @@
 name: model-check
 # Exhaustive search over interleavings of the real Raft node, at bounds too large for a laptop.
-# Results go to docs/results/mc.json. About 650 bytes per state, so 12M states fits a 16 GB runner.
+# Results go to docs/results/mc.json. A 12M-state run starved the 16 GB runner (the BFS frontier holds whole states), so runs stop at 5M.
 on:
   workflow_dispatch:
     inputs:
       max_states:
         description: state limit per run
-        default: "12000000"
+        default: "5000000"
 
 permissions:
   contents: write
@@ -29,8 +29,8 @@ jobs:
           $F mc --bug stale_snapshot     --max-term 3 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --max-states 6000000 --out b4.json
       - name: correct build at the same bounds
         run: |
-          F=./target/release/faultline
-          S=${{ inputs.max_states || '12000000' }}
+          F="/usr/bin/time -v ./target/release/faultline"
+          S=${{ inputs.max_states || '5000000' }}
           $F mc --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c1.json
           $F mc --max-term 4 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c2.json
           $F mc --max-term 3 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --max-states $S --out c3.json
