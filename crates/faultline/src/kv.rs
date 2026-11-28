@@ -12,6 +12,15 @@ pub enum Op {
 }
 
 impl Op {
+    /// 0 put, 1 append, 2 get.
+    pub fn kind_id(&self) -> u8 {
+        match self {
+            Op::Put { .. } => 0,
+            Op::Append { .. } => 1,
+            Op::Get { .. } => 2,
+        }
+    }
+
     pub fn key(&self) -> &str {
         match self {
             Op::Put { key, .. } | Op::Append { key, .. } | Op::Get { key } => key,

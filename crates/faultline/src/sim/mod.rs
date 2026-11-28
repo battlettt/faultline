@@ -21,7 +21,7 @@ use crate::raft::storage::Storage;
 use crate::raft::{ConfigChange, Node, Output, Role};
 use crate::rng::Rng;
 use crate::scenario::{Fault, Scenario};
-use crate::NodeId;
+use crate::{Index, NodeId, Term};
 use client::{Client, Pending};
 use clock::Clock;
 use record::{Fate, MsgRec, NodeView, Recording, Step, CLIENT_BASE};
@@ -185,6 +185,10 @@ pub struct World {
     stats: Stats,
     rec: Option<Recording>,
     done: bool,
+    /// Coverage map, when a search strategy asked for one. Never touches the fingerprint or RNG.
+    cov: Option<crate::search::coverage::Bitmap>,
+    /// What the node is about to handle, folded into the coverage feature.
+    cov_tag: u64,
 }
 
 impl Net {
@@ -266,6 +270,8 @@ impl World {
             stats: Stats::default(),
             rec: None,
             done: false,
+            cov: None,
+            cov_tag: 0,
             sc,
         };
         for i in 0..n {
@@ -538,6 +544,16 @@ impl World {
                 self.set_fate(rec, fate);
                 if fate == Fate::Delivered {
                     self.stats.msgs_delivered += 1;
+                    if self.cov.is_some() {
+                        let rel = self.nodes[to]
+                            .as_ref()
+                            .map_or(3, |n| env.msg.term().cmp(&n.term()) as i8 + 1);
+                        let mut h = Fnv::new();
+                        h.str(env.msg.kind());
+                        h.u8(rel as u8);
+                        h.u8(dup as u8);
+                        self.cov_tag = h.finish();
+                    }
                     self.with_node(to, |n, l| n.handle_message(l, env));
                 } else {
                     self.stats.msgs_lost += 1;
@@ -561,6 +577,7 @@ impl World {
                     s.msg = (rec != u32::MAX).then_some(rec);
                 }
                 if up {
+                    self.cov_tag = 0xC11E_0000 + req.op.kind_id() as u64;
                     self.with_node(node as usize, |n, l| n.handle_client(l, req));
                 }
             }
@@ -599,6 +616,7 @@ impl World {
                 self.fp.u8(node);
                 self.wake_at[i] = u64::MAX;
                 let before = self.nodes[i].as_ref().map(|n| (n.role, n.term()));
+                self.cov_tag = 0x71C4;
                 self.with_node(i, |n, l| n.tick(l));
                 let after = self.nodes[i].as_ref().map(|n| (n.role, n.term()));
                 if let Some(s) = step {
@@ -684,7 +702,17 @@ impl World {
         let Some(node) = self.nodes[i].as_mut() else {
             return;
         };
+        let before = self
+            .cov
+            .is_some()
+            .then(|| (node.role, node.term(), node.commit, node.log().last_index()));
         f(node, local);
+        if let Some(b) = before {
+            self.cover(i, b);
+        }
+        let Some(node) = self.nodes[i].as_mut() else {
+            return;
+        };
         let outs = node.take_outbox();
         let leader = (node.role == Role::Leader).then(|| node.term());
         if let Some(term) = leader {
@@ -709,6 +737,45 @@ impl World {
             }
         }
         self.reschedule(i);
+    }
+
+    // ----- coverage -------------------------------------------------------------------------
+
+    /// Turn on the coverage map for this run.
+    pub fn with_coverage(&mut self) {
+        self.cov = Some(Default::default());
+    }
+
+    pub fn coverage(&self) -> Option<&crate::search::coverage::Bitmap> {
+        self.cov.as_ref()
+    }
+
+    fn cover(&mut self, i: usize, (role0, term0, commit0, last0): (Role, Term, Index, Index)) {
+        let Some(n) = self.nodes[i].as_ref() else {
+            return;
+        };
+        let ups = self.nodes.iter().filter(|n| n.is_some()).count();
+        let leaders = self
+            .nodes
+            .iter()
+            .flatten()
+            .filter(|n| n.role == Role::Leader)
+            .count();
+        let split = (0..self.n).any(|b| self.net.cut(i, b));
+        let mut h = Fnv::new();
+        h.u64(self.cov_tag);
+        h.u8(role0 as u8);
+        h.u8(n.role as u8);
+        h.u8((n.term() > term0) as u8);
+        h.u8((n.commit > commit0) as u8);
+        h.u8(n.log().last_index().cmp(&last0) as i8 as u8);
+        h.u8(ups as u8);
+        h.u8(leaders.min(3) as u8);
+        h.u8(split as u8);
+        let x = h.finish();
+        if let Some(c) = self.cov.as_mut() {
+            c.set((x ^ (x >> 16) ^ (x >> 32) ^ (x >> 48)) as u32);
+        }
     }
 
     // ----- network --------------------------------------------------------------------------

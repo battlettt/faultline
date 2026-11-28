@@ -209,3 +209,32 @@ fn pct_profiles_add_stalls() {
     assert!((1..=3).contains(&stalls));
     assert_eq!(run(&s).verdict, Verdict::Pass);
 }
+
+fn cov_count(s: &Scenario) -> u32 {
+    let mut w = World::new(s);
+    w.with_coverage();
+    w.run_to_end();
+    w.coverage().unwrap().count()
+}
+
+#[test]
+fn coverage_does_not_change_the_run() {
+    let s = Scenario::random(7, &FaultProfile::default());
+    let mut a = World::new(&s);
+    a.run_to_end();
+    let mut b = World::new(&s);
+    b.with_coverage();
+    b.run_to_end();
+    assert_eq!(a.fingerprint(), b.fingerprint());
+    assert!(b.coverage().unwrap().count() > 50);
+}
+
+#[test]
+fn faults_add_coverage() {
+    let rough = Scenario::random(7, &FaultProfile::default());
+    let calm = Scenario {
+        faults: vec![],
+        ..rough.clone()
+    };
+    assert!(cov_count(&rough) > cov_count(&calm));
+}

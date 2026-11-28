@@ -11,6 +11,7 @@ pub mod kv;
 pub mod raft;
 pub mod rng;
 pub mod scenario;
+pub mod search;
 pub mod shrink;
 pub mod sim;
 
