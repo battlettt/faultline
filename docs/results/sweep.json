@@ -1,0 +1,672 @@
+{
+ "commit": "637d58c95e96b8a4a9f7c1685a56aedad0e439c5",
+ "date": "2026-11-28",
+ "runner": "GitHub Actions Linux x86_64, 4 cores",
+ "bugs": [
+  {
+   "bug": "vote_not_persisted",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 15,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.00075,
+   "by_kind": {
+    "election_safety": 15
+   },
+   "median_events_to_catch": 2378,
+   "median_sim_ms_to_catch": 5553,
+   "first_failing_seeds": [
+    1064,
+    4116,
+    5459,
+    6505,
+    7693,
+    7811,
+    8020,
+    9020,
+    11166,
+    13772
+   ],
+   "events": 150597844,
+   "ops": 4852518,
+   "wall_seconds": 17.279634195,
+   "events_per_second": 8715337,
+   "shrink": [
+    {
+     "seed": 1064,
+     "faults_before": 42,
+     "faults_after": 22,
+     "events_before": 2701,
+     "events_after": 2698,
+     "ops_before": 86,
+     "ops_after": 86,
+     "runs": 194
+    },
+    {
+     "seed": 4116,
+     "faults_before": 37,
+     "faults_after": 5,
+     "events_before": 581,
+     "events_after": 134,
+     "ops_before": 3,
+     "ops_after": 1,
+     "runs": 43
+    },
+    {
+     "seed": 5459,
+     "faults_before": 44,
+     "faults_after": 31,
+     "events_before": 3409,
+     "events_after": 3395,
+     "ops_before": 111,
+     "ops_after": 111,
+     "runs": 266
+    },
+    {
+     "seed": 6505,
+     "faults_before": 43,
+     "faults_after": 23,
+     "events_before": 6304,
+     "events_after": 6101,
+     "ops_before": 122,
+     "ops_after": 122,
+     "runs": 155
+    },
+    {
+     "seed": 7693,
+     "faults_before": 49,
+     "faults_after": 7,
+     "events_before": 924,
+     "events_after": 403,
+     "ops_before": 7,
+     "ops_after": 3,
+     "runs": 68
+    }
+   ]
+  },
+  {
+   "bug": "ack_before_fsync",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 4490,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.2245,
+   "by_kind": {
+    "state_machine_safety": 4490
+   },
+   "median_events_to_catch": 3633,
+   "median_sim_ms_to_catch": 5458,
+   "first_failing_seeds": [
+    4,
+    6,
+    7,
+    10,
+    12,
+    13,
+    15,
+    16,
+    19,
+    20
+   ],
+   "events": 134296171,
+   "ops": 4245318,
+   "wall_seconds": 14.473549616,
+   "events_per_second": 9278730,
+   "shrink": [
+    {
+     "seed": 4,
+     "faults_before": 49,
+     "faults_after": 8,
+     "events_before": 875,
+     "events_after": 657,
+     "ops_before": 9,
+     "ops_after": 8,
+     "runs": 69
+    },
+    {
+     "seed": 6,
+     "faults_before": 49,
+     "faults_after": 5,
+     "events_before": 1025,
+     "events_after": 308,
+     "ops_before": 28,
+     "ops_after": 2,
+     "runs": 48
+    },
+    {
+     "seed": 7,
+     "faults_before": 51,
+     "faults_after": 7,
+     "events_before": 2775,
+     "events_after": 3628,
+     "ops_before": 95,
+     "ops_after": 140,
+     "runs": 88
+    },
+    {
+     "seed": 10,
+     "faults_before": 39,
+     "faults_after": 5,
+     "events_before": 2203,
+     "events_after": 2606,
+     "ops_before": 91,
+     "ops_after": 140,
+     "runs": 47
+    },
+    {
+     "seed": 12,
+     "faults_before": 44,
+     "faults_after": 8,
+     "events_before": 2894,
+     "events_after": 708,
+     "ops_before": 85,
+     "ops_after": 2,
+     "runs": 56
+    }
+   ]
+  },
+  {
+   "bug": "commit_prior_term",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 1,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 5e-05,
+   "by_kind": {
+    "state_machine_safety": 1
+   },
+   "median_events_to_catch": 4077,
+   "median_sim_ms_to_catch": 8908,
+   "first_failing_seeds": [
+    2179
+   ],
+   "events": 147370230,
+   "ops": 4580603,
+   "wall_seconds": 16.757985075,
+   "events_per_second": 8794030,
+   "shrink": [
+    {
+     "seed": 2179,
+     "faults_before": 42,
+     "faults_after": 22,
+     "events_before": 4077,
+     "events_after": 3621,
+     "ops_before": 133,
+     "ops_after": 132,
+     "runs": 222
+    }
+   ]
+  },
+  {
+   "bug": "stale_leader_read",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 5905,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.29525,
+   "by_kind": {
+    "linearizability": 5905
+   },
+   "median_events_to_catch": 6552,
+   "median_sim_ms_to_catch": 10000,
+   "first_failing_seeds": [
+    5,
+    7,
+    9,
+    10,
+    14,
+    15,
+    22,
+    24,
+    30,
+    40
+   ],
+   "events": 143800921,
+   "ops": 5292541,
+   "wall_seconds": 16.695099983,
+   "events_per_second": 8613360,
+   "shrink": [
+    {
+     "seed": 5,
+     "faults_before": 60,
+     "faults_after": 4,
+     "events_before": 6945,
+     "events_after": 5594,
+     "ops_before": 217,
+     "ops_after": 366,
+     "runs": 80
+    },
+    {
+     "seed": 7,
+     "faults_before": 51,
+     "faults_after": 1,
+     "events_before": 6247,
+     "events_after": 3031,
+     "ops_before": 235,
+     "ops_after": 139,
+     "runs": 111
+    },
+    {
+     "seed": 9,
+     "faults_before": 33,
+     "faults_after": 5,
+     "events_before": 4595,
+     "events_after": 1241,
+     "ops_before": 231,
+     "ops_after": 46,
+     "runs": 65
+    },
+    {
+     "seed": 10,
+     "faults_before": 39,
+     "faults_after": 9,
+     "events_before": 5791,
+     "events_after": 3318,
+     "ops_before": 278,
+     "ops_after": 187,
+     "runs": 99
+    },
+    {
+     "seed": 14,
+     "faults_before": 45,
+     "faults_after": 2,
+     "events_before": 5618,
+     "events_after": 1815,
+     "ops_before": 223,
+     "ops_after": 84,
+     "runs": 41
+    }
+   ]
+  },
+  {
+   "bug": "lease_from_ack",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 3550,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.1775,
+   "by_kind": {
+    "linearizability": 3550
+   },
+   "median_events_to_catch": 6982,
+   "median_sim_ms_to_catch": 10000,
+   "first_failing_seeds": [
+    2,
+    7,
+    13,
+    16,
+    17,
+    23,
+    27,
+    29,
+    34,
+    37
+   ],
+   "events": 141255590,
+   "ops": 5230376,
+   "wall_seconds": 17.157940829,
+   "events_per_second": 8232665,
+   "shrink": [
+    {
+     "seed": 2,
+     "faults_before": 37,
+     "faults_after": 11,
+     "events_before": 10248,
+     "events_after": 6114,
+     "ops_before": 235,
+     "ops_after": 210,
+     "runs": 130
+    },
+    {
+     "seed": 7,
+     "faults_before": 51,
+     "faults_after": 1,
+     "events_before": 6337,
+     "events_after": 525,
+     "ops_before": 230,
+     "ops_after": 8,
+     "runs": 48
+    },
+    {
+     "seed": 13,
+     "faults_before": 37,
+     "faults_after": 3,
+     "events_before": 5902,
+     "events_after": 5323,
+     "ops_before": 312,
+     "ops_after": 360,
+     "runs": 82
+    },
+    {
+     "seed": 16,
+     "faults_before": 41,
+     "faults_after": 3,
+     "events_before": 10082,
+     "events_after": 2142,
+     "ops_before": 298,
+     "ops_after": 75,
+     "runs": 50
+    },
+    {
+     "seed": 17,
+     "faults_before": 31,
+     "faults_after": 3,
+     "events_before": 6768,
+     "events_after": 6213,
+     "ops_before": 349,
+     "ops_after": 421,
+     "runs": 77
+    }
+   ]
+  },
+  {
+   "bug": "stale_snapshot",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 28,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.0014,
+   "by_kind": {
+    "state_machine_safety": 28
+   },
+   "median_events_to_catch": 4775,
+   "median_sim_ms_to_catch": 7412,
+   "first_failing_seeds": [
+    536,
+    1321,
+    1663,
+    2387,
+    2572,
+    2944,
+    3886,
+    4315,
+    7144,
+    7653
+   ],
+   "events": 150363708,
+   "ops": 4839317,
+   "wall_seconds": 17.17181687,
+   "events_per_second": 8756423,
+   "shrink": [
+    {
+     "seed": 536,
+     "faults_before": 50,
+     "faults_after": 35,
+     "events_before": 7694,
+     "events_after": 7692,
+     "ops_before": 175,
+     "ops_after": 175,
+     "runs": 259
+    },
+    {
+     "seed": 1321,
+     "faults_before": 39,
+     "faults_after": 22,
+     "events_before": 4343,
+     "events_after": 4350,
+     "ops_before": 135,
+     "ops_after": 113,
+     "runs": 226
+    },
+    {
+     "seed": 1663,
+     "faults_before": 33,
+     "faults_after": 9,
+     "events_before": 6225,
+     "events_after": 7882,
+     "ops_before": 203,
+     "ops_after": 194,
+     "runs": 299
+    },
+    {
+     "seed": 2387,
+     "faults_before": 40,
+     "faults_after": 25,
+     "events_before": 6056,
+     "events_after": 6292,
+     "ops_before": 124,
+     "ops_after": 124,
+     "runs": 164
+    },
+    {
+     "seed": 2572,
+     "faults_before": 42,
+     "faults_after": 10,
+     "events_before": 3212,
+     "events_after": 2466,
+     "ops_before": 89,
+     "ops_after": 89,
+     "runs": 146
+    }
+   ]
+  },
+  {
+   "bug": "no_dedup",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 17094,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.8547,
+   "by_kind": {
+    "linearizability": 17094
+   },
+   "median_events_to_catch": 7356,
+   "median_sim_ms_to_catch": 10000,
+   "first_failing_seeds": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    8,
+    9,
+    10,
+    11
+   ],
+   "events": 150682674,
+   "ops": 4849853,
+   "wall_seconds": 14.584235559,
+   "events_per_second": 10331887,
+   "shrink": [
+    {
+     "seed": 0,
+     "faults_before": 54,
+     "faults_after": 7,
+     "events_before": 10296,
+     "events_after": 3671,
+     "ops_before": 276,
+     "ops_after": 110,
+     "runs": 93
+    },
+    {
+     "seed": 1,
+     "faults_before": 51,
+     "faults_after": 1,
+     "events_before": 9031,
+     "events_after": 1971,
+     "ops_before": 189,
+     "ops_after": 51,
+     "runs": 39
+    },
+    {
+     "seed": 2,
+     "faults_before": 37,
+     "faults_after": 1,
+     "events_before": 9681,
+     "events_after": 6223,
+     "ops_before": 265,
+     "ops_after": 150,
+     "runs": 36
+    },
+    {
+     "seed": 3,
+     "faults_before": 37,
+     "faults_after": 1,
+     "events_before": 4402,
+     "events_after": 3664,
+     "ops_before": 178,
+     "ops_after": 187,
+     "runs": 30
+    },
+    {
+     "seed": 5,
+     "faults_before": 60,
+     "faults_after": 4,
+     "events_before": 6927,
+     "events_after": 8059,
+     "ops_before": 195,
+     "ops_after": 457,
+     "runs": 70
+    }
+   ]
+  },
+  {
+   "bug": "eager_config",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 28,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.0014,
+   "by_kind": {
+    "election_safety": 1,
+    "linearizability": 1,
+    "state_machine_safety": 26
+   },
+   "median_events_to_catch": 3264,
+   "median_sim_ms_to_catch": 3939,
+   "first_failing_seeds": [
+    256,
+    258,
+    567,
+    630,
+    1194,
+    1712,
+    2209,
+    2989,
+    3420,
+    3441
+   ],
+   "events": 177877179,
+   "ops": 5014201,
+   "wall_seconds": 19.834743361,
+   "events_per_second": 8967959,
+   "shrink": [
+    {
+     "seed": 256,
+     "faults_before": 46,
+     "faults_after": 5,
+     "events_before": 4341,
+     "events_after": 1752,
+     "ops_before": 97,
+     "ops_after": 4,
+     "runs": 70
+    },
+    {
+     "seed": 258,
+     "faults_before": 29,
+     "faults_after": 3,
+     "events_before": 1262,
+     "events_after": 1095,
+     "ops_before": 32,
+     "ops_after": 25,
+     "runs": 44
+    },
+    {
+     "seed": 567,
+     "faults_before": 31,
+     "faults_after": 3,
+     "events_before": 478,
+     "events_after": 285,
+     "ops_before": 5,
+     "ops_after": 2,
+     "runs": 32
+    },
+    {
+     "seed": 630,
+     "faults_before": 52,
+     "faults_after": 12,
+     "events_before": 2320,
+     "events_after": 1906,
+     "ops_before": 79,
+     "ops_after": 69,
+     "runs": 96
+    },
+    {
+     "seed": 1194,
+     "faults_before": 33,
+     "faults_after": 27,
+     "events_before": 9814,
+     "events_after": 8911,
+     "ops_before": 179,
+     "ops_after": 140,
+     "runs": 202
+    }
+   ]
+  }
+ ],
+ "correct": [
+  {
+   "bug": null,
+   "profile": "mixed",
+   "runs": 20000,
+   "failed": 0,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.0,
+   "by_kind": {},
+   "median_events_to_catch": null,
+   "median_sim_ms_to_catch": null,
+   "first_failing_seeds": [],
+   "events": 150682674,
+   "ops": 4849853,
+   "wall_seconds": 17.285845262,
+   "events_per_second": 8717113,
+   "shrink": []
+  },
+  {
+   "bug": null,
+   "profile": "membership",
+   "runs": 20000,
+   "failed": 0,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.0,
+   "by_kind": {},
+   "median_events_to_catch": null,
+   "median_sim_ms_to_catch": null,
+   "first_failing_seeds": [],
+   "events": 178319936,
+   "ops": 5015529,
+   "wall_seconds": 20.202307726,
+   "events_per_second": 8826711,
+   "shrink": []
+  },
+  {
+   "bug": null,
+   "profile": "lease",
+   "runs": 20000,
+   "failed": 0,
+   "unknown": 0,
+   "out_of_model": 0,
+   "catch_rate": 0.0,
+   "by_kind": {},
+   "median_events_to_catch": null,
+   "median_sim_ms_to_catch": null,
+   "first_failing_seeds": [],
+   "events": 144048169,
+   "ops": 5277965,
+   "wall_seconds": 17.908936286,
+   "events_per_second": 8043368,
+   "shrink": []
+  }
+ ]
+}
