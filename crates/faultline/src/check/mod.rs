@@ -1,0 +1,35 @@
+//! Judging a run: online Raft safety invariants and offline linearizability.
+
+pub mod history;
+pub mod invariants;
+pub mod lin;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ViolationKind {
+    /// Two leaders in the same term.
+    ElectionSafety,
+    /// Two nodes applied different commands at the same log index.
+    StateMachineSafety,
+    /// The client-visible history has no legal sequential explanation.
+    Linearizability,
+}
+
+impl ViolationKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            ViolationKind::ElectionSafety => "election_safety",
+            ViolationKind::StateMachineSafety => "state_machine_safety",
+            ViolationKind::Linearizability => "linearizability",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Violation {
+    pub kind: ViolationKind,
+    pub at_us: u64,
+    pub detail: String,
+}

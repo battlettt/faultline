@@ -1,0 +1,1180 @@
+//! The deterministic simulator.
+//!
+//! One event queue ordered by `(virtual time, insertion sequence)` drives everything: message
+//! deliveries, node timers, client timers, scheduled faults and membership requests. Nothing
+//! reads a real clock, spawns a thread or iterates a hash map, so a scenario always produces the
+//! same sequence of events, and [`RunReport::fingerprint`] proves it.
+
+pub mod client;
+pub mod clock;
+pub mod record;
+pub mod trace;
+
+use crate::check::history::{HOp, History, OpKind};
+use crate::check::invariants::Invariants;
+use crate::check::lin::{self, LinReport, LinResult};
+use crate::check::{Violation, ViolationKind};
+use crate::config::RaftConfig;
+use crate::kv::{Op, Response};
+use crate::raft::message::{ClientReply, ClientRequest, Envelope, Reply};
+use crate::raft::storage::Storage;
+use crate::raft::{ConfigChange, Node, Output, Role};
+use crate::rng::Rng;
+use crate::scenario::{Fault, Scenario};
+use crate::NodeId;
+use client::{Client, Pending};
+use clock::Clock;
+use record::{Fate, MsgRec, NodeView, Recording, Step, CLIENT_BASE};
+use serde::Serialize;
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
+use trace::Fnv;
+
+/// Default linearizability search budget (steps) for a run.
+pub const LIN_BUDGET: u64 = 20_000_000;
+/// Hard cap on processed events, so a pathological scenario cannot hang the browser.
+pub const MAX_EVENTS: u64 = 3_000_000;
+
+enum Ev {
+    Msg {
+        env: Envelope,
+        rec: u32,
+        dup: bool,
+    },
+    ToNode {
+        node: NodeId,
+        req: ClientRequest,
+        rec: u32,
+    },
+    ToClient {
+        reply: ClientReply,
+        rec: u32,
+    },
+    NodeWake {
+        node: NodeId,
+        epoch: u64,
+    },
+    ClientWake {
+        client: u32,
+        epoch: u64,
+    },
+    Fault(usize),
+    Admin {
+        change: ConfigChange,
+        tries: u32,
+    },
+}
+
+struct Queued {
+    t: u64,
+    seq: u64,
+    ev: Ev,
+}
+
+impl PartialEq for Queued {
+    fn eq(&self, o: &Self) -> bool {
+        self.t == o.t && self.seq == o.seq
+    }
+}
+impl Eq for Queued {}
+impl PartialOrd for Queued {
+    fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
+        Some(self.cmp(o))
+    }
+}
+impl Ord for Queued {
+    fn cmp(&self, o: &Self) -> Ordering {
+        // BinaryHeap is a max-heap: invert for earliest-first.
+        (o.t, o.seq).cmp(&(self.t, self.seq))
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Stats {
+    pub msgs_sent: u64,
+    pub msgs_delivered: u64,
+    pub msgs_lost: u64,
+    pub msgs_duplicated: u64,
+    pub client_requests: u64,
+    pub crashes: u64,
+    pub restarts: u64,
+    pub leaders_elected: u64,
+    pub disk_syncs: u64,
+    pub config_changes: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// No invariant broke and the history is linearizable.
+    Pass,
+    /// A safety invariant or linearizability failed.
+    Fail,
+    /// The checker ran out of budget. Not a pass.
+    Unknown,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RunReport {
+    pub verdict: Verdict,
+    /// Hex FNV-1a 64 over every processed event (a string so JavaScript keeps all 64 bits).
+    pub fingerprint: String,
+    pub events: u64,
+    pub end_us: u64,
+    pub ops_completed: usize,
+    pub ops_unknown: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub violation: Option<Violation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lin: Option<LinReport>,
+    /// Set when the scenario contains a fault outside Raft's model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out_of_model: Option<String>,
+    pub stats: Stats,
+    pub history: History,
+}
+
+impl RunReport {
+    pub fn failed(&self) -> bool {
+        self.verdict == Verdict::Fail
+    }
+
+    pub fn violation_kind(&self) -> Option<ViolationKind> {
+        self.violation.as_ref().map(|v| v.kind)
+    }
+}
+
+struct Net {
+    group: Vec<u16>,
+    /// A node that can reach every group (a non-transitive partition).
+    bridge: Option<usize>,
+    drop_ppm: u32,
+    dup_ppm: u32,
+    min_delay: u64,
+    max_delay: u64,
+}
+
+pub struct World {
+    sc: Scenario,
+    cfg: RaftConfig,
+    now: u64,
+    seq: u64,
+    queue: BinaryHeap<Queued>,
+    n: usize,
+    nodes: Vec<Option<Node>>,
+    down_storage: Vec<Option<Storage>>,
+    incarnation: Vec<u64>,
+    clocks: Vec<Clock>,
+    wake_epoch: Vec<u64>,
+    wake_at: Vec<u64>,
+    net: Net,
+    link_rng: Vec<Rng>,
+    c2n_rng: Vec<Rng>,
+    n2c_rng: Vec<Rng>,
+    crash_rng: Rng,
+    root: Rng,
+    clients: Vec<Client>,
+    ops_issued: u32,
+    history: History,
+    inv: Invariants,
+    violation: Option<Violation>,
+    fp: Fnv,
+    events: u64,
+    stats: Stats,
+    rec: Option<Recording>,
+    done: bool,
+}
+
+impl Net {
+    fn cut(&self, a: usize, b: usize) -> bool {
+        self.group[a] != self.group[b] && self.bridge != Some(a) && self.bridge != Some(b)
+    }
+}
+
+impl World {
+    pub fn new(sc: &Scenario) -> World {
+        let sc = sc.clone();
+        let n = (sc.nodes as usize).clamp(1, crate::MAX_NODES);
+        let voters = (sc.voters as usize).clamp(1, n);
+        let cfg = sc.raft_config();
+        let root = Rng::new(sc.seed);
+        let initial: Vec<NodeId> = (0..voters as NodeId).collect();
+        let mut nodes = Vec::with_capacity(n);
+        for i in 0..n {
+            let st = Storage::new(if i < voters {
+                initial.clone()
+            } else {
+                Vec::new()
+            });
+            let rng = root.fork(0x100 + i as u64).fork(0);
+            nodes.push(Some(Node::new(i as NodeId, &cfg, st, rng, 0)));
+        }
+        let mut link_rng = Vec::with_capacity(n * n);
+        for a in 0..n {
+            for b in 0..n {
+                link_rng.push(root.fork(0x1000 + (a * 16 + b) as u64));
+            }
+        }
+        let nc = sc.clients as usize;
+        let mut c2n_rng = Vec::new();
+        let mut n2c_rng = Vec::new();
+        for c in 0..nc {
+            for b in 0..n {
+                c2n_rng.push(root.fork(0x2000 + (c * 16 + b) as u64));
+                n2c_rng.push(root.fork(0x3000 + (c * 16 + b) as u64));
+            }
+        }
+        let clients = (0..nc as u32)
+            .map(|c| Client::new(c, root.fork(0x4000 + c as u64), n as u8))
+            .collect();
+        let net = Net {
+            group: vec![0; n],
+            bridge: None,
+            drop_ppm: sc.net.drop_ppm,
+            dup_ppm: sc.net.dup_ppm,
+            min_delay: sc.net.min_delay_us,
+            max_delay: sc.net.max_delay_us.max(sc.net.min_delay_us),
+        };
+        let mut w = World {
+            cfg,
+            now: 0,
+            seq: 0,
+            queue: BinaryHeap::new(),
+            n,
+            nodes,
+            down_storage: (0..n).map(|_| None).collect(),
+            incarnation: vec![0; n],
+            clocks: vec![Clock::new(); n],
+            wake_epoch: vec![0; n],
+            wake_at: vec![u64::MAX; n],
+            net,
+            link_rng,
+            c2n_rng,
+            n2c_rng,
+            crash_rng: root.fork(0x5000),
+            root,
+            clients,
+            ops_issued: 0,
+            history: History::default(),
+            inv: Invariants::default(),
+            violation: None,
+            fp: Fnv::new(),
+            events: 0,
+            stats: Stats::default(),
+            rec: None,
+            done: false,
+            sc,
+        };
+        for i in 0..n {
+            w.reschedule(i);
+        }
+        for (i, f) in w.sc.faults.iter().enumerate() {
+            let t = f.at_us;
+            w.seq += 1;
+            w.queue.push(Queued {
+                t,
+                seq: w.seq,
+                ev: Ev::Fault(i),
+            });
+        }
+        for c in 0..nc {
+            w.schedule_client(c, 0);
+        }
+        w
+    }
+
+    /// Turn on recording (call before stepping).
+    pub fn record(&mut self) {
+        let views: Vec<NodeView> = (0..self.n).map(|i| self.view(i)).collect();
+        self.rec = Some(Recording {
+            initial: views.clone(),
+            last: views,
+            ..Default::default()
+        });
+    }
+
+    pub fn recording(&self) -> Option<&Recording> {
+        self.rec.as_ref()
+    }
+
+    pub fn now(&self) -> u64 {
+        self.now
+    }
+
+    pub fn events(&self) -> u64 {
+        self.events
+    }
+
+    pub fn node(&self, i: usize) -> Option<&Node> {
+        self.nodes.get(i).and_then(|n| n.as_ref())
+    }
+
+    pub fn node_count(&self) -> usize {
+        self.n
+    }
+
+    pub fn history(&self) -> &History {
+        &self.history
+    }
+
+    pub fn violation(&self) -> Option<&Violation> {
+        self.violation.as_ref()
+    }
+
+    pub fn clock_ppm(&self, i: usize) -> i64 {
+        self.clocks[i].ppm()
+    }
+
+    pub fn is_partitioned(&self, a: usize, b: usize) -> bool {
+        self.net.cut(a, b)
+    }
+
+    fn push(&mut self, t: u64, ev: Ev) {
+        self.seq += 1;
+        self.queue.push(Queued {
+            t,
+            seq: self.seq,
+            ev,
+        });
+    }
+
+    fn reschedule(&mut self, i: usize) {
+        let Some(node) = self.nodes[i].as_ref() else {
+            return;
+        };
+        let local = node.next_deadline();
+        let g = if local == u64::MAX {
+            u64::MAX
+        } else {
+            self.clocks[i].global(local).max(self.now)
+        };
+        if g != self.wake_at[i] {
+            self.wake_at[i] = g;
+            self.wake_epoch[i] += 1;
+            if g != u64::MAX {
+                let epoch = self.wake_epoch[i];
+                self.push(
+                    g,
+                    Ev::NodeWake {
+                        node: i as NodeId,
+                        epoch,
+                    },
+                );
+            }
+        }
+    }
+
+    fn schedule_client(&mut self, c: usize, at: u64) {
+        self.clients[c].epoch += 1;
+        let epoch = self.clients[c].epoch;
+        self.push(
+            at,
+            Ev::ClientWake {
+                client: c as u32,
+                epoch,
+            },
+        );
+    }
+
+    /// Process one event. Returns false when the run is over.
+    pub fn step(&mut self) -> bool {
+        if self.done {
+            return false;
+        }
+        let Some(q) = self.queue.pop() else {
+            self.done = true;
+            return false;
+        };
+        if q.t > self.sc.horizon_us || self.events >= MAX_EVENTS {
+            self.now = self.now.max(q.t.min(self.sc.horizon_us));
+            self.done = true;
+            return false;
+        }
+        self.now = q.t;
+        self.events += 1;
+        self.fp.u64(q.t);
+        let mut step = self.rec.as_ref().map(|_| Step {
+            t: q.t,
+            e: self.events,
+            kind: "",
+            text: String::new(),
+            msg: None,
+            op: None,
+            nodes: Vec::new(),
+        });
+        self.dispatch(q.ev, &mut step);
+        if let Some(mut s) = step {
+            if !s.kind.is_empty() {
+                let views: Vec<NodeView> = (0..self.n).map(|i| self.view(i)).collect();
+                let rec = self.rec.as_mut().unwrap();
+                for (i, v) in views.iter().enumerate() {
+                    if rec.last[i] != *v {
+                        s.nodes.push((i as u8, *v));
+                    }
+                }
+                rec.last = views;
+                rec.steps.push(s);
+            }
+        }
+        if self.violation.is_some() {
+            self.done = true;
+        }
+        true
+    }
+
+    /// Step until `events` events have been processed (or the run ends).
+    pub fn run_until(&mut self, events: u64) {
+        while self.events < events && self.step() {}
+    }
+
+    pub fn down_storage(&self, i: usize) -> Option<&Storage> {
+        self.down_storage.get(i).and_then(|s| s.as_ref())
+    }
+
+    pub fn run_to_end(&mut self) {
+        while self.step() {}
+    }
+
+    /// Run to completion and judge the result.
+    pub fn run(mut self) -> RunReport {
+        self.run_to_end();
+        self.finish(LIN_BUDGET)
+    }
+
+    pub fn finish(&mut self, lin_budget: u64) -> RunReport {
+        // Ops still in flight at the horizon have unknown outcomes; nothing to do, ret is None.
+        let mut violation = self.violation.clone();
+        let mut lin_report = None;
+        let mut verdict = Verdict::Pass;
+        if violation.is_some() {
+            verdict = Verdict::Fail;
+        } else {
+            let r = lin::check(&self.history, lin_budget);
+            match &r.result {
+                LinResult::Ok => {}
+                LinResult::Violation(v) => {
+                    verdict = Verdict::Fail;
+                    violation = Some(Violation {
+                        kind: ViolationKind::Linearizability,
+                        at_us: self.now,
+                        detail: format!(
+                            "key {}: no legal order explains op #{} (deepest valid prefix: {} ops)",
+                            v.key,
+                            v.stuck,
+                            v.partial.len()
+                        ),
+                    });
+                }
+                LinResult::Unknown { .. } => verdict = Verdict::Unknown,
+            }
+            lin_report = Some(r);
+        }
+        let mut stats = self.stats.clone();
+        stats.leaders_elected = self.inv.leaders_elected() as u64;
+        stats.disk_syncs = (0..self.n)
+            .map(|i| match (&self.nodes[i], &self.down_storage[i]) {
+                (Some(n), _) => n.st.syncs,
+                (None, Some(s)) => s.syncs,
+                _ => 0,
+            })
+            .sum();
+        RunReport {
+            verdict,
+            fingerprint: format!("{:016x}", self.fingerprint()),
+            events: self.events,
+            end_us: self.now,
+            ops_completed: self.history.completed(),
+            ops_unknown: self.history.unknown(),
+            violation,
+            lin: lin_report,
+            out_of_model: self.sc.out_of_model(),
+            stats,
+            history: self.history.clone(),
+        }
+    }
+
+    pub fn fingerprint(&self) -> u64 {
+        let mut f = self.fp;
+        f.u64(self.events);
+        f.finish()
+    }
+
+    // ----- dispatch -------------------------------------------------------------------------
+
+    fn dispatch(&mut self, ev: Ev, step: &mut Option<Step>) {
+        match ev {
+            Ev::Msg { env, rec, dup } => {
+                self.fp.u8(1);
+                self.fp.u8(env.from);
+                self.fp.u8(env.to);
+                self.fp.str(env.msg.kind());
+                self.fp.u64(env.msg.term());
+                let (from, to) = (env.from as usize, env.to as usize);
+                let fate = if self.net.cut(from, to) {
+                    Fate::Partitioned
+                } else if self.nodes[to].is_none() {
+                    Fate::NodeDown
+                } else {
+                    Fate::Delivered
+                };
+                if let Some(s) = step {
+                    s.kind = if fate == Fate::Delivered {
+                        "deliver"
+                    } else {
+                        "lost"
+                    };
+                    s.text = format!(
+                        "{}n{} \u{2192} n{}: {}",
+                        if dup { "duplicate " } else { "" },
+                        env.from,
+                        env.to,
+                        env.msg.describe()
+                    );
+                    s.msg = (rec != u32::MAX).then_some(rec);
+                }
+                self.set_fate(rec, fate);
+                if fate == Fate::Delivered {
+                    self.stats.msgs_delivered += 1;
+                    self.with_node(to, |n, l| n.handle_message(l, env));
+                } else {
+                    self.stats.msgs_lost += 1;
+                }
+            }
+            Ev::ToNode { node, req, rec } => {
+                self.fp.u8(2);
+                self.fp.u8(node);
+                self.fp.u64(req.client as u64);
+                self.fp.u64(req.seq);
+                let up = self.nodes[node as usize].is_some();
+                self.set_fate(rec, if up { Fate::Delivered } else { Fate::NodeDown });
+                if let Some(s) = step {
+                    s.kind = if up { "request" } else { "lost" };
+                    s.text = format!(
+                        "c{} \u{2192} n{}: {}",
+                        req.client,
+                        node,
+                        describe_op(&req.op)
+                    );
+                    s.msg = (rec != u32::MAX).then_some(rec);
+                }
+                if up {
+                    self.with_node(node as usize, |n, l| n.handle_client(l, req));
+                }
+            }
+            Ev::ToClient { reply, rec } => {
+                self.fp.u8(3);
+                self.fp.u64(reply.client as u64);
+                self.fp.u64(reply.seq);
+                self.fp.u8(matches!(reply.reply, Reply::Ok(_)) as u8);
+                self.set_fate(rec, Fate::Delivered);
+                if let Some(s) = step {
+                    s.kind = "reply";
+                    s.text = format!(
+                        "n{} \u{2192} c{}: {}",
+                        reply.from,
+                        reply.client,
+                        match &reply.reply {
+                            Reply::Ok(Response::Done) => "ok".to_string(),
+                            Reply::Ok(Response::Value(v)) => format!("value {}", show(v)),
+                            Reply::NotLeader(Some(h)) => format!("not leader, try n{h}"),
+                            Reply::NotLeader(None) => "not leader".to_string(),
+                        }
+                    );
+                    s.msg = (rec != u32::MAX).then_some(rec);
+                }
+                let op = self.on_reply(reply);
+                if let Some(s) = step {
+                    s.op = op;
+                }
+            }
+            Ev::NodeWake { node, epoch } => {
+                let i = node as usize;
+                if epoch != self.wake_epoch[i] || self.nodes[i].is_none() {
+                    return;
+                }
+                self.fp.u8(4);
+                self.fp.u8(node);
+                self.wake_at[i] = u64::MAX;
+                let before = self.nodes[i].as_ref().map(|n| (n.role, n.term()));
+                self.with_node(i, |n, l| n.tick(l));
+                let after = self.nodes[i].as_ref().map(|n| (n.role, n.term()));
+                if let Some(s) = step {
+                    if before != after {
+                        if let Some((role, term)) = after {
+                            s.kind = "timer";
+                            s.text = match role {
+                                Role::Candidate => {
+                                    format!("n{node} times out, campaigns for term {term}")
+                                }
+                                Role::Leader => format!("n{node} becomes leader of term {term}"),
+                                Role::Follower => format!("n{node} steps down in term {term}"),
+                            };
+                        }
+                    }
+                }
+            }
+            Ev::ClientWake { client, epoch } => {
+                let c = client as usize;
+                if epoch != self.clients[c].epoch {
+                    return;
+                }
+                self.fp.u8(5);
+                self.fp.u64(client as u64);
+                let op = self.client_tick(c, step);
+                if let Some(s) = step {
+                    s.op = op;
+                }
+            }
+            Ev::Fault(i) => {
+                self.fp.u8(6);
+                self.fp.u64(i as u64);
+                let f = self.sc.faults[i].fault.clone();
+                if let Some(s) = step {
+                    s.kind = "fault";
+                    s.text = f.describe();
+                }
+                self.apply_fault(f);
+            }
+            Ev::Admin { change, tries } => {
+                self.fp.u8(7);
+                self.admin(change, tries, step);
+            }
+        }
+    }
+
+    fn set_fate(&mut self, rec: u32, fate: Fate) {
+        if rec == u32::MAX {
+            return;
+        }
+        if let Some(r) = self.rec.as_mut() {
+            r.msgs[rec as usize].fate = fate;
+        }
+    }
+
+    fn record_msg(
+        &mut self,
+        from: u32,
+        to: u32,
+        at: u64,
+        kind: &'static str,
+        text: String,
+        dup: bool,
+    ) -> u32 {
+        let Some(r) = self.rec.as_mut() else {
+            return u32::MAX;
+        };
+        r.msgs.push(MsgRec {
+            from,
+            to,
+            sent: self.now,
+            at,
+            kind,
+            text,
+            fate: Fate::InFlight,
+            dup,
+        });
+        (r.msgs.len() - 1) as u32
+    }
+
+    fn with_node(&mut self, i: usize, f: impl FnOnce(&mut Node, u64)) {
+        let local = self.clocks[i].local(self.now);
+        let Some(node) = self.nodes[i].as_mut() else {
+            return;
+        };
+        f(node, local);
+        let outs = node.take_outbox();
+        let leader = (node.role == Role::Leader).then(|| node.term());
+        if let Some(term) = leader {
+            if let Some(v) = self.inv.leader(self.now, term, i as NodeId) {
+                self.violation.get_or_insert(v);
+            }
+        }
+        for o in outs {
+            match o {
+                Output::Send(env) => self.send_msg(env),
+                Output::Reply(r) => self.send_reply(r),
+                Output::Applied {
+                    index,
+                    term,
+                    digest,
+                } => {
+                    self.fp.u64(digest);
+                    if let Some(v) = self.inv.applied(self.now, i as NodeId, index, term, digest) {
+                        self.violation.get_or_insert(v);
+                    }
+                }
+            }
+        }
+        self.reschedule(i);
+    }
+
+    // ----- network --------------------------------------------------------------------------
+
+    fn delay(rng: &mut Rng, net: &Net) -> u64 {
+        rng.range(net.min_delay, net.max_delay + 1)
+    }
+
+    fn send_msg(&mut self, env: Envelope) {
+        self.stats.msgs_sent += 1;
+        let (from, to) = (env.from as usize, env.to as usize);
+        let text = if self.rec.is_some() {
+            env.msg.describe()
+        } else {
+            String::new()
+        };
+        let kind = env.msg.kind();
+        if self.net.cut(from, to) {
+            self.stats.msgs_lost += 1;
+            let r = self.record_msg(from as u32, to as u32, self.now, kind, text, false);
+            self.set_fate(r, Fate::Partitioned);
+            return;
+        }
+        let rng = &mut self.link_rng[from * self.n + to];
+        if rng.chance_ppm(self.net.drop_ppm) {
+            self.stats.msgs_lost += 1;
+            let at = self.now + 1;
+            let r = self.record_msg(from as u32, to as u32, at, kind, text, false);
+            self.set_fate(r, Fate::Dropped);
+            return;
+        }
+        let d = Self::delay(rng, &self.net);
+        let dup = rng.chance_ppm(self.net.dup_ppm).then(|| {
+            // Duplicates arrive late, so they also reorder.
+            rng.range(self.net.min_delay, self.net.max_delay * 4 + 1)
+        });
+        let at = self.now + d;
+        let rec = self.record_msg(from as u32, to as u32, at, kind, text.clone(), false);
+        if let Some(d2) = dup {
+            self.stats.msgs_duplicated += 1;
+            let at2 = self.now + d2;
+            let rec2 = self.record_msg(from as u32, to as u32, at2, kind, text, true);
+            self.push(
+                at2,
+                Ev::Msg {
+                    env: env.clone(),
+                    rec: rec2,
+                    dup: true,
+                },
+            );
+        }
+        self.push(
+            at,
+            Ev::Msg {
+                env,
+                rec,
+                dup: false,
+            },
+        );
+    }
+
+    fn send_reply(&mut self, r: ClientReply) {
+        let c = r.client as usize;
+        let idx = c * self.n + r.from as usize;
+        let rng = &mut self.n2c_rng[idx];
+        let lost = rng.chance_ppm(self.net.drop_ppm);
+        let d = Self::delay(rng, &self.net);
+        let text = if self.rec.is_some() {
+            "reply".to_string()
+        } else {
+            String::new()
+        };
+        let at = self.now + d;
+        let rec = self.record_msg(
+            r.from as u32,
+            CLIENT_BASE + r.client,
+            at,
+            "reply",
+            text,
+            false,
+        );
+        if lost {
+            self.set_fate(rec, Fate::Dropped);
+            return;
+        }
+        self.push(at, Ev::ToClient { reply: r, rec });
+    }
+
+    fn send_request(&mut self, c: usize, node: NodeId, req: ClientRequest) {
+        self.stats.client_requests += 1;
+        let idx = c * self.n + node as usize;
+        let rng = &mut self.c2n_rng[idx];
+        let lost = rng.chance_ppm(self.net.drop_ppm);
+        let d = Self::delay(rng, &self.net);
+        let dup = rng
+            .chance_ppm(self.net.dup_ppm)
+            .then(|| rng.range(self.net.min_delay, self.net.max_delay * 4 + 1));
+        let text = if self.rec.is_some() {
+            describe_op(&req.op)
+        } else {
+            String::new()
+        };
+        let at = self.now + d;
+        let rec = self.record_msg(
+            CLIENT_BASE + c as u32,
+            node as u32,
+            at,
+            "request",
+            text.clone(),
+            false,
+        );
+        if lost {
+            self.set_fate(rec, Fate::Dropped);
+            return;
+        }
+        if let Some(d2) = dup {
+            let rec2 = self.record_msg(
+                CLIENT_BASE + c as u32,
+                node as u32,
+                self.now + d2,
+                "request",
+                text,
+                true,
+            );
+            self.push(
+                self.now + d2,
+                Ev::ToNode {
+                    node,
+                    req: req.clone(),
+                    rec: rec2,
+                },
+            );
+        }
+        self.push(at, Ev::ToNode { node, req, rec });
+    }
+
+    // ----- clients --------------------------------------------------------------------------
+
+    fn client_tick(&mut self, c: usize, step: &mut Option<Step>) -> Option<u32> {
+        let now = self.now;
+        if let Some(p) = self.clients[c].cur.clone() {
+            if now >= p.deadline {
+                // Give up: the op stays in the history with an unknown outcome.
+                self.clients[c].cur = None;
+                if let Some(s) = step {
+                    s.kind = "give_up";
+                    s.text = format!("c{c} gives up on {}", describe_op(&p.op));
+                }
+                let think = self.clients[c].rng.below(client::THINK_US);
+                self.schedule_client(c, now + think);
+                return Some(p.hist as u32);
+            }
+            if now >= p.attempt_deadline {
+                self.attempt(c);
+            }
+            return None;
+        }
+        if self.ops_issued >= self.sc.max_ops {
+            return None;
+        }
+        self.ops_issued += 1;
+        let keys = self.sc.keys;
+        let op = self.clients[c].next_op(keys);
+        let seq = self.clients[c].seq;
+        let (kind, value) = match &op {
+            Op::Get { .. } => (OpKind::Get, None),
+            Op::Put { value, .. } => (OpKind::Put, Some(value.clone())),
+            Op::Append { value, .. } => (OpKind::Append, Some(value.clone())),
+        };
+        let hist = self.history.ops.len();
+        self.history.ops.push(HOp {
+            id: hist as u32,
+            client: c as u32,
+            key: op.key().to_string(),
+            kind,
+            value,
+            output: None,
+            call: now,
+            ret: None,
+        });
+        if let Some(s) = step {
+            s.kind = "invoke";
+            s.text = format!("c{c} invokes {}", describe_op(&op));
+        }
+        // Every new op starts at the client's home node, like a Jepsen worker bound to one
+        // server; retries then follow redirects and timeouts.
+        self.clients[c].guess = (c % self.n) as NodeId;
+        self.clients[c].cur = Some(Pending {
+            hist,
+            seq,
+            op,
+            deadline: now + client::DEADLINE_US,
+            attempt_deadline: now,
+        });
+        self.attempt(c);
+        Some(hist as u32)
+    }
+
+    fn attempt(&mut self, c: usize) {
+        let now = self.now;
+        let n = self.n as u8;
+        let cl = &mut self.clients[c];
+        let Some(p) = cl.cur.as_mut() else {
+            return;
+        };
+        let target = cl.guess;
+        // Next time, try somewhere else unless a reply tells us better.
+        cl.guess = (cl.guess + 1) % n;
+        p.attempt_deadline = now + client::ATTEMPT_US;
+        let wake = p.attempt_deadline.min(p.deadline);
+        let req = ClientRequest {
+            client: c as u32,
+            seq: p.seq,
+            op: p.op.clone(),
+        };
+        self.send_request(c, target, req);
+        self.schedule_client(c, wake);
+    }
+
+    fn on_reply(&mut self, r: ClientReply) -> Option<u32> {
+        let c = r.client as usize;
+        let now = self.now;
+        let p = self.clients[c].cur.clone()?;
+        if p.seq != r.seq {
+            return None;
+        }
+        match r.reply {
+            Reply::Ok(resp) => {
+                let h = &mut self.history.ops[p.hist];
+                h.ret = Some(now);
+                if let Response::Value(v) = resp {
+                    h.output = Some(v);
+                }
+                self.clients[c].cur = None;
+                self.clients[c].guess = r.from;
+                let think = self.clients[c].rng.below(client::THINK_US);
+                self.schedule_client(c, now + think);
+                Some(p.hist as u32)
+            }
+            Reply::NotLeader(hint) => {
+                if let Some(h) = hint {
+                    self.clients[c].guess = h;
+                }
+                if let Some(p) = self.clients[c].cur.as_mut() {
+                    p.attempt_deadline = now + client::REDIRECT_BACKOFF_US;
+                }
+                self.schedule_client(c, now + client::REDIRECT_BACKOFF_US);
+                None
+            }
+        }
+    }
+
+    // ----- faults ---------------------------------------------------------------------------
+
+    fn current_leader(&self) -> Option<usize> {
+        (0..self.n)
+            .filter_map(|i| self.nodes[i].as_ref().map(|n| (i, n)))
+            .filter(|(_, n)| n.role == Role::Leader)
+            .max_by_key(|(i, n)| (n.term(), std::cmp::Reverse(*i)))
+            .map(|(i, _)| i)
+    }
+
+    fn apply_fault(&mut self, f: Fault) {
+        match f {
+            Fault::IsolateLeader => {
+                if let Some(l) = self.current_leader() {
+                    self.apply_fault(Fault::Isolate { node: l as NodeId });
+                }
+            }
+            Fault::CrashLeader { disk } => {
+                if let Some(l) = self.current_leader() {
+                    self.apply_fault(Fault::Crash {
+                        node: l as NodeId,
+                        disk,
+                    });
+                }
+            }
+            Fault::RestartAll => {
+                for i in 0..self.n {
+                    self.apply_fault(Fault::Restart { node: i as NodeId });
+                }
+            }
+            Fault::Bridge { node, groups } => {
+                self.apply_fault(Fault::Partition { groups });
+                if (node as usize) < self.n {
+                    self.net.bridge = Some(node as usize);
+                }
+            }
+            Fault::Partition { groups } => {
+                self.net.bridge = None;
+                self.net.group.iter_mut().for_each(|g| *g = 0);
+                for (gi, g) in groups.iter().enumerate() {
+                    for &n in g {
+                        if (n as usize) < self.n {
+                            self.net.group[n as usize] = gi as u16 + 1;
+                        }
+                    }
+                }
+            }
+            Fault::Isolate { node } => {
+                if (node as usize) < self.n {
+                    self.net.group[node as usize] = 1000 + node as u16;
+                }
+            }
+            Fault::Heal => {
+                self.net.bridge = None;
+                self.net.group.iter_mut().for_each(|g| *g = 0);
+            }
+            Fault::Crash { node, disk } => {
+                let i = node as usize;
+                if i >= self.n {
+                    return;
+                }
+                if let Some(n) = self.nodes[i].take() {
+                    let mut st = n.st;
+                    st.crash(disk, &mut self.crash_rng);
+                    self.down_storage[i] = Some(st);
+                    self.wake_epoch[i] += 1;
+                    self.wake_at[i] = u64::MAX;
+                    self.stats.crashes += 1;
+                }
+            }
+            Fault::Restart { node } => {
+                let i = node as usize;
+                if i >= self.n || self.nodes[i].is_some() {
+                    return;
+                }
+                if let Some(st) = self.down_storage[i].take() {
+                    self.incarnation[i] += 1;
+                    let rng = self.root.fork(0x100 + i as u64).fork(self.incarnation[i]);
+                    let local = self.clocks[i].local(self.now);
+                    self.nodes[i] = Some(Node::new(node, &self.cfg, st, rng, local));
+                    self.stats.restarts += 1;
+                    self.reschedule(i);
+                }
+            }
+            Fault::Drop { ppm } => self.net.drop_ppm = ppm,
+            Fault::Duplicate { ppm } => self.net.dup_ppm = ppm,
+            Fault::Delay { min_us, max_us } => {
+                self.net.min_delay = min_us;
+                self.net.max_delay = max_us.max(min_us);
+            }
+            Fault::Drift { node, ppm } => {
+                let i = node as usize;
+                if i < self.n {
+                    self.clocks[i].set_drift(self.now, ppm);
+                    self.wake_at[i] = u64::MAX - 1;
+                    self.reschedule(i);
+                }
+            }
+            Fault::AddServer { node } => {
+                if (node as usize) < self.n {
+                    self.push(
+                        self.now,
+                        Ev::Admin {
+                            change: ConfigChange::Add(node),
+                            tries: 0,
+                        },
+                    );
+                }
+            }
+            Fault::RemoveServer { node } => {
+                if (node as usize) < self.n {
+                    self.push(
+                        self.now,
+                        Ev::Admin {
+                            change: ConfigChange::Remove(node),
+                            tries: 0,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    fn admin(&mut self, change: ConfigChange, tries: u32, step: &mut Option<Step>) {
+        let leader = self.current_leader();
+        let mut result: Result<u64, &'static str> = Err("no leader");
+        if let Some(i) = leader {
+            let local = self.clocks[i].local(self.now);
+            let mut r = Err("no leader");
+            self.with_node(i, |n, _| r = n.propose_config(local, change));
+            result = r;
+        }
+        let what = match change {
+            ConfigChange::Add(n) => format!("add n{n}"),
+            ConfigChange::Remove(n) => format!("remove n{n}"),
+        };
+        match result {
+            Ok(idx) => {
+                self.stats.config_changes += 1;
+                if let Some(s) = step {
+                    s.kind = "config";
+                    s.text = format!("n{} proposes {what} at index {idx}", leader.unwrap_or(0));
+                }
+            }
+            Err(e)
+                if e == "already a member"
+                    || e == "not a member"
+                    || e == "cannot remove the last member" => {}
+            Err(_) => {
+                if tries < 60 {
+                    self.push(
+                        self.now + 100_000,
+                        Ev::Admin {
+                            change,
+                            tries: tries + 1,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    fn view(&self, i: usize) -> NodeView {
+        match &self.nodes[i] {
+            None => {
+                let mut v = [0i64; 10];
+                if let Some(st) = &self.down_storage[i] {
+                    v[2] = st.cur.term as i64;
+                    v[4] = st.cur.log.last_index() as i64;
+                    v[5] = st.cur.log.snap_index as i64;
+                }
+                v[7] = -1;
+                v[8] = -1;
+                v
+            }
+            Some(n) => {
+                let bits = n.config.iter().fold(0i64, |b, &m| b | (1 << m));
+                [
+                    1,
+                    match n.role {
+                        Role::Follower => 0,
+                        Role::Candidate => 1,
+                        Role::Leader => 2,
+                    },
+                    n.term() as i64,
+                    n.commit as i64,
+                    n.log().last_index() as i64,
+                    n.log().snap_index as i64,
+                    n.applied as i64,
+                    n.voted_for().map_or(-1, |v| v as i64),
+                    n.leader.map_or(-1, |v| v as i64),
+                    bits,
+                ]
+            }
+        }
+    }
+}
+
+fn show(v: &Option<String>) -> String {
+    match v {
+        None => "(none)".into(),
+        Some(s) => format!("\"{s}\""),
+    }
+}
+
+pub fn describe_op(op: &Op) -> String {
+    match op {
+        Op::Get { key } => format!("get {key}"),
+        Op::Put { key, value } => format!("put {key}={value}"),
+        Op::Append { key, value } => format!("append {key}+={value}"),
+    }
+}
+
+/// Run a scenario to completion.
+pub fn run(sc: &Scenario) -> RunReport {
+    World::new(sc).run()
+}
+
+#[cfg(test)]
+mod tests;

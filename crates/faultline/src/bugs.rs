@@ -1,0 +1,113 @@
+//! Planted bugs. Each one is a small, realistic mistake that a Raft implementation could ship
+//! with. They are toggled at runtime so the browser lab and the CI sweeps exercise the exact same
+//! binary as the correct build.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Bug {
+    /// Grants a vote before syncing the new term and vote to disk.
+    VoteNotPersisted,
+    /// A follower acknowledges appended entries before syncing them.
+    AckBeforeFsync,
+    /// A leader commits an entry from an earlier term by counting replicas, and skips the
+    /// election no-op that would otherwise mask it (Raft paper, Figure 8).
+    CommitPriorTerm,
+    /// A leader answers reads from its local state without confirming it is still leader.
+    StaleLeaderRead,
+    /// Lease reads with CheckQuorum off (a configuration etcd documents as unsafe), and the
+    /// lease timed from the heartbeat ack for the maximum election timeout with no drift margin.
+    LeaseFromAck,
+    /// A follower installs a snapshot older than its commit index and discards its log.
+    StaleSnapshot,
+    /// The state machine applies a retried client command a second time.
+    NoDedup,
+    /// A leader proposes a membership change before committing an entry of its own term, and
+    /// lets several changes be in flight at once.
+    EagerConfig,
+}
+
+impl Bug {
+    pub const ALL: [Bug; 8] = [
+        Bug::VoteNotPersisted,
+        Bug::AckBeforeFsync,
+        Bug::CommitPriorTerm,
+        Bug::StaleLeaderRead,
+        Bug::LeaseFromAck,
+        Bug::StaleSnapshot,
+        Bug::NoDedup,
+        Bug::EagerConfig,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Bug::VoteNotPersisted => "vote_not_persisted",
+            Bug::AckBeforeFsync => "ack_before_fsync",
+            Bug::CommitPriorTerm => "commit_prior_term",
+            Bug::StaleLeaderRead => "stale_leader_read",
+            Bug::LeaseFromAck => "lease_from_ack",
+            Bug::StaleSnapshot => "stale_snapshot",
+            Bug::NoDedup => "no_dedup",
+            Bug::EagerConfig => "eager_config",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Bug> {
+        Bug::ALL.iter().copied().find(|b| b.name() == s)
+    }
+
+    fn bit(self) -> u32 {
+        1 << (self as u32)
+    }
+}
+
+/// A set of planted bugs. Serialised as a list of names.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(from = "Vec<Bug>", into = "Vec<Bug>")]
+pub struct BugSet(u32);
+
+impl BugSet {
+    pub const NONE: BugSet = BugSet(0);
+
+    pub fn only(bug: Bug) -> BugSet {
+        BugSet(bug.bit())
+    }
+
+    #[inline]
+    pub fn has(self, bug: Bug) -> bool {
+        self.0 & bug.bit() != 0
+    }
+
+    pub fn insert(&mut self, bug: Bug) {
+        self.0 |= bug.bit();
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn bits(self) -> u32 {
+        self.0
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = Bug> {
+        Bug::ALL.into_iter().filter(move |b| self.has(*b))
+    }
+}
+
+impl From<Vec<Bug>> for BugSet {
+    fn from(v: Vec<Bug>) -> BugSet {
+        let mut s = BugSet::NONE;
+        for b in v {
+            s.insert(b);
+        }
+        s
+    }
+}
+
+impl From<BugSet> for Vec<Bug> {
+    fn from(s: BugSet) -> Vec<Bug> {
+        s.iter().collect()
+    }
+}

@@ -1,0 +1,543 @@
+//! A scenario is everything that determines a run: seed, cluster shape, planted bugs, workload,
+//! network defaults and an explicit fault schedule. It is plain JSON so the browser, the CLI and
+//! CI all speak it, and the shrinker edits it.
+
+use crate::bugs::{Bug, BugSet};
+use crate::config::{RaftConfig, ReadMode};
+use crate::raft::storage::DiskMode;
+use crate::rng::Rng;
+use crate::NodeId;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Fault {
+    /// Split the servers into groups that cannot talk to each other. Unlisted nodes share a group.
+    Partition {
+        groups: Vec<Vec<NodeId>>,
+    },
+    Isolate {
+        node: NodeId,
+    },
+    /// Like `Partition`, but `node` can still talk to every group.
+    Bridge {
+        node: NodeId,
+        groups: Vec<Vec<NodeId>>,
+    },
+    Heal,
+    Crash {
+        node: NodeId,
+        disk: DiskMode,
+    },
+    Restart {
+        node: NodeId,
+    },
+    /// Message loss on every link, parts per million.
+    Drop {
+        ppm: u32,
+    },
+    Duplicate {
+        ppm: u32,
+    },
+    Delay {
+        min_us: u64,
+        max_us: u64,
+    },
+    /// Clock drift for one node, parts per million (positive runs fast).
+    Drift {
+        node: NodeId,
+        ppm: i64,
+    },
+    AddServer {
+        node: NodeId,
+    },
+    RemoveServer {
+        node: NodeId,
+    },
+    /// Cut off whichever node is leader with the highest term when this fires.
+    IsolateLeader,
+    /// Crash whichever node is leader with the highest term when this fires.
+    CrashLeader {
+        disk: DiskMode,
+    },
+    /// Restart every crashed node.
+    RestartAll,
+}
+
+impl Fault {
+    pub fn describe(&self) -> String {
+        match self {
+            Fault::Partition { groups } => {
+                let g: Vec<String> = groups
+                    .iter()
+                    .map(|g| {
+                        g.iter()
+                            .map(|n| format!("n{n}"))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    })
+                    .collect();
+                format!("partition {}", g.join(" | "))
+            }
+            Fault::Isolate { node } => format!("isolate n{node}"),
+            Fault::Bridge { node, groups } => {
+                let g: Vec<String> = groups
+                    .iter()
+                    .map(|g| {
+                        g.iter()
+                            .map(|n| format!("n{n}"))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    })
+                    .collect();
+                format!("partition {} bridged by n{node}", g.join(" | "))
+            }
+            Fault::Heal => "heal network".into(),
+            Fault::Crash { node, disk } => format!("crash n{node} ({disk:?})"),
+            Fault::Restart { node } => format!("restart n{node}"),
+            Fault::Drop { ppm } => format!("drop {}%", ppm / 10_000),
+            Fault::Duplicate { ppm } => format!("duplicate {}%", ppm / 10_000),
+            Fault::Delay { min_us, max_us } => {
+                format!("delay {}-{} ms", min_us / 1000, max_us / 1000)
+            }
+            Fault::Drift { node, ppm } => format!("n{node} clock drift {ppm} ppm"),
+            Fault::AddServer { node } => format!("add server n{node}"),
+            Fault::RemoveServer { node } => format!("remove server n{node}"),
+            Fault::IsolateLeader => "isolate the leader".into(),
+            Fault::CrashLeader { disk } => format!("crash the leader ({disk:?})"),
+            Fault::RestartAll => "restart crashed nodes".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimedFault {
+    pub at_us: u64,
+    #[serde(flatten)]
+    pub fault: Fault,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NetConfig {
+    pub min_delay_us: u64,
+    pub max_delay_us: u64,
+    pub drop_ppm: u32,
+    pub dup_ppm: u32,
+}
+
+impl Default for NetConfig {
+    fn default() -> Self {
+        NetConfig {
+            min_delay_us: 1_000,
+            max_delay_us: 10_000,
+            drop_ppm: 0,
+            dup_ppm: 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Scenario {
+    pub seed: u64,
+    /// Server slots. Slots beyond `voters` start empty and can be added later.
+    pub nodes: u8,
+    pub voters: u8,
+    pub bugs: BugSet,
+    pub read_mode: ReadMode,
+    pub clients: u8,
+    pub keys: u8,
+    /// Total client operations to issue.
+    pub max_ops: u32,
+    pub horizon_us: u64,
+    pub net: NetConfig,
+    pub faults: Vec<TimedFault>,
+}
+
+impl Default for Scenario {
+    fn default() -> Self {
+        Scenario {
+            seed: 1,
+            nodes: 3,
+            voters: 3,
+            bugs: BugSet::NONE,
+            read_mode: ReadMode::ReadIndex,
+            clients: 3,
+            keys: 3,
+            max_ops: 1_500,
+            horizon_us: 10_000_000,
+            net: NetConfig::default(),
+            faults: Vec::new(),
+        }
+    }
+}
+
+impl Scenario {
+    pub fn raft_config(&self) -> RaftConfig {
+        RaftConfig {
+            read_mode: self.read_mode,
+            bugs: self.bugs,
+            ..RaftConfig::default()
+        }
+    }
+
+    /// Faults that Raft (or the chosen read mode) is not designed to survive. A violation in a
+    /// scenario like this is the expected outcome, not a bug.
+    pub fn out_of_model(&self) -> Option<String> {
+        let bound = self.raft_config().drift_bound_ppm as i64;
+        for f in &self.faults {
+            match &f.fault {
+                Fault::Crash {
+                    node,
+                    disk: DiskMode::Wipe,
+                } => return Some(format!("n{node} lost its whole disk")),
+                Fault::Drift { node, ppm }
+                    if self.read_mode == ReadMode::Lease && ppm.abs() * 2 > bound =>
+                {
+                    return Some(format!(
+                        "n{node} drifts {ppm} ppm, beyond the lease's {bound} ppm bound"
+                    ))
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// A random scenario. Every fault that breaks something is paired with its repair.
+    pub fn random(seed: u64, profile: &FaultProfile) -> Scenario {
+        let mut rng = Rng::new(seed).fork(0xFA17);
+        let voters: u8 = if rng.chance_ppm(500_000) { 3 } else { 5 };
+        let spares: u8 = if profile.membership { 2 } else { 0 };
+        let nodes = voters + spares;
+        let mut s = Scenario {
+            seed,
+            nodes,
+            voters,
+            bugs: profile.bugs,
+            read_mode: profile.read_mode,
+            horizon_us: profile.horizon_us,
+            max_ops: profile.max_ops,
+            ..Scenario::default()
+        };
+        let horizon = s.horizon_us;
+        let mut faults = Vec::new();
+        let mut down_until = vec![0u64; nodes as usize];
+        let mut members: Vec<NodeId> = (0..voters).collect();
+        let mut t = rng.range(200_000, 800_000);
+        let kinds = profile.kinds();
+        while t < horizon.saturating_sub(500_000) && !kinds.is_empty() {
+            let kind = *rng.pick(&kinds).unwrap();
+            match kind {
+                Kind::Partition => {
+                    let mut all: Vec<NodeId> = (0..nodes).collect();
+                    rng.shuffle(&mut all);
+                    let cut = rng.range(1, (nodes as u64).div_ceil(2) + 1) as usize;
+                    let (a, b) = all.split_at(cut);
+                    let (mut a, mut b) = (a.to_vec(), b.to_vec());
+                    a.sort_unstable();
+                    b.sort_unstable();
+                    let fault = if a.len() == 1 && rng.chance_ppm(500_000) {
+                        Fault::Isolate { node: a[0] }
+                    } else if nodes >= 3 && rng.chance_ppm(250_000) {
+                        let node = *rng.pick(&all).unwrap();
+                        a.retain(|&n| n != node);
+                        b.retain(|&n| n != node);
+                        Fault::Bridge {
+                            node,
+                            groups: vec![a, b],
+                        }
+                    } else {
+                        Fault::Partition { groups: vec![a, b] }
+                    };
+                    faults.push(TimedFault { at_us: t, fault });
+                    let heal = t + rng.range(100_000, 2_500_000);
+                    faults.push(TimedFault {
+                        at_us: heal,
+                        fault: Fault::Heal,
+                    });
+                }
+                Kind::Crash => {
+                    let node = rng.below(nodes as u64) as NodeId;
+                    if down_until[node as usize] < t {
+                        let disk = *rng.pick(&profile.disk_modes).unwrap_or(&DiskMode::Clean);
+                        let back = t + if rng.chance_ppm(500_000) {
+                            rng.range(5_000, 80_000)
+                        } else {
+                            rng.range(80_000, 1_500_000)
+                        };
+                        down_until[node as usize] = back;
+                        faults.push(TimedFault {
+                            at_us: t,
+                            fault: Fault::Crash { node, disk },
+                        });
+                        faults.push(TimedFault {
+                            at_us: back,
+                            fault: Fault::Restart { node },
+                        });
+                    }
+                }
+                Kind::Lossy => {
+                    let ppm = rng.range(20_000, 300_000) as u32;
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::Drop { ppm },
+                    });
+                    faults.push(TimedFault {
+                        at_us: t + rng.range(200_000, 2_000_000),
+                        fault: Fault::Drop { ppm: 0 },
+                    });
+                }
+                Kind::Duplicate => {
+                    let ppm = rng.range(50_000, 400_000) as u32;
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::Duplicate { ppm },
+                    });
+                    faults.push(TimedFault {
+                        at_us: t + rng.range(200_000, 3_000_000),
+                        fault: Fault::Duplicate { ppm: 0 },
+                    });
+                }
+                Kind::Slow => {
+                    let max_us = rng.range(30_000, 250_000);
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::Delay {
+                            min_us: 1_000,
+                            max_us,
+                        },
+                    });
+                    faults.push(TimedFault {
+                        at_us: t + rng.range(200_000, 2_000_000),
+                        fault: Fault::Delay {
+                            min_us: 1_000,
+                            max_us: 10_000,
+                        },
+                    });
+                }
+                Kind::Drift => {
+                    let node = rng.below(nodes as u64) as NodeId;
+                    let lim = if profile.extreme_drift { 300_000 } else { 400 };
+                    let ppm = rng.range(0, 2 * lim + 1) as i64 - lim as i64;
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::Drift { node, ppm },
+                    });
+                }
+                Kind::LeaderIsolate => {
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::IsolateLeader,
+                    });
+                    faults.push(TimedFault {
+                        at_us: t + rng.range(100_000, 2_000_000),
+                        fault: Fault::Heal,
+                    });
+                }
+                Kind::LeaderCrash => {
+                    let disk = *rng.pick(&profile.disk_modes).unwrap_or(&DiskMode::Clean);
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::CrashLeader { disk },
+                    });
+                    let back = t + if rng.chance_ppm(500_000) {
+                        rng.range(5_000, 120_000)
+                    } else {
+                        rng.range(120_000, 1_500_000)
+                    };
+                    faults.push(TimedFault {
+                        at_us: back,
+                        fault: Fault::RestartAll,
+                    });
+                }
+                Kind::Rolling => {
+                    // An operator restarting every server in turn, a little too quickly.
+                    let gap = rng.range(0, 60_000);
+                    let mut order: Vec<NodeId> = (0..nodes).collect();
+                    rng.shuffle(&mut order);
+                    let mut at = t;
+                    for node in order {
+                        if down_until[node as usize] >= at {
+                            continue;
+                        }
+                        let disk = *rng.pick(&profile.disk_modes).unwrap_or(&DiskMode::Clean);
+                        let back = at + rng.range(5_000, 100_000);
+                        down_until[node as usize] = back;
+                        faults.push(TimedFault {
+                            at_us: at,
+                            fault: Fault::Crash { node, disk },
+                        });
+                        faults.push(TimedFault {
+                            at_us: back,
+                            fault: Fault::Restart { node },
+                        });
+                        at += gap;
+                    }
+                }
+                Kind::Membership => {
+                    let spare: Vec<NodeId> = (0..nodes).filter(|n| !members.contains(n)).collect();
+                    let add = !spare.is_empty() && (members.len() <= 3 || rng.chance_ppm(500_000));
+                    if !spare.is_empty() && members.len() > 3 && rng.chance_ppm(400_000) {
+                        // Replace a server: add the new one and remove the old one back to back.
+                        let new = *rng.pick(&spare).unwrap();
+                        let old = *rng.pick(&members).unwrap();
+                        members.push(new);
+                        members.retain(|&m| m != old);
+                        faults.push(TimedFault {
+                            at_us: t,
+                            fault: Fault::AddServer { node: new },
+                        });
+                        faults.push(TimedFault {
+                            at_us: t,
+                            fault: Fault::RemoveServer { node: old },
+                        });
+                    } else if add {
+                        let node = *rng.pick(&spare).unwrap();
+                        members.push(node);
+                        faults.push(TimedFault {
+                            at_us: t,
+                            fault: Fault::AddServer { node },
+                        });
+                    } else if members.len() > 3 {
+                        let node = *rng.pick(&members).unwrap();
+                        members.retain(|&m| m != node);
+                        faults.push(TimedFault {
+                            at_us: t,
+                            fault: Fault::RemoveServer { node },
+                        });
+                    }
+                }
+            }
+            t += rng.range(profile.gap_min_us, profile.gap_max_us);
+        }
+        faults.sort_by_key(|f| f.at_us);
+        faults.retain(|f| f.at_us < horizon);
+        s.faults = faults;
+        s
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Partition,
+    Crash,
+    Lossy,
+    Duplicate,
+    Slow,
+    Drift,
+    Membership,
+    LeaderIsolate,
+    LeaderCrash,
+    Rolling,
+}
+
+/// Which faults a random scenario may contain.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FaultProfile {
+    pub partitions: bool,
+    pub crashes: bool,
+    pub disk_modes: Vec<DiskMode>,
+    pub lossy: bool,
+    pub duplicates: bool,
+    pub slow: bool,
+    pub drift: bool,
+    pub extreme_drift: bool,
+    pub membership: bool,
+    pub gap_min_us: u64,
+    pub gap_max_us: u64,
+    pub horizon_us: u64,
+    pub max_ops: u32,
+    pub bugs: BugSet,
+    pub read_mode: ReadMode,
+}
+
+impl Default for FaultProfile {
+    fn default() -> Self {
+        FaultProfile {
+            partitions: true,
+            crashes: true,
+            disk_modes: vec![
+                DiskMode::Clean,
+                DiskMode::LoseUnsynced,
+                DiskMode::TornUnsynced,
+            ],
+            lossy: true,
+            duplicates: true,
+            slow: true,
+            drift: true,
+            extreme_drift: false,
+            membership: false,
+            gap_min_us: 150_000,
+            gap_max_us: 900_000,
+            horizon_us: 10_000_000,
+            max_ops: 1_500,
+            bugs: BugSet::NONE,
+            read_mode: ReadMode::ReadIndex,
+        }
+    }
+}
+
+impl FaultProfile {
+    fn kinds(&self) -> Vec<Kind> {
+        let mut k = Vec::new();
+        let mut add = |on: bool, kind: Kind, weight: usize| {
+            if on {
+                k.extend(std::iter::repeat_n(kind, weight));
+            }
+        };
+        add(self.partitions, Kind::Partition, 3);
+        add(self.crashes, Kind::Crash, 3);
+        add(self.lossy, Kind::Lossy, 1);
+        add(self.duplicates, Kind::Duplicate, 1);
+        add(self.slow, Kind::Slow, 1);
+        add(self.drift, Kind::Drift, 1);
+        add(self.membership, Kind::Membership, 3);
+        add(self.partitions, Kind::LeaderIsolate, 2);
+        add(self.crashes, Kind::LeaderCrash, 2);
+        add(self.crashes, Kind::Rolling, 1);
+        k
+    }
+
+    /// The profile a sweep uses to hunt one planted bug: every in-model fault, plus whatever
+    /// that bug needs to be reachable at all (lease reads, membership changes).
+    pub fn for_bug(bug: Option<Bug>) -> FaultProfile {
+        let mut p = FaultProfile::default();
+        if let Some(b) = bug {
+            p.bugs = BugSet::only(b);
+            match b {
+                Bug::LeaseFromAck => p.read_mode = ReadMode::Lease,
+                Bug::EagerConfig => p.membership = true,
+                _ => {}
+            }
+        }
+        p
+    }
+
+    /// Named profiles for the CLI and the lab.
+    pub fn named(name: &str) -> Option<FaultProfile> {
+        let mut p = FaultProfile::default();
+        match name {
+            "mixed" => {}
+            "membership" => p.membership = true,
+            "lease" => p.read_mode = ReadMode::Lease,
+            "calm" => {
+                p.partitions = false;
+                p.crashes = false;
+                p.lossy = false;
+                p.duplicates = false;
+                p.slow = false;
+                p.drift = false;
+            }
+            "out_of_model" => {
+                p.disk_modes = vec![DiskMode::Wipe];
+                p.read_mode = ReadMode::Lease;
+                p.extreme_drift = true;
+            }
+            _ => return None,
+        }
+        Some(p)
+    }
+}

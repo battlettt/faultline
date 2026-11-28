@@ -1,0 +1,38 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: fmt
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all --check
+      - name: clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: test
+        run: cargo test --workspace
+      - name: determinism (native == wasm == golden)
+        run: ./scripts/check-determinism.sh
+      - name: correct build survives 2,000 seeds
+        run: |
+          cargo build --release -q -p faultline-cli
+          for p in mixed membership lease; do
+            ./target/release/faultline sweep --seeds 0..2000 --profile $p --out sweep-$p.json
+            python3 -c "import json,sys; s=json.load(open('sweep-$p.json'))[0]; sys.exit(1 if s['failed'] else 0)"
+          done

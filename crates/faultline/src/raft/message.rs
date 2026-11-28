@@ -1,0 +1,148 @@
+use super::log::{Entry, Snapshot};
+use crate::kv::{Op, Response};
+use crate::{Index, NodeId, Term};
+use std::rc::Rc;
+
+#[derive(Clone, Debug)]
+pub enum Msg {
+    Vote {
+        term: Term,
+        last_index: Index,
+        last_term: Term,
+    },
+    VoteResp {
+        term: Term,
+        granted: bool,
+    },
+    Append {
+        term: Term,
+        prev_index: Index,
+        prev_term: Term,
+        entries: Vec<Rc<Entry>>,
+        commit: Index,
+        /// Heartbeat round, echoed back. Used to confirm leadership for reads.
+        round: u64,
+    },
+    AppendResp {
+        term: Term,
+        success: bool,
+        match_index: Index,
+        conflict_index: Index,
+        conflict_term: Option<Term>,
+        round: u64,
+    },
+    Snap {
+        term: Term,
+        snap: Rc<Snapshot>,
+        round: u64,
+    },
+    SnapResp {
+        term: Term,
+        index: Index,
+        round: u64,
+    },
+}
+
+impl Msg {
+    pub fn term(&self) -> Term {
+        match self {
+            Msg::Vote { term, .. }
+            | Msg::VoteResp { term, .. }
+            | Msg::Append { term, .. }
+            | Msg::AppendResp { term, .. }
+            | Msg::Snap { term, .. }
+            | Msg::SnapResp { term, .. } => *term,
+        }
+    }
+
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Msg::Vote { .. } => "vote",
+            Msg::VoteResp { .. } => "vote_resp",
+            Msg::Append { entries, .. } if entries.is_empty() => "heartbeat",
+            Msg::Append { .. } => "append",
+            Msg::AppendResp { .. } => "append_resp",
+            Msg::Snap { .. } => "snapshot",
+            Msg::SnapResp { .. } => "snapshot_resp",
+        }
+    }
+
+    /// One-line human description for the lab's timeline.
+    pub fn describe(&self) -> String {
+        match self {
+            Msg::Vote {
+                term,
+                last_index,
+                last_term,
+            } => format!("RequestVote t{term} last {last_index}@t{last_term}"),
+            Msg::VoteResp { term, granted } => {
+                format!(
+                    "Vote t{term} {}",
+                    if *granted { "granted" } else { "refused" }
+                )
+            }
+            Msg::Append {
+                term,
+                prev_index,
+                entries,
+                commit,
+                ..
+            } => {
+                if entries.is_empty() {
+                    format!("Heartbeat t{term} prev {prev_index} commit {commit}")
+                } else {
+                    format!(
+                        "Append t{term} [{}..{}] commit {commit}",
+                        prev_index + 1,
+                        prev_index + entries.len() as Index
+                    )
+                }
+            }
+            Msg::AppendResp {
+                term,
+                success,
+                match_index,
+                conflict_index,
+                ..
+            } => {
+                if *success {
+                    format!("Ack t{term} match {match_index}")
+                } else {
+                    format!("Nack t{term} retry from {conflict_index}")
+                }
+            }
+            Msg::Snap { term, snap, .. } => {
+                format!("InstallSnapshot t{term} up to {}", snap.index)
+            }
+            Msg::SnapResp { term, index, .. } => format!("Snapshot ack t{term} {index}"),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Envelope {
+    pub from: NodeId,
+    pub to: NodeId,
+    pub msg: Msg,
+}
+
+#[derive(Clone, Debug)]
+pub struct ClientRequest {
+    pub client: u32,
+    pub seq: u64,
+    pub op: Op,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reply {
+    Ok(Response),
+    NotLeader(Option<NodeId>),
+}
+
+#[derive(Clone, Debug)]
+pub struct ClientReply {
+    pub client: u32,
+    pub seq: u64,
+    pub from: NodeId,
+    pub reply: Reply,
+}

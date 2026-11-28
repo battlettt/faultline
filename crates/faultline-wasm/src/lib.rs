@@ -1,0 +1,231 @@
+//! WebAssembly entry points for the lab. No wasm-bindgen: the page writes a JSON request into
+//! memory it got from `fl_alloc`, calls `fl_call`, and reads the JSON reply from `fl_out_ptr`.
+//! The same functions are plain Rust underneath, so the native tests call [`call`] directly.
+
+use faultline::bugs::Bug;
+use faultline::raft::log::EntryData;
+use faultline::raft::Role;
+use faultline::scenario::{FaultProfile, Scenario};
+use faultline::shrink::shrink;
+use faultline::sim::{describe_op, World};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::cell::RefCell;
+
+thread_local! {
+    static OUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+#[no_mangle]
+pub extern "C" fn fl_alloc(len: usize) -> *mut u8 {
+    let mut v = Vec::<u8>::with_capacity(len.max(1));
+    let p = v.as_mut_ptr();
+    std::mem::forget(v);
+    p
+}
+
+/// # Safety
+/// `ptr` must come from `fl_alloc(len)` and not be freed twice.
+#[no_mangle]
+pub unsafe extern "C" fn fl_free(ptr: *mut u8, len: usize) {
+    drop(Vec::from_raw_parts(ptr, 0, len.max(1)));
+}
+
+#[no_mangle]
+pub extern "C" fn fl_out_ptr() -> *const u8 {
+    OUT.with(|o| o.borrow().as_ptr())
+}
+
+/// # Safety
+/// `ptr..ptr+len` must be a valid UTF-8 JSON request written by the caller.
+#[no_mangle]
+pub unsafe extern "C" fn fl_call(cmd: u32, ptr: *const u8, len: usize) -> usize {
+    let input = std::slice::from_raw_parts(ptr, len);
+    let reply = call(cmd, std::str::from_utf8(input).unwrap_or("{}"));
+    OUT.with(|o| {
+        let mut o = o.borrow_mut();
+        *o = reply.into_bytes();
+        o.len()
+    })
+}
+
+pub const CMD_RUN: u32 = 0;
+pub const CMD_STATE_AT: u32 = 1;
+pub const CMD_SHRINK: u32 = 2;
+pub const CMD_RANDOM: u32 = 3;
+pub const CMD_FINGERPRINT: u32 = 4;
+pub const CMD_META: u32 = 5;
+
+#[derive(Deserialize)]
+struct StateAt {
+    scenario: Scenario,
+    events: u64,
+}
+
+#[derive(Deserialize)]
+struct ShrinkReq {
+    scenario: Scenario,
+    #[serde(default = "default_runs")]
+    max_runs: u32,
+}
+
+fn default_runs() -> u32 {
+    250
+}
+
+#[derive(Deserialize)]
+struct RandomReq {
+    seed: u64,
+    #[serde(default)]
+    profile: Option<String>,
+    #[serde(default)]
+    bug: Option<String>,
+}
+
+/// Dispatch one request. Errors come back as `{"error": "..."}`.
+pub fn call(cmd: u32, input: &str) -> String {
+    let r: Result<Value, String> = (|| match cmd {
+        CMD_RUN => {
+            let sc: Scenario = serde_json::from_str(input).map_err(|e| e.to_string())?;
+            let mut w = World::new(&sc);
+            w.record();
+            w.run_to_end();
+            let report = w.finish(faultline::sim::LIN_BUDGET / 4);
+            Ok(json!({ "scenario": sc, "report": report, "recording": w.recording() }))
+        }
+        CMD_STATE_AT => {
+            let req: StateAt = serde_json::from_str(input).map_err(|e| e.to_string())?;
+            let mut w = World::new(&req.scenario);
+            w.run_until(req.events);
+            Ok(state(&w))
+        }
+        CMD_SHRINK => {
+            let req: ShrinkReq = serde_json::from_str(input).map_err(|e| e.to_string())?;
+            match shrink(&req.scenario, req.max_runs) {
+                Some(r) => Ok(serde_json::to_value(r).map_err(|e| e.to_string())?),
+                None => Err("this scenario does not fail".into()),
+            }
+        }
+        CMD_RANDOM => {
+            let req: RandomReq = serde_json::from_str(input).map_err(|e| e.to_string())?;
+            let bug = req.bug.as_deref().and_then(Bug::from_name);
+            let mut p = match req.profile.as_deref() {
+                Some(name) => FaultProfile::named(name).ok_or("unknown profile")?,
+                None => FaultProfile::for_bug(bug),
+            };
+            if let Some(b) = bug {
+                p.bugs = faultline::bugs::BugSet::only(b);
+            }
+            Ok(serde_json::to_value(Scenario::random(req.seed, &p)).map_err(|e| e.to_string())?)
+        }
+        CMD_FINGERPRINT => {
+            let sc: Scenario = serde_json::from_str(input).map_err(|e| e.to_string())?;
+            let mut w = World::new(&sc);
+            w.run_to_end();
+            Ok(json!({ "fingerprint": format!("{:016x}", w.fingerprint()), "events": w.events() }))
+        }
+        CMD_META => Ok(json!({
+            "bugs": Bug::ALL.iter().map(|b| b.name()).collect::<Vec<_>>(),
+            "version": env!("CARGO_PKG_VERSION"),
+        })),
+        _ => Err(format!("unknown command {cmd}")),
+    })();
+    match r {
+        Ok(v) => v.to_string(),
+        Err(e) => json!({ "error": e }).to_string(),
+    }
+}
+
+/// Full inspectable state of every node at the world's current point in time.
+fn state(w: &World) -> Value {
+    let nodes: Vec<Value> = (0..w.node_count())
+        .map(|i| match w.node(i) {
+            Some(n) => {
+                let log = n.log();
+                let first = log.last_index().saturating_sub(40).max(log.snap_index + 1);
+                let entries: Vec<Value> = (first..=log.last_index())
+                    .filter_map(|idx| log.entry(idx).map(|e| (idx, e)))
+                    .map(|(idx, e)| {
+                        let what = match &e.data {
+                            EntryData::Noop => "no-op".to_string(),
+                            EntryData::Cmd(c) => describe_op(&c.op),
+                            EntryData::Config(v) => format!(
+                                "config {{{}}}",
+                                v.iter().map(|m| format!("n{m}")).collect::<Vec<_>>().join(",")
+                            ),
+                        };
+                        json!([idx, e.term, what])
+                    })
+                    .collect();
+                let kv: Vec<Value> = n.kv.entries().map(|(k, v)| json!([k, v])).collect();
+                json!({
+                    "up": true,
+                    "role": match n.role { Role::Follower => "follower", Role::Candidate => "candidate", Role::Leader => "leader" },
+                    "term": n.term(),
+                    "voted_for": n.voted_for(),
+                    "leader": n.leader,
+                    "commit": n.commit,
+                    "applied": n.applied,
+                    "config": n.config,
+                    "snapshot": log.snap_index,
+                    "durable_last": n.st.durable().log.last_index(),
+                    "durable_term": n.st.durable().term,
+                    "log": entries,
+                    "kv": kv,
+                    "clock_ppm": w.clock_ppm(i),
+                    "lease_reads": n.lease_reads,
+                })
+            }
+            None => {
+                let st = w.down_storage(i);
+                json!({
+                    "up": false,
+                    "term": st.map(|s| s.cur.term),
+                    "voted_for": st.and_then(|s| s.cur.voted_for),
+                    "durable_last": st.map(|s| s.cur.log.last_index()),
+                    "clock_ppm": w.clock_ppm(i),
+                })
+            }
+        })
+        .collect();
+    let cuts: Vec<Vec<bool>> = (0..w.node_count())
+        .map(|a| {
+            (0..w.node_count())
+                .map(|b| w.is_partitioned(a, b))
+                .collect()
+        })
+        .collect();
+    json!({ "t": w.now(), "events": w.events(), "nodes": nodes, "cut": cuts })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_and_state_round_trip() {
+        let sc = Scenario {
+            horizon_us: 2_000_000,
+            max_ops: 50,
+            ..Scenario::default()
+        };
+        let s = serde_json::to_string(&sc).unwrap();
+        let out: Value = serde_json::from_str(&call(CMD_RUN, &s)).unwrap();
+        assert_eq!(out["report"]["verdict"], "pass");
+        let steps = out["recording"]["steps"].as_array().unwrap();
+        let e = steps[steps.len() / 2]["e"].as_u64().unwrap();
+        let req = json!({ "scenario": sc, "events": e }).to_string();
+        let st: Value = serde_json::from_str(&call(CMD_STATE_AT, &req)).unwrap();
+        assert_eq!(st["events"].as_u64().unwrap(), e);
+        assert_eq!(st["nodes"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn recording_does_not_change_the_run() {
+        let sc = Scenario::random(5, &FaultProfile::default());
+        let s = serde_json::to_string(&sc).unwrap();
+        let a: Value = serde_json::from_str(&call(CMD_RUN, &s)).unwrap();
+        let b: Value = serde_json::from_str(&call(CMD_FINGERPRINT, &s)).unwrap();
+        assert_eq!(a["report"]["fingerprint"], b["fingerprint"]);
+    }
+}

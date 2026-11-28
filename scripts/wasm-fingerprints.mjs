@@ -1,0 +1,29 @@
+// Prints the same lines as `faultline fingerprints`, computed by the WebAssembly build.
+// Usage: node scripts/wasm-fingerprints.mjs path/to/faultline_wasm.wasm [lo] [hi]
+import { readFile } from 'node:fs/promises';
+
+const [wasmPath, lo = '0', hi = '24'] = process.argv.slice(2);
+const { instance } = await WebAssembly.instantiate(await readFile(wasmPath), {});
+const x = instance.exports;
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function call(cmd, obj) {
+  const bytes = enc.encode(typeof obj === 'string' ? obj : JSON.stringify(obj));
+  const ptr = x.fl_alloc(bytes.length);
+  new Uint8Array(x.memory.buffer, ptr, bytes.length).set(bytes);
+  const n = x.fl_call(cmd, ptr, bytes.length);
+  x.fl_free(ptr, bytes.length);
+  const out = dec.decode(new Uint8Array(x.memory.buffer, x.fl_out_ptr(), n));
+  const v = JSON.parse(out);
+  if (v.error) throw new Error(v.error);
+  return v;
+}
+
+const profiles = ['mixed', 'membership', 'lease'];
+for (let seed = Number(lo); seed < Number(hi); seed++) {
+  const name = profiles[seed % 3];
+  const scenario = call(3, { seed, profile: name });
+  const r = call(4, scenario);
+  console.log(`${seed} ${name} ${r.fingerprint} ${r.events}`);
+}
