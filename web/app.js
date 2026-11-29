@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=15', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=16', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -368,6 +368,7 @@ function renderVerdict() {
     ['ops ok', fmtInt(r.ops_completed)], ['ops unsure', fmtInt(r.ops_unknown)], ['leaders', fmtInt(s.leaders_elected)],
     ['crashes', fmtInt(s.crashes)], ['msgs lost', fmtInt(s.msgs_lost)], ['fsyncs', fmtInt(s.disk_syncs)],
   ];
+  if (r.recovery_us != null) items.push(['recovered in', (r.recovery_us / 1000).toFixed(1) + ' ms']);
   $('#fp').textContent = r.fingerprint;
   $('#tofail').hidden = S.failT == null;
   $('#shrink').hidden = r.verdict !== 'fail';
@@ -642,6 +643,16 @@ function buildSeis(W, H, dpr, left, right, top, bottom) {
     g.globalAlpha = 1;
     if (x(g1) - x(g0) > 40) g.fillText('grace', x(g0) + 6, top - 4);
     if (x(g2) - x(g1) > 80) g.fillText('must progress', x(g1) + 4, top - 4);
+    // The first op called after the settle that completed: when the cluster came back.
+    const rec = S.report && S.report.recovery_us;
+    if (rec != null) {
+      const px = Math.round(x(g0 + rec)) + 0.5;
+      g.strokeStyle = c.ink2; g.setLineDash([2, 3]); g.lineWidth = 1;
+      g.beginPath(); g.moveTo(px, top - 2); g.lineTo(px, H - bottom); g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = c.ink2;
+      g.fillText('back', px + 4, H - bottom - 4);
+    }
   }
   // Faults
   g.strokeStyle = c.fault; g.fillStyle = c.fault; g.lineWidth = 1;
