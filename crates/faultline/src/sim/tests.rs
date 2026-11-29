@@ -96,7 +96,9 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::TxnReadAtReceipt, 0),
         (Bug::TxnSplitApply, 3),
         (Bug::VrSkipRecovery, 0),
+        (Bug::TxnFollowerRead, 0),
     ];
+    assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {
         let p = FaultProfile::for_bug(Some(bug));
         let s = Scenario::random(seed, &p);
@@ -264,4 +266,21 @@ fn isolation_failures_shrink() {
         "{} faults",
         r.faults_after
     );
+}
+
+/// A stale follower read is serializable, so only the real-time check catches it.
+#[test]
+fn follower_reads_fail_strict_serializability_only() {
+    use crate::bugs::Bug;
+    for seed in 0..20 {
+        let s = Scenario::random(seed, &FaultProfile::for_bug(Some(Bug::TxnFollowerRead)));
+        let r = run(&s);
+        assert_eq!(
+            r.violation.as_ref().map(|v| v.kind),
+            Some(ViolationKind::StrictSerializability),
+            "seed {seed}"
+        );
+        let e = r.elle.unwrap();
+        assert!(e.anomalies.iter().all(|a| a.kind.realtime()), "{e:?}");
+    }
 }

@@ -57,7 +57,10 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
             }
         }
     }
-    if v.kind == ViolationKind::Isolation {
+    if matches!(
+        v.kind,
+        ViolationKind::Isolation | ViolationKind::StrictSerializability
+    ) {
         if let Some(a) = report.elle.as_ref().and_then(|e| e.anomalies.first()) {
             ops.extend(a.cycle.iter().map(|(t, _)| *t));
             for w in a.detail.split(|c: char| !c.is_ascii_alphanumeric()) {
@@ -201,6 +204,9 @@ fn violation_name(k: ViolationKind) -> &'static str {
         ViolationKind::StateMachineSafety => "Two nodes applied different entries at one index",
         ViolationKind::Linearizability => "No single copy of the data explains what clients saw",
         ViolationKind::Isolation => "The transactions are not serializable",
+        ViolationKind::StrictSerializability => {
+            "A transaction missed one that had finished before it began"
+        }
     }
 }
 

@@ -110,6 +110,17 @@
   "s": "XVDLDsIgEPyXPXOomqaGX2kMQVktKQXCQ1ub_rsLPTSR0-zsMMywwj2_IvAe0mxF9EYnIb03C9wYPIxGm2h7YfCU2RTYryCTyISu56ZpO1opHUfgpEZpgcGorSpjkHEQxCkMsJHb4IL-Olvvnpr9kBqXMjOY5CycL491LQOLCfgKKjgvvJ-Ak1TlAxe1QiOXw45Ibf_IjZycwr1CoCxiopHSVUxBcabEEVFVxdslDLv448JonCxNjI71U5B6bT8"
  },
  {
+  "bug": "txn_follower_read",
+  "seed": 0,
+  "title": "A stale read with no faults at all",
+  "story": "A follower answers a read-only transaction from its own state, a heartbeat behind. A transaction that already returned is missing.",
+  "kind": "strict_serializability",
+  "faults": 0,
+  "faults_before": 54,
+  "fingerprint": "41bb71ab5b789ecf",
+  "s": "XY9LDsIwDETvMussWvFVrlKhKBADUdM4SlNaQL07Ll0g4dWb8Whkv3Eebj10gzJFc-UQeKRsMlmHk8IleIpF9rXC1Q5hwUb8O2f_4mgG0YddddzuFVp6rsHOToaT8EYhUoF-w2VOJqUOulJww4-XrKNgn9-qupIR08c_c5YmdiRqp7AcZzqR0Cv76GiCQk_kvq0PLpTX8Mi5DSzfaATfF2NTougwfwA"
+ },
+ {
   "bug": "vr_skip_recovery",
   "seed": 0,
   "title": "VR: a forgetful replica decides a view change",

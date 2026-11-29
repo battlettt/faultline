@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=7', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=8', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -43,16 +43,17 @@ const BUGS = {
   eager_config: 'Proposes a membership change before an entry of its own term commits, and allows several changes in flight. Old and new majorities stop overlapping.',
   txn_read_at_receipt: 'Transactions: the leader answers a transaction\'s reads the moment it arrives and logs only the appends, so reads and writes happen at different points. Read skew and lost updates follow.',
   txn_split_apply: 'Transactions: the leader logs each append as its own entry and sends the rest later, so other transactions see one half done.',
+  txn_follower_read: 'Transactions: any node answers a read-only transaction from its own applied state. The answer is a real committed state, so it is serializable, but it can miss a transaction that already returned to its client.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
 // One seed per bug that the nemesis is known to catch; pinned by a regression test in the repo.
 const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
-  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['vr_skip_recovery', 0],
+  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0],
 ];
-const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update' };
-const KIND_NAMES = { isolation: 'Isolation', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety' };
+const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
+const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety' };
 const DISK = { clean: 'process only', lose_unsynced: 'power loss', torn_unsynced: 'torn write', wipe: 'disk wiped' };
 const ROLE = ['follower', 'candidate', 'leader'];
 
@@ -257,7 +258,7 @@ async function runScenario(sc, { keepT = false } = {}) {
     if (v.kind === 'linearizability' && S.lin) {
       const op = S.ops[S.lin.stuck];
       S.failT = op ? (op.ret != null ? op.ret : op.call) : v.at_us;
-    } else if (v.kind === 'isolation' && S.cyc.size) {
+    } else if ((v.kind === 'isolation' || v.kind === 'strict_serializability') && S.cyc.size) {
       S.failT = Math.max(...[...S.cyc].map((t) => S.ops[t].ret ?? S.ops[t].call));
     } else S.failT = v.at_us;
   }
@@ -540,7 +541,7 @@ function drawSeis(rebuild) {
   if (rebuild || !seisStatic) seisStatic = buildSeis(W, H, dpr, left, right, top, bottom);
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, cv.width, cv.height);
-  g.drawImage(seisStatic, 0, 0);
+  if (seisStatic.width && seisStatic.height) g.drawImage(seisStatic, 0, 0);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const px = x(S.t);
   g.strokeStyle = css('--ink');
@@ -740,6 +741,7 @@ const EDGE_TEXT = {
   ww: 'appended to a key before',
   wr: 'wrote what was then read by',
   rw: 'read a key before it was appended to by',
+  rt: 'returned before the call of',
 };
 const ANOMALY_TEXT = {
   g0: 'Two transactions each overwrote the other: a cycle of writes alone.',
@@ -748,6 +750,10 @@ const ANOMALY_TEXT = {
   g1c: 'Information flowed in a circle: each transaction saw the other\'s writes.',
   g_single: 'Read skew: a transaction saw some of another\'s writes but missed others. The cycle has exactly one read-before-write edge.',
   g2: 'Write skew: transactions each acted on a state the others were about to change. The cycle has several read-before-write edges.',
+  g0_realtime: 'Writes in a cycle once real time counts: a transaction\'s writes were ordered before one that had already finished.',
+  g1c_realtime: 'Information flowed backwards in time: a transaction saw writes from one that started after it finished.',
+  g_single_realtime: 'A stale read: a transaction missed the writes of one that had already returned before it began. Serializable, but not strictly.',
+  g2_realtime: 'Several reads missed writes that had already finished before they began. Serializable, but not strictly.',
   incompatible_order: 'Two reads of one key disagree on the order of its appends, so no single copy of the data produced both.',
   lost_update: 'Two transactions read the same version of a key and both appended to it, so one never saw the other\'s update.',
 };
@@ -756,7 +762,7 @@ function renderAnomaly(el, note) {
   if (!e) { el.innerHTML = ''; note.textContent = ''; return; }
   if (!S.elle) {
     el.innerHTML = '';
-    note.textContent = `${fmtInt(e.txns)} transactions, ${fmtInt(e.edges)} dependency edges, no cycle: serializable`;
+    note.textContent = `${fmtInt(e.txns)} transactions, ${fmtInt(e.edges)} dependency and real-time edges, no cycle: strictly serializable`;
     return;
   }
   const a = S.elle;

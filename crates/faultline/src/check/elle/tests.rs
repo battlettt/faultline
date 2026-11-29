@@ -210,3 +210,64 @@ proptest! {
         prop_assert!(r.ok(), "{:?}", r.anomalies);
     }
 }
+
+#[test]
+fn stale_read_only_transaction_is_serializable_but_not_strict() {
+    // T0 appends x=1 and returns; only then T1 starts and reads x empty. Serializable (T1 first),
+    // but T1 began after T0 finished.
+    // T2 reads x afterwards, which puts T0's append in the version order.
+    let h = hist(vec![
+        txn(0, &[("a", "x", &[1])]),
+        txn(1, &[("r", "x", &[])]),
+        txn(2, &[("r", "x", &[1])]),
+    ]);
+    let r = check(&h);
+    assert_eq!(kinds(&h), vec![AnomalyKind::GSingleRealtime], "{r:?}");
+    assert!(r.anomalies[0].cycle.iter().any(|(_, k)| *k == EdgeKind::RT));
+    // Overlapping in time, the same history is fine.
+    let mut h = h;
+    h.txns[1].call = 2;
+    assert!(check(&h).ok(), "{:?}", check(&h));
+}
+
+#[test]
+fn plain_anomalies_are_not_relabelled_realtime() {
+    // A G-single that holds whatever the timing: stays G-single.
+    let h = hist(vec![
+        txn(0, &[("a", "x", &[1]), ("a", "y", &[2])]),
+        txn(1, &[("r", "x", &[]), ("r", "y", &[2])]),
+        txn(2, &[("r", "x", &[1])]),
+    ]);
+    assert_eq!(kinds(&h), vec![AnomalyKind::GSingle]);
+}
+
+#[test]
+fn realtime_edges_are_transitively_reduced() {
+    // Three back-to-back transactions: 0 -> 1 -> 2, and no 0 -> 2.
+    let t: Vec<HTxn> = (0..3).map(|i| txn(i, &[("r", "z", &[])])).collect();
+    let e = realtime_edges(&t);
+    assert_eq!(e, vec![(0, 1), (1, 2)]);
+}
+
+/// Random transactions run one at a time, each call after the previous return.
+fn serial_in_time(seed: u64) -> History {
+    let mut h = serial(seed);
+    let n = h.txns.len() - 1;
+    for (i, t) in h.txns[..n].iter_mut().enumerate() {
+        t.call = i as u64 * 10;
+        if t.ret.is_some() {
+            t.ret = Some(i as u64 * 10 + 5);
+        }
+    }
+    h
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(2000))]
+    #[test]
+    fn strictly_serial_history_is_clean(seed in any::<u64>()) {
+        let h = serial_in_time(seed);
+        let r = check(&h);
+        prop_assert!(r.ok(), "{:?}", r.anomalies);
+    }
+}

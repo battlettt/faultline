@@ -475,7 +475,11 @@ impl<R: Replica> Sim<R> {
             if let Some(a) = r.anomalies.first() {
                 verdict = Verdict::Fail;
                 violation = Some(Violation {
-                    kind: ViolationKind::Isolation,
+                    kind: if a.kind.realtime() {
+                        ViolationKind::StrictSerializability
+                    } else {
+                        ViolationKind::Isolation
+                    },
                     at_us: self.now,
                     detail: a.detail.clone(),
                 });

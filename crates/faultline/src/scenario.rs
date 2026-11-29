@@ -646,7 +646,9 @@ impl FaultProfile {
             match b {
                 Bug::LeaseFromAck => p.read_mode = ReadMode::Lease,
                 Bug::EagerConfig => p.membership = true,
-                Bug::TxnReadAtReceipt | Bug::TxnSplitApply => p.workload = Workload::ListAppend,
+                Bug::TxnReadAtReceipt | Bug::TxnSplitApply | Bug::TxnFollowerRead => {
+                    p.workload = Workload::ListAppend
+                }
                 Bug::VrSkipRecovery => p.protocol = Protocol::Vr,
                 _ => {}
             }

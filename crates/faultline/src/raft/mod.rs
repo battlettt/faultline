@@ -997,6 +997,19 @@ impl Node {
     // ----- clients and reads ----------------------------------------------------------------
 
     fn on_client(&mut self, req: ClientRequest) {
+        if self.bug(Bug::TxnFollowerRead) {
+            if let Op::Txn { mops, .. } = &req.op {
+                if mops.iter().all(|m| matches!(m, Mop::Read { .. })) {
+                    // Bug: a read-only transaction is answered by whichever node receives it,
+                    // from its own applied state. That state is a committed prefix, so the
+                    // answer is serializable, but it can miss a transaction that has already
+                    // returned to its client.
+                    let lists = mops.iter().map(|m| self.kv.list(m.key())).collect();
+                    self.reply(req.client, req.seq, Reply::Ok(Response::Txn(lists)));
+                    return;
+                }
+            }
+        }
         if self.role != Role::Leader {
             let hint = self.leader.filter(|&l| l != self.id);
             self.reply(req.client, req.seq, Reply::NotLeader(hint));

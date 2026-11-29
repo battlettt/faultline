@@ -18,6 +18,9 @@ pub enum ViolationKind {
     Linearizability,
     /// The transactions are not serializable (an Elle-style anomaly).
     Isolation,
+    /// Serializable, but the order contradicts real time: a transaction missed one that had
+    /// already finished before it began.
+    StrictSerializability,
 }
 
 impl ViolationKind {
@@ -27,6 +30,7 @@ impl ViolationKind {
             ViolationKind::StateMachineSafety => "state_machine_safety",
             ViolationKind::Linearizability => "linearizability",
             ViolationKind::Isolation => "isolation",
+            ViolationKind::StrictSerializability => "strict_serializability",
         }
     }
 }

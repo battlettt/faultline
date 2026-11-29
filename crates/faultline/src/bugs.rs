@@ -35,10 +35,13 @@ pub enum Bug {
     /// A Viewstamped Replication replica that restarted, and so lost its log, rejoins at its old
     /// view without running recovery and acknowledges prepares at once.
     VrSkipRecovery,
+    /// Any node answers a read-only transaction from its own applied state, without asking the
+    /// leader: serializable, but stale.
+    TxnFollowerRead,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 11] = [
+    pub const ALL: [Bug; 12] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -49,6 +52,7 @@ impl Bug {
         Bug::EagerConfig,
         Bug::TxnReadAtReceipt,
         Bug::TxnSplitApply,
+        Bug::TxnFollowerRead,
         Bug::VrSkipRecovery,
     ];
 
@@ -64,6 +68,7 @@ impl Bug {
             Bug::EagerConfig => "eager_config",
             Bug::TxnReadAtReceipt => "txn_read_at_receipt",
             Bug::TxnSplitApply => "txn_split_apply",
+            Bug::TxnFollowerRead => "txn_follower_read",
             Bug::VrSkipRecovery => "vr_skip_recovery",
         }
     }

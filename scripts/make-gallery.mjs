@@ -26,6 +26,8 @@ const finds = [
     'The leader answers a transaction\'s reads when it arrives and logs only its appends. Another transaction slips in between.'],
   ['txn_split_apply', 3, 'A transaction seen half done',
     'Each append is logged as its own entry and the rest wait for the next request, so a reader sees one append without the other.'],
+  ['txn_follower_read', 0, 'A stale read with no faults at all',
+    'A follower answers a read-only transaction from its own state, a heartbeat behind. A transaction that already returned is missing.'],
   ['vr_skip_recovery', 0, 'VR: a forgetful replica decides a view change',
     'A replica restarts with an empty log and rejoins without recovery. The next view change picks a log that is missing committed ops.'],
 ];

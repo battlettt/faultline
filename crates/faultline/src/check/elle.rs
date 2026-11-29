@@ -15,8 +15,13 @@
 //! (a read of a write from a transaction known to have failed), G1b (a read of a transaction's
 //! intermediate append), lost updates (two committed transactions read the same version of a
 //! key and both append to it) and incompatible orders (two reads that are not prefixes of each
-//! other). Real-time order is not used, so this checks serializability, not strict
-//! serializability.
+//! other).
+//!
+//! Strict serializability adds real-time order: `rt` from T1 to T2 when T1 returned before T2
+//! was called. Only when the graph without `rt` edges is acyclic does the checker add them; a
+//! cycle then needs real time and is reported as the `-realtime` form of its kind (an `rt` edge
+//! counts as a dependency, like `wr`). So a history that is not even serializable is reported as
+//! such, and a serializable one that contradicts real time is reported apart.
 //!
 //! Transactions with unknown outcomes count as committed when one of their values is read, and
 //! contribute no reads of their own. A value read from one of them is therefore never G1a.
@@ -35,6 +40,10 @@ pub enum AnomalyKind {
     G1c,
     GSingle,
     G2,
+    G0Realtime,
+    G1cRealtime,
+    GSingleRealtime,
+    G2Realtime,
     IncompatibleOrder,
     LostUpdate,
 }
@@ -48,8 +57,33 @@ impl AnomalyKind {
             AnomalyKind::G1c => "G1c",
             AnomalyKind::GSingle => "G-single",
             AnomalyKind::G2 => "G2",
+            AnomalyKind::G0Realtime => "G0-realtime",
+            AnomalyKind::G1cRealtime => "G1c-realtime",
+            AnomalyKind::GSingleRealtime => "G-single-realtime",
+            AnomalyKind::G2Realtime => "G2-realtime",
             AnomalyKind::IncompatibleOrder => "incompatible order",
             AnomalyKind::LostUpdate => "lost update",
+        }
+    }
+
+    /// Needs real-time order: serializable, but not strictly serializable.
+    pub fn realtime(self) -> bool {
+        matches!(
+            self,
+            AnomalyKind::G0Realtime
+                | AnomalyKind::G1cRealtime
+                | AnomalyKind::GSingleRealtime
+                | AnomalyKind::G2Realtime
+        )
+    }
+
+    fn with_realtime(self) -> AnomalyKind {
+        match self {
+            AnomalyKind::G0 => AnomalyKind::G0Realtime,
+            AnomalyKind::G1c => AnomalyKind::G1cRealtime,
+            AnomalyKind::GSingle => AnomalyKind::GSingleRealtime,
+            AnomalyKind::G2 => AnomalyKind::G2Realtime,
+            k => k,
         }
     }
 }
@@ -60,6 +94,8 @@ pub enum EdgeKind {
     WW,
     WR,
     RW,
+    /// Real time: the first returned before the second was called.
+    RT,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -314,13 +350,58 @@ pub fn check(h: &History) -> ElleReport {
     }
     rep.edges = adj.iter().map(|m| m.len()).sum();
 
-    for c in cycles(&adj) {
-        note(c, &mut found);
+    let plain = cycles(&adj);
+    if plain.is_empty() {
+        // Serializable so far: does it also respect real time?
+        for (a, b) in realtime_edges(txns) {
+            if a != b {
+                adj[a as usize].entry(b).or_default().insert(EdgeKind::RT);
+            }
+        }
+        rep.edges = adj.iter().map(|m| m.len()).sum();
+        for c in cycles(&adj) {
+            note(c, &mut found);
+        }
+    } else {
+        for c in plain {
+            note(c, &mut found);
+        }
     }
     found.sort_by_key(|a| a.kind);
     rep.anomalies = found;
     rep.counts = counts;
     rep
+}
+
+/// Real-time edges, transitively reduced: T1 -> T2 when T1 committed and returned before T2 was
+/// called, and no T3 sits wholly between them (T1 returned before T3 was called, and T3 returned
+/// before T2 was called). With `m` the latest call among transactions that returned before T2's
+/// call, the sources are exactly those that returned in `[m, T2.call)`.
+fn realtime_edges(txns: &[HTxn]) -> Vec<(u32, u32)> {
+    let mut done: Vec<(u64, u64, u32)> = txns
+        .iter()
+        .filter(|t| committed(t))
+        .map(|t| (t.ret.unwrap(), t.call, t.id))
+        .collect();
+    done.sort_unstable();
+    // Prefix maximum of call times in return order.
+    let mut max_call = Vec::with_capacity(done.len());
+    let mut m = 0;
+    for &(_, call, _) in &done {
+        m = m.max(call);
+        max_call.push(m);
+    }
+    let mut out = Vec::new();
+    for t in txns {
+        let k = done.partition_point(|&(ret, _, _)| ret < t.call);
+        if k == 0 {
+            continue;
+        }
+        let m = max_call[k - 1];
+        let lo = done.partition_point(|&(ret, _, _)| ret < m);
+        out.extend(done[lo..k].iter().map(|&(_, _, id)| (id, t.id)));
+    }
+    out
 }
 
 /// Strongly connected components (Tarjan, iterative).
@@ -436,7 +517,12 @@ fn cycles(adj: &[BTreeMap<u32, BTreeSet<EdgeKind>>]) -> Vec<Anomaly> {
     let mut out = Vec::new();
     for comp in sccs(adj) {
         let set: BTreeSet<u32> = comp.iter().copied().collect();
-        let mut push = |kind, cycle: Vec<(u32, EdgeKind)>| {
+        let mut push = |kind: AnomalyKind, cycle: Vec<(u32, EdgeKind)>| {
+            let kind = if cycle.iter().any(|(_, k)| *k == EdgeKind::RT) {
+                kind.with_realtime()
+            } else {
+                kind
+            };
             out.push(Anomaly {
                 kind,
                 detail: describe(kind, &cycle),
