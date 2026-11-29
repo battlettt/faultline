@@ -111,7 +111,7 @@ improvement can be named.
 - v8 done (fixed_election_timeout 3,561 / 20,000; Actions 22019d3), plus liveness stories in
   `explain`, the gallery entry and a design.md refresh for v5 to v8. Lab recovery histograms (ddb46c9); sweep dispatched for
   their bins. v9: VR excuse judged against the correct build (committed).
-  Next: dispatch a sweep for v9's numbers (README row, liveness paragraph); push after it lands so
+  Next: sweep run 46317187417 (dispatched on 2773f17) carries v9 numbers; use them for the README row and liveness paragraph; push after it lands so
   Pages redeploys (Actions' own commit does not trigger Pages).
 
 ## Notes
