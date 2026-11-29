@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=6', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=7', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -182,6 +182,32 @@ function leaderBefore(t) {
 
 // ---------------------------------------------------------------- loading a run
 
+// The core sends recordings packed column by column (see Recording in sim/record.rs): names
+// interned, times as deltas, no message text. Rebuild the rows the views read.
+function unpackRecording(r) {
+  const P = r.steps, M = r.msgs;
+  const steps = new Array(P.t.length);
+  let t = 0, e = 0;
+  for (let i = 0; i < steps.length; i++) {
+    t += P.t[i]; e += P.e[i];
+    const st = { t, e, kind: P.kinds[P.kind[i]], text: P.text[i] };
+    if (P.msg[i] >= 0) st.msg = P.msg[i];
+    if (P.op[i] >= 0) st.op = P.op[i];
+    steps[i] = st;
+  }
+  for (const [i, n, v] of P.nodes) (steps[i].nodes ||= []).push([n, v]);
+  const msgs = new Array(M.from.length);
+  let sent = 0;
+  for (let i = 0; i < msgs.length; i++) {
+    sent += M.sent[i];
+    msgs[i] = { from: M.from[i], to: M.to[i], sent, at: sent + M.delay[i], kind: M.kinds[M.kind[i]], fate: M.fates[M.fate[i]], dup: false, text: M.kinds[M.kind[i]] };
+  }
+  for (const i of M.dup) msgs[i].dup = true;
+  // A message's text is the step that delivered, lost or sent it.
+  for (const st of steps) if (st.msg != null) msgs[st.msg].text = st.text;
+  return { initial: r.initial, steps, msgs };
+}
+
 async function runScenario(sc, { keepT = false } = {}) {
   setBusy(true, 'Running', 'simulating and checking');
   const t0 = performance.now();
@@ -196,7 +222,7 @@ async function runScenario(sc, { keepT = false } = {}) {
   const ms = performance.now() - t0;
   S.scenario = out.scenario;
   S.report = out.report;
-  S.rec = out.recording;
+  S.rec = unpackRecording(out.recording);
   S.steps = S.rec.steps;
   S.msgs = S.rec.msgs;
   // List-append runs: one history row per transaction, all under one tab.
@@ -246,6 +272,8 @@ async function runScenario(sc, { keepT = false } = {}) {
   $('#replaynote').textContent = '';
   setBusy(false);
   renderAll();
+  // Click to rendered (synchronous work done), for the performance numbers in the README.
+  globalThis.faultlinePerf = { run: ms, rendered: performance.now() - t0 };
   loadStory();
 }
 
