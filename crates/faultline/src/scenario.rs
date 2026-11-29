@@ -657,7 +657,7 @@ impl FaultProfile {
                 Bug::TxnReadAtReceipt | Bug::TxnSplitApply | Bug::TxnFollowerRead => {
                     p.workload = Workload::ListAppend
                 }
-                Bug::VrSkipRecovery => p.protocol = Protocol::Vr,
+                Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
                 Bug::PrevoteAsVote => p.prevote = true,
                 _ => {}
             }

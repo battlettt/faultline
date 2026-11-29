@@ -243,7 +243,21 @@ impl VrReplica {
         if Some(from) != self.primary_of(view) {
             return;
         }
-        if view > self.view || self.status != Status::Normal || self.behind {
+        if (view > self.view || self.status != Status::Normal)
+            && self.cfg.bugs.has(Bug::VrTruncateOnPrepare)
+        {
+            // Bug (the first version of this code): keep only the committed prefix and count as
+            // normal in the new view at once. The cut can drop an op that is committed but not
+            // yet known to be, and the short log now claims the newer view.
+            let keep = self.commit.min(self.op()) as usize;
+            Rc::make_mut(&mut self.log).truncate(keep);
+            self.view = view;
+            self.status = Status::Normal;
+            self.last_normal = view;
+            self.svc.clear();
+            self.dvc.clear();
+            self.sent_dvc = false;
+        } else if view > self.view || self.status != Status::Normal || self.behind {
             // A view we missed. Our log and `last_normal` stay as they were (they are still a
             // truthful answer to a view change) until the primary sends its whole log.
             self.view = view;

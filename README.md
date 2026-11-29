@@ -10,7 +10,7 @@ shrinker. A second protocol, Viewstamped Replication, runs under the same simula
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Eleven bugs that real systems have shipped are planted behind switches. Turn one on, let the
+Thirteen bugs that real systems have shipped are planted behind switches. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -37,9 +37,11 @@ rest of the nemesis.
 | `txn_read_at_receipt` | 19,999 / 20,000 (100%) | isolation (Elle) | 0 | 49 to 0 |
 | `txn_split_apply` | 8,778 / 20,000 (43.9%) | isolation (Elle) | 3 | 39 to 5 |
 | `vr_skip_recovery` | 18,670 / 20,000 (93.4%) | state machine safety (VR) | 0 | 49 to 3 |
+| `txn_follower_read` | 19,997 / 20,000 (100%) | strict serializability | 0 | 49 to 0 |
+| `prevote_as_vote` | 6,068 / 20,000 (30.3%) | election safety | 2 | 43 to 2 |
 
-**The correct build: 0 violations in 100,000 runs** (20,000 seeds on each of the mixed,
-membership change, lease-read, transaction and VR profiles), 0 unknown verdicts. Getting there
+**The correct build: 0 violations in 120,000 runs** (20,000 seeds on each of the mixed,
+membership change, lease-read, transaction, VR and PreVote profiles), 0 unknown verdicts. Getting there
 took one real fix: see "The sweep found a bug in my VR" below.
 
 Speed: about 5.6 million simulated events per second on one laptop core, 8 to 10 million per
@@ -62,7 +64,7 @@ crates/faultline        the library
   mc/                   bounded breadth-first model checker over the real Raft node
   check/elle.rs         transaction isolation checker (list-append, Elle-style)
   explain.rs            "why it broke": a failing run as a short story
-  bugs.rs               the eleven planted bugs
+  bugs.rs               the planted bugs
 crates/faultline-cli    run, sweep, shrink, bench, fingerprints, mc, hunt
 crates/faultline-wasm   JSON in, JSON out over linear memory (no wasm-bindgen)
 web/                    the lab: vanilla JS, SVG and canvas, core in a Web Worker
@@ -79,6 +81,14 @@ sessions for exactly-once writes. Linearizable reads two ways, chosen per scenar
 - **Lease**: the leader answers locally while its lease holds. The lease is timed from when the
   heartbeat was *sent*, not acknowledged, and shortened by the configured clock drift bound. It is
   only safe while real drift stays inside that bound, which the scenario declares.
+
+**PreVote** (Raft thesis, section 9.6) is a switch: before raising its term a node asks whether a
+majority would vote for it, and voters say yes only when no leader is known to be alive. On the
+same 20,000 fault schedules it elects 131,135 leaders against 146,077 without it (10% fewer) and
+completes 4,978,561 client operations against 4,799,027. The gain is modest because leader
+stickiness already ignores most disruptive candidates; PreVote closes the rest, where a rejoining
+node's higher term reaches the leader in a reply. `prevote_as_vote` plants the obvious shortcut,
+taking office on pre-votes alone; pre-votes are not exclusive, so two nodes win one term.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
@@ -182,11 +192,21 @@ algorithm finds the strongly connected components, and each cycle is named by it
 reports aborted and intermediate reads (G1a, G1b), lost updates and reads that disagree on order.
 It is property-tested on 2,000 serial histories, which must all pass.
 
-Two planted bugs: `txn_read_at_receipt` answers a transaction's reads when the leader receives it
+**Strict serializability.** Once the graph is acyclic, the checker adds real-time edges: T1 to T2
+when T1 returned before T2 was called, transitively reduced so a run of back-to-back transactions
+adds one edge each, not a quadratic number. A cycle that needs one of them is reported as the
+`-realtime` form of its kind (G-single-realtime is a stale read) and as its own violation,
+`strict_serializability`, so a history that is not even serializable is still called that. A
+second property test runs 2,000 strictly serial histories through it.
+
+Three planted bugs: `txn_read_at_receipt` answers a transaction's reads when the leader receives it
 instead of when it applies, and `txn_split_apply` logs a transaction in two parts that other
 transactions can land between. The second one needed care: logging both parts back to back is
 never caught, because nothing can land between adjacent entries, so the bug defers the second part
-to the next request or heartbeat, as a batching bug would.
+to the next request or heartbeat, as a batching bug would. `txn_follower_read` lets any node
+answer a read-only transaction from its own applied state. That state is a committed prefix, so
+the answer is serializable and only the real-time edges catch it; with no faults at all a
+follower is a heartbeat behind, which is why its failures shrink to zero faults.
 
 ### Viewstamped Replication
 
@@ -236,7 +256,8 @@ from a Prepare, cut its log back to its commit number and called itself normal i
 next view change that short log outranked longer view-3 logs and dropped an op the view-2 primary
 had committed and applied before it crashed. My doc comment had called that shortcut safe. Now a
 replica in that position keeps its old log until the primary sends its whole log; 100,000
-correct-build runs pass, with the same throughput, and seed 9112 is a regression test.
+correct-build runs pass, with the same throughput, and seed 9112 is a regression test. The whole
+story, step by step with a link that replays it: [`docs/case-study.md`](docs/case-study.md).
 
 ## Honest limits
 
@@ -244,18 +265,19 @@ correct-build runs pass, with the same throughput, and seed 9112 is a regression
   `eager_config` need specific interleavings that a random nemesis seldom builds: 1 to 28 catches
   in 20,000 runs. Coverage-guided and swarm search help (above), and the model checker finds
   four of them in seconds, but only inside its bound.
-- **No PreVote.** A partitioned node that rejoins with a higher term deposes a healthy leader. That
-  costs availability, not safety.
+- **PreVote is optional and off by default**, so the v1 fingerprints still hold. Without it a
+  partitioned node that rejoins with a higher term can depose a healthy leader (availability, not
+  safety).
 - **Single-server membership changes only**, no joint consensus.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 100,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 120,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), no reads and no membership changes. A clean result
   without "complete" means nothing was found in that many states.
-- **Elle checks serializability, not strict serializability.** It does not add real-time edges, so
-  a stale but serializable transaction passes.
+- **Real time is the client's view.** The real-time edges use call and return times as the clients
+  saw them, which in the simulator are exact; a real deployment would need clock bounds.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
   Faultline counts that as unavailable, not unsafe.
 - **Fingerprints are blessed on macOS arm64** and checked on Linux x86_64 in CI. Other platforms are

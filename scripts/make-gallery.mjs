@@ -30,6 +30,8 @@ const finds = [
     'A follower answers a read-only transaction from its own state, a heartbeat behind. A transaction that already returned is missing.'],
   ['prevote_as_vote', 2, 'Two leaders from one round of pre-votes',
     'Two nodes each win a pre-vote round for the same term and take office without a real vote. Nothing stopped a voter from saying yes to both.'],
+  ['vr_truncate_on_prepare', 9112, 'The bug the sweep found in Faultline\'s own VR',
+    'A replica misses a view change, cuts its log to what it knows is committed and calls itself current. The next view change trusts that short log and drops an op another replica already applied.'],
   ['vr_skip_recovery', 0, 'VR: a forgetful replica decides a view change',
     'A replica restarts with an empty log and rejoins without recovery. The next view change picks a log that is missing committed ops.'],
 ];

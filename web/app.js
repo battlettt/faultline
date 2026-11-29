@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=9', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=10', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -45,13 +45,14 @@ const BUGS = {
   txn_split_apply: 'Transactions: the leader logs each append as its own entry and sends the rest later, so other transactions see one half done.',
   txn_follower_read: 'Transactions: any node answers a read-only transaction from its own applied state. The answer is a real committed state, so it is serializable, but it can miss a transaction that already returned to its client.',
   prevote_as_vote: 'PreVote taken as the vote: a node that wins a pre-vote round becomes leader at once. Pre-votes are not exclusive, so two nodes can win the same term.',
+  vr_truncate_on_prepare: 'Viewstamped Replication: Faultline\'s own bug, as first written. A replica that missed a view change cuts its log to its commit number and calls itself current. The next view change can then prefer that short log. The sweep found it once in 20,000 runs.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
 // One seed per bug that the nemesis is known to catch; pinned by a regression test in the repo.
 const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
-  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2],
+  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112],
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
 const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety' };

@@ -41,10 +41,13 @@ pub enum Bug {
     /// With PreVote, a node that wins a pre-vote round takes office at once, as if pre-votes
     /// were votes. Pre-votes are not exclusive, so two nodes can win the same term.
     PrevoteAsVote,
+    /// Faultline's own VR bug, as first written: a replica that learns of a view from a Prepare
+    /// cuts its log to its commit number and counts itself normal in that view at once.
+    VrTruncateOnPrepare,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 13] = [
+    pub const ALL: [Bug; 14] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -58,6 +61,7 @@ impl Bug {
         Bug::TxnFollowerRead,
         Bug::VrSkipRecovery,
         Bug::PrevoteAsVote,
+        Bug::VrTruncateOnPrepare,
     ];
 
     pub fn name(self) -> &'static str {
@@ -74,6 +78,7 @@ impl Bug {
             Bug::TxnSplitApply => "txn_split_apply",
             Bug::TxnFollowerRead => "txn_follower_read",
             Bug::PrevoteAsVote => "prevote_as_vote",
+            Bug::VrTruncateOnPrepare => "vr_truncate_on_prepare",
             Bug::VrSkipRecovery => "vr_skip_recovery",
         }
     }

@@ -6,7 +6,7 @@ Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpo
 
 ## Current phase
 
-v3 Phase 2 (see the v3 plan). Phase 1 (golden fingerprints for txn and VR, 40 seeds) done. v2 is done: all five phases pushed and green, README and the
+v3 Phase 4 finishing (model-check run with peak memory in Actions). Phases 1, 2, 3 and 5 done. v2 is done: all five phases pushed and green, README and the
 Build 02 card updated. Standing rule: keep going after v3 too; never stop at "done" while an
 improvement can be named.
 
@@ -45,9 +45,23 @@ improvement can be named.
   "why it broke" (`explain.rs`, at most 15 beats), packed recordings (895 KB to 308 KB for seed 5,
   core run call 17.0 to 7.6 ms). Persistent SVG skipped: the cluster redraw is about 1 ms.
 
+## Done in v3
+
+- Phase 1: golden fingerprints cover txn and VR (40 seeds).
+- Phase 2: strict serializability (real-time edges, transitively reduced; `-realtime` kinds;
+  violation `strict_serializability`); bug `txn_follower_read` (19,997 / 20,000, real time only).
+- Phase 3: PreVote (`prevote` profile, off by default): 10% fewer leaders elected, 3.7% more ops
+  completed over 20,000 seeds; bug `prevote_as_vote` (6,068 / 20,000); PreVote in the model
+  checker (`--prevote`).
+- Phase 4 (part): model-checker states share unchanged nodes (Rc), copy-on-write KV maps and
+  shared durable storage: peak memory halved (979 to 492 MB on commit_prior_term).
+- Phase 5: `docs/case-study.md` (the VR bug the sweep found), bug `vr_truncate_on_prepare`
+  pinned to seed 9112, gallery entry.
+
 ## Next step
 
-- v3 Phase 2: strict serializability (real-time edges in Elle, `txn_follower_read`).
+- Pull `docs/results/mc.json` from the mc workflow (15M states, PreVote runs, peak RSS); README
+  model-checker table and the Build 02 card; then plan v4 (see "After v3" in the v3 plan).
 
 ## Notes
 

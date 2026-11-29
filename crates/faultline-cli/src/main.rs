@@ -27,7 +27,7 @@ PROFILES: mixed (default), membership, lease, txn, vr, prevote, calm, out_of_mod
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
           lease_from_ack stale_snapshot no_dedup eager_config
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
-          prevote_as_vote";
+          prevote_as_vote vr_truncate_on_prepare";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()
