@@ -33,7 +33,8 @@ pub enum DiskMode {
 #[derive(Clone, Debug)]
 pub struct Storage {
     pub cur: Persistent,
-    durable: Persistent,
+    /// Shared between copies of this storage (the model checker clones nodes) until a sync.
+    durable: Rc<Persistent>,
     /// Planted bug `vote_not_persisted`: the vote is never part of what reaches disk.
     pub drop_vote: bool,
     pub syncs: u64,
@@ -54,19 +55,19 @@ impl Storage {
         };
         Storage {
             cur: p.clone(),
-            durable: p,
+            durable: Rc::new(p),
             drop_vote: false,
             syncs: 0,
         }
     }
 
     pub fn sync(&mut self) {
-        if self.cur != self.durable {
-            self.durable = self.cur.clone();
+        if self.cur != *self.durable {
+            self.durable = Rc::new(self.cur.clone());
             self.syncs += 1;
         }
-        if self.drop_vote {
-            self.durable.voted_for = None;
+        if self.drop_vote && self.durable.voted_for.is_some() {
+            Rc::make_mut(&mut self.durable).voted_for = None;
         }
     }
 
@@ -79,7 +80,7 @@ impl Storage {
         let what = match mode {
             DiskMode::Clean => "kept page cache",
             DiskMode::LoseUnsynced => {
-                self.cur = self.durable.clone();
+                self.cur = (*self.durable).clone();
                 "lost unsynced writes"
             }
             DiskMode::TornUnsynced => {
@@ -98,11 +99,11 @@ impl Storage {
                     let mut log = d.log.clone();
                     log.entries
                         .extend_from_slice(&c.log.entries[d.log.entries.len()..][..keep]);
-                    let mut p = d.clone();
+                    let mut p = (**d).clone();
                     p.log = log;
                     self.cur = p;
                 } else {
-                    self.cur = self.durable.clone();
+                    self.cur = (*self.durable).clone();
                 }
                 "tore unsynced log tail"
             }
@@ -115,7 +116,7 @@ impl Storage {
         if self.drop_vote {
             self.cur.voted_for = None;
         }
-        self.durable = self.cur.clone();
+        self.durable = Rc::new(self.cur.clone());
         what
     }
 }

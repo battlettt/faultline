@@ -146,3 +146,20 @@ fn prevote_pushes_the_lost_vote_bug_deeper() {
     let r = check(&prevote_cfg(Bug::VoteNotPersisted, 6));
     assert!(r.violation.is_some());
 }
+
+/// Sharing nodes, storage and state-machine maps between states must not change what is
+/// explored: the same counts as the v2 run recorded in docs/results/mc.json.
+#[test]
+fn shared_states_explore_exactly_what_v2_did() {
+    let r = check(&McConfig {
+        max_term: 3,
+        proposals: 2,
+        crashes: 1,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 4,
+        bugs: BugSet::only(Bug::AckBeforeFsync),
+        ..McConfig::default()
+    });
+    assert_eq!((r.states, r.transitions, r.depth), (70_379, 251_806, 13));
+}

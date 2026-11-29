@@ -9,6 +9,7 @@ use crate::raft::{put, put_id, put_log, Node, Output, Role};
 use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// What the explorer can do next. Message actions index `McState::net`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,7 +34,9 @@ pub struct Used {
 
 #[derive(Clone)]
 pub struct McState {
-    pub nodes: Vec<Option<Node>>,
+    /// Shared between a state and its successors until a step changes one: an action touches
+    /// at most one node, so the others stay one copy across the whole frontier.
+    pub nodes: Vec<Option<Rc<Node>>>,
     pub down: Vec<Option<Storage>>,
     /// Messages in flight, deduplicated, in canonical order.
     pub net: Vec<Envelope>,
@@ -112,13 +115,13 @@ impl McState {
         McState {
             nodes: (0..n)
                 .map(|i| {
-                    Some(Node::new(
+                    Some(Rc::new(Node::new(
                         i as NodeId,
                         &rc,
                         Storage::new(voters.clone()),
                         Rng::new(i as u64),
                         0,
-                    ))
+                    )))
                 })
                 .collect(),
             down: (0..n).map(|_| None).collect(),
@@ -271,7 +274,7 @@ impl McState {
 
     /// Run node `i` through `f`, route its outputs, and check both invariants.
     fn step(&mut self, i: usize, f: impl FnOnce(&mut Node)) -> Option<(ViolationKind, String)> {
-        let node = self.nodes[i].as_mut()?;
+        let node = Rc::make_mut(self.nodes[i].as_mut()?);
         f(node);
         let outs = node.take_outbox();
         let (role, term) = (node.role, node.term());
@@ -326,7 +329,7 @@ impl McState {
             Action::Timeout(i) => s.step(i as usize, |n| n.tick(0)),
             Action::Crash(i) => {
                 let n = s.nodes[i as usize].take().expect("crash an up node");
-                let mut st = n.st;
+                let mut st = Rc::try_unwrap(n).map_or_else(|n| n.st.clone(), |n| n.st);
                 st.crash(cfg.disk, &mut Rng::new(0));
                 s.down[i as usize] = Some(st);
                 s.used.crashes += 1;
@@ -334,7 +337,13 @@ impl McState {
             }
             Action::Restart(i) => {
                 let st = s.down[i as usize].take().expect("restart a down node");
-                s.nodes[i as usize] = Some(Node::new(i, &cfg.raft(), st, Rng::new(i as u64), 0));
+                s.nodes[i as usize] = Some(Rc::new(Node::new(
+                    i,
+                    &cfg.raft(),
+                    st,
+                    Rng::new(i as u64),
+                    0,
+                )));
                 None
             }
             Action::Propose(i) => {

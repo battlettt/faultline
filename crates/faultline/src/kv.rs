@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -99,9 +100,11 @@ pub enum Response {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Kv {
-    data: BTreeMap<String, String>,
+    /// Copy on write: snapshots, crashed disks and the model checker's states share one copy
+    /// until a command changes it. Hashes and compares as the map itself.
+    data: Rc<BTreeMap<String, String>>,
     /// Last applied `(seq, response)` per client.
-    sessions: BTreeMap<u32, (u64, Response)>,
+    sessions: Rc<BTreeMap<u32, (u64, Response)>>,
 }
 
 impl Kv {
@@ -126,7 +129,7 @@ impl Kv {
                         Mop::Read { key } => reads.push(self.list(key)),
                         Mop::Fixed { list, .. } => reads.push(list.clone()),
                         Mop::Append { key, value } => {
-                            let v = self.data.entry(key.clone()).or_default();
+                            let v = Rc::make_mut(&mut self.data).entry(key.clone()).or_default();
                             if !v.is_empty() {
                                 v.push(' ');
                             }
@@ -137,11 +140,11 @@ impl Kv {
                 Response::Txn(reads)
             }
             Op::Put { key, value } => {
-                self.data.insert(key.clone(), value.clone());
+                Rc::make_mut(&mut self.data).insert(key.clone(), value.clone());
                 Response::Done
             }
             Op::Append { key, value } => {
-                let v = self.data.entry(key.clone()).or_default();
+                let v = Rc::make_mut(&mut self.data).entry(key.clone()).or_default();
                 if !v.is_empty() {
                     v.push(' ');
                 }
@@ -150,7 +153,7 @@ impl Kv {
             }
             Op::Get { key } => Response::Value(self.data.get(key).cloned()),
         };
-        self.sessions.insert(cmd.client, (cmd.seq, resp.clone()));
+        Rc::make_mut(&mut self.sessions).insert(cmd.client, (cmd.seq, resp.clone()));
         resp
     }
 
