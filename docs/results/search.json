@@ -806,10 +806,725 @@
    "strategy": "coverage",
    "trials": 10,
    "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_read_at_receipt",
+   "catches_per_1000": 999.9,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "isolation": 49994,
+    "strict_serializability": 1
+   },
+   "median_coverage": 9040,
+   "median_runs_to_first_catch": 1,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_read_at_receipt",
+   "catches_per_1000": 999.42,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "isolation": 49942,
+    "strict_serializability": 29
+   },
+   "median_coverage": 8755,
+   "median_runs_to_first_catch": 1,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_read_at_receipt",
+   "catches_per_1000": 999.96,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "isolation": 49998
+   },
+   "median_coverage": 9867,
+   "median_runs_to_first_catch": 1,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_read_at_receipt",
+   "catches_per_1000": 669.0,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "isolation": 31200,
+    "strict_serializability": 2250
+   },
+   "median_coverage": 8166,
+   "median_runs_to_first_catch": 1,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_split_apply",
+   "catches_per_1000": 442.62,
+   "first_catch_per_trial": [
+    4,
+    2,
+    2,
+    6,
+    2,
+    1,
+    3,
+    1,
+    1,
+    2
+   ],
+   "kinds": {
+    "isolation": 21985,
+    "strict_serializability": 146
+   },
+   "median_coverage": 9283,
+   "median_runs_to_first_catch": 2,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_split_apply",
+   "catches_per_1000": 330.76,
+   "first_catch_per_trial": [
+    6,
+    2,
+    4,
+    3,
+    3,
+    2,
+    2,
+    3,
+    1,
+    2
+   ],
+   "kinds": {
+    "isolation": 16455,
+    "strict_serializability": 83
+   },
+   "median_coverage": 9067,
+   "median_runs_to_first_catch": 3,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_split_apply",
+   "catches_per_1000": 422.2,
+   "first_catch_per_trial": [
+    1,
+    4,
+    3,
+    1,
+    8,
+    2,
+    4,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "isolation": 20962,
+    "strict_serializability": 148
+   },
+   "median_coverage": 10164,
+   "median_runs_to_first_catch": 2,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_split_apply",
+   "catches_per_1000": 155.32,
+   "first_catch_per_trial": [
+    9,
+    5,
+    2,
+    9,
+    13,
+    13,
+    4,
+    10,
+    1,
+    9
+   ],
+   "kinds": {
+    "isolation": 7725,
+    "strict_serializability": 41
+   },
+   "median_coverage": 11099,
+   "median_runs_to_first_catch": 9,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_follower_read",
+   "catches_per_1000": 999.7,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "strict_serializability": 49985
+   },
+   "median_coverage": 8974,
+   "median_runs_to_first_catch": 1,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_follower_read",
+   "catches_per_1000": 997.38,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "strict_serializability": 49869
+   },
+   "median_coverage": 8719,
+   "median_runs_to_first_catch": 1,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_follower_read",
+   "catches_per_1000": 999.8,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "strict_serializability": 49990
+   },
+   "median_coverage": 9827,
+   "median_runs_to_first_catch": 1,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "txn_follower_read",
+   "catches_per_1000": 643.02,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "strict_serializability": 32151
+   },
+   "median_coverage": 8605,
+   "median_runs_to_first_catch": 1,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_skip_recovery",
+   "catches_per_1000": 932.42,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 46621
+   },
+   "median_coverage": 7832,
+   "median_runs_to_first_catch": 1,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_skip_recovery",
+   "catches_per_1000": 504.38,
+   "first_catch_per_trial": [
+    2,
+    1,
+    2,
+    2,
+    1,
+    2,
+    2,
+    2,
+    1,
+    5
+   ],
+   "kinds": {
+    "state_machine_safety": 25219
+   },
+   "median_coverage": 6955,
+   "median_runs_to_first_catch": 2,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_skip_recovery",
+   "catches_per_1000": 935.5,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 46775
+   },
+   "median_coverage": 8438,
+   "median_runs_to_first_catch": 1,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_skip_recovery",
+   "catches_per_1000": 285.22,
+   "first_catch_per_trial": [
+    11,
+    1,
+    5,
+    3,
+    1,
+    9,
+    3,
+    4,
+    1,
+    5
+   ],
+   "kinds": {
+    "state_machine_safety": 14261
+   },
+   "median_coverage": 10858,
+   "median_runs_to_first_catch": 4,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "prevote_as_vote",
+   "catches_per_1000": 305.8,
+   "first_catch_per_trial": [
+    3,
+    1,
+    8,
+    1,
+    2,
+    3,
+    5,
+    3,
+    1,
+    4
+   ],
+   "kinds": {
+    "election_safety": 15208,
+    "state_machine_safety": 82
+   },
+   "median_coverage": 6135,
+   "median_runs_to_first_catch": 3,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "prevote_as_vote",
+   "catches_per_1000": 287.98,
+   "first_catch_per_trial": [
+    2,
+    1,
+    8,
+    2,
+    2,
+    2,
+    2,
+    4,
+    1,
+    2
+   ],
+   "kinds": {
+    "election_safety": 14204,
+    "state_machine_safety": 195
+   },
+   "median_coverage": 5997,
+   "median_runs_to_first_catch": 2,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "prevote_as_vote",
+   "catches_per_1000": 348.42,
+   "first_catch_per_trial": [
+    3,
+    1,
+    8,
+    1,
+    2,
+    1,
+    1,
+    2,
+    1,
+    4
+   ],
+   "kinds": {
+    "election_safety": 17333,
+    "state_machine_safety": 88
+   },
+   "median_coverage": 6642,
+   "median_runs_to_first_catch": 2,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "prevote_as_vote",
+   "catches_per_1000": 200.22,
+   "first_catch_per_trial": [
+    8,
+    1,
+    8,
+    8,
+    2,
+    14,
+    9,
+    4,
+    1,
+    3
+   ],
+   "kinds": {
+    "election_safety": 9869,
+    "state_machine_safety": 142
+   },
+   "median_coverage": 7287,
+   "median_runs_to_first_catch": 8,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_truncate_on_prepare",
+   "catches_per_1000": 0.0,
+   "first_catch_per_trial": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "kinds": {},
+   "median_coverage": 6827,
+   "median_runs_to_first_catch": null,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 0
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_truncate_on_prepare",
+   "catches_per_1000": 0.18,
+   "first_catch_per_trial": [
+    2037,
+    null,
+    2221,
+    null,
+    941,
+    941,
+    2182,
+    null,
+    null,
+    2775
+   ],
+   "kinds": {
+    "state_machine_safety": 9
+   },
+   "median_coverage": 5798,
+   "median_runs_to_first_catch": 2775,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 6
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_truncate_on_prepare",
+   "catches_per_1000": 0.1,
+   "first_catch_per_trial": [
+    null,
+    1910,
+    null,
+    1461,
+    null,
+    null,
+    391,
+    null,
+    null,
+    null
+   ],
+   "kinds": {
+    "state_machine_safety": 5
+   },
+   "median_coverage": 7274,
+   "median_runs_to_first_catch": null,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 3
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_truncate_on_prepare",
+   "catches_per_1000": 0.24,
+   "first_catch_per_trial": [
+    null,
+    205,
+    218,
+    4392,
+    null,
+    null,
+    4358,
+    null,
+    3436,
+    3706
+   ],
+   "kinds": {
+    "state_machine_safety": 12
+   },
+   "median_coverage": 8218,
+   "median_runs_to_first_catch": 4392,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 6
+  },
+  {
+   "budget": 5000,
+   "bug": "joint_single_majority",
+   "catches_per_1000": 12.3,
+   "first_catch_per_trial": [
+    63,
+    64,
+    47,
+    16,
+    63,
+    20,
+    89,
+    174,
+    53,
+    144
+   ],
+   "kinds": {
+    "election_safety": 90,
+    "state_machine_safety": 525
+   },
+   "median_coverage": 14104,
+   "median_runs_to_first_catch": 63,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "joint_single_majority",
+   "catches_per_1000": 22.38,
+   "first_catch_per_trial": [
+    86,
+    75,
+    36,
+    86,
+    51,
+    45,
+    37,
+    45,
+    5,
+    7
+   ],
+   "kinds": {
+    "election_safety": 138,
+    "linearizability": 1,
+    "state_machine_safety": 980
+   },
+   "median_coverage": 14635,
+   "median_runs_to_first_catch": 45,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "joint_single_majority",
+   "catches_per_1000": 11.72,
+   "first_catch_per_trial": [
+    63,
+    64,
+    47,
+    468,
+    63,
+    20,
+    285,
+    41,
+    204,
+    76
+   ],
+   "kinds": {
+    "election_safety": 85,
+    "state_machine_safety": 501
+   },
+   "median_coverage": 14764,
+   "median_runs_to_first_catch": 64,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "joint_single_majority",
+   "catches_per_1000": 12.2,
+   "first_catch_per_trial": [
+    343,
+    61,
+    91,
+    173,
+    60,
+    25,
+    37,
+    210,
+    5,
+    38
+   ],
+   "kinds": {
+    "election_safety": 85,
+    "linearizability": 1,
+    "state_machine_safety": 524
+   },
+   "median_coverage": 17848,
+   "median_runs_to_first_catch": 61,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
   }
  ],
  "trials": 10,
- "commit": "fb7ad16f7a6ef68041a495cafc95759ab83b04b9",
- "date": "2026-11-28",
+ "commit": "b766836ac71f35911f7a4f69febe5cf6c7b82549",
+ "date": "2026-11-29",
  "runner": "GitHub Actions Linux x86_64, 4 cores"
 }
