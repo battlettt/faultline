@@ -101,6 +101,18 @@ enum KeyResult {
     Unknown,
 }
 
+/// The states along a linearization that the search already found legal.
+fn replay(ops: &[&HOp], order: &[usize]) -> Vec<(u32, Option<String>)> {
+    let mut state = None;
+    order
+        .iter()
+        .map(|&i| {
+            state = step(&state, ops[i]).expect("a linearization the search accepted");
+            (ops[i].id, state.clone())
+        })
+        .collect()
+}
+
 /// Model step: returns the new state if `op` is legal in `state`.
 fn step(state: &Option<String>, op: &HOp) -> Option<Option<String>> {
     match op.kind {
@@ -190,8 +202,12 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
     // State interning keeps the cache key small.
     let mut state_ids: HashMap<Option<String>, u32> = HashMap::new();
     let mut intern = |s: &Option<String>| -> u32 {
+        if let Some(&id) = state_ids.get(s) {
+            return id;
+        }
         let len = state_ids.len() as u32;
-        *state_ids.entry(s.clone()).or_insert(len)
+        state_ids.insert(s.clone(), len);
+        len
     };
 
     // The set of linearized ops is tracked as a 128-bit Zobrist hash, updated by XOR as ops are
@@ -204,8 +220,11 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
     let mut linearized: u128 = 0;
     let mut cache: HashSet<(u128, u32)> = HashSet::new();
     let mut state: Option<String> = None;
-    let mut stack: Vec<(usize, Option<String>)> = Vec::new();
-    let mut best: Vec<(u32, Option<String>)> = Vec::new();
+    // Each entry: the call event, and the state before it when the op changed the state (a read
+    // leaves it alone, so nothing is stored).
+    let mut stack: Vec<(usize, Option<Option<String>>)> = Vec::new();
+    // The deepest linearization so far, as op indices; its states are replayed only if reported.
+    let mut best: Vec<usize> = Vec::new();
     let mut best_stuck: u32 = ops[evs[next[head]].op].id;
     let mut steps: u64 = 0;
     let mut cur = next[head];
@@ -219,28 +238,27 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
         if e.is_call {
             let op = ops[e.op];
             let mut ok = false;
-            if let Some(ns) = step(&state, op) {
+            // None: illegal here. Some(None): legal, state unchanged. Some(Some(s)): new state.
+            let ns = match op.kind {
+                OpKind::Get => (op.output.as_ref() == Some(&state)).then_some(None),
+                _ => step(&state, op).map(Some),
+            };
+            if let Some(ns) = ns {
                 linearized ^= zob[e.op];
-                let sid = intern(&ns);
+                let sid = match &ns {
+                    None => intern(&state),
+                    Some(s) => intern(s),
+                };
                 if cache.insert((linearized, sid)) {
                     ok = true;
-                    let old = std::mem::replace(&mut state, ns);
+                    let old = ns.map(|s| std::mem::replace(&mut state, s));
                     stack.push((cur, old));
                     let pair = e.pair;
                     lift(&mut next, &mut prev, cur);
                     lift(&mut next, &mut prev, pair);
                     if stack.len() > best.len() {
-                        best = stack
-                            .iter()
-                            .map(|(c, _)| ops[evs[*c].op].id)
-                            .zip(
-                                stack
-                                    .iter()
-                                    .skip(1)
-                                    .map(|(_, s)| s.clone())
-                                    .chain([state.clone()]),
-                            )
-                            .collect();
+                        best.clear();
+                        best.extend(stack.iter().map(|(c, _)| evs[*c].op));
                     }
                     cur = next[head];
                 } else {
@@ -259,13 +277,15 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
                 return (
                     KeyResult::Violation(LinViolation {
                         key: key.to_string(),
-                        partial: best,
+                        partial: replay(ops, &best),
                         stuck: best_stuck,
                     }),
                     steps,
                 );
             };
-            state = old;
+            if let Some(old) = old {
+                state = old;
+            }
             let opi = evs[c].op;
             linearized ^= zob[opi];
             let pair = evs[c].pair;
@@ -283,13 +303,15 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
                 return (
                     KeyResult::Violation(LinViolation {
                         key: key.to_string(),
-                        partial: best,
+                        partial: replay(ops, &best),
                         stuck: best_stuck,
                     }),
                     steps,
                 );
             };
-            state = old;
+            if let Some(old) = old {
+                state = old;
+            }
             let opi = evs[c].op;
             linearized ^= zob[opi];
             let pair = evs[c].pair;
