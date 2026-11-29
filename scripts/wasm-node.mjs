@@ -6,7 +6,7 @@ export async function core(path = new URL('../web/faultline.wasm', import.meta.u
   const x = instance.exports;
   const enc = new TextEncoder();
   const dec = new TextDecoder();
-  const CMD = { run: 0, stateAt: 1, shrink: 2, random: 3, fingerprint: 4, meta: 5, judge: 6, mc: 7 };
+  const CMD = { run: 0, stateAt: 1, shrink: 2, random: 3, fingerprint: 4, meta: 5, judge: 6, mc: 7, explain: 8 };
   return function call(cmd, body) {
     const bytes = enc.encode(typeof body === 'string' ? body : JSON.stringify(body));
     const ptr = x.fl_alloc(bytes.length);
