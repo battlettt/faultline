@@ -9,9 +9,11 @@
 use super::coverage::Bitmap;
 use super::mutate::mutate;
 use crate::bugs::Bug;
+use crate::replica::Replica;
 use crate::rng::Rng;
+use crate::scenario::Protocol;
 use crate::scenario::{FaultProfile, Scenario};
-use crate::sim::{Verdict, World, LIN_BUDGET};
+use crate::sim::{Sim, Verdict, LIN_BUDGET};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -64,7 +66,14 @@ pub struct HuntResult {
 
 /// Run one scenario with coverage on. Returns (failed, violation kind, coverage).
 fn judge(sc: &Scenario) -> (bool, Option<&'static str>, Bitmap) {
-    let mut w = World::new(sc);
+    match sc.protocol {
+        Protocol::Raft => judge_with::<crate::raft::Node>(sc),
+        Protocol::Vr => judge_with::<crate::vr::VrReplica>(sc),
+    }
+}
+
+fn judge_with<R: Replica>(sc: &Scenario) -> (bool, Option<&'static str>, Bitmap) {
+    let mut w = Sim::<R>::new(sc);
     w.with_coverage();
     w.run_to_end();
     let r = w.finish(LIN_BUDGET);
@@ -196,6 +205,14 @@ mod tests {
         assert_eq!(a, b);
         assert!(a.catches > 0);
         assert!(a.corpus > 0);
+    }
+
+    /// The hunt runs the protocol the bug's profile names: before v4 it always built a Raft
+    /// world, so a VR bug could never be caught.
+    #[test]
+    fn hunting_a_vr_bug_runs_vr() {
+        let r = hunt(Some(Bug::VrSkipRecovery), Strategy::Random, 20, 0);
+        assert!(r.catches > 10, "{} catches", r.catches);
     }
 
     #[test]

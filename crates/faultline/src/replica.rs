@@ -65,6 +65,11 @@ pub trait Replica: Sized {
     fn unsynced(&self) -> bool;
     fn syncs(&self) -> u64;
 
+    /// Protocol-specific state for the coverage map (None: nothing beyond the shared fields).
+    fn coverage_extra(&self) -> Option<u8> {
+        None
+    }
+
     /// For a crashed server: (term, last index, snapshot index, syncs) from its disk.
     fn disk_summary(d: &Self::Disk) -> (Term, Index, Index, u64);
 }

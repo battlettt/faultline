@@ -820,6 +820,9 @@ impl<R: Replica> Sim<R> {
         h.u8(ups as u8);
         h.u8(leaders.min(3) as u8);
         h.u8(split as u8);
+        if let Some(x) = n.coverage_extra() {
+            h.u8(x);
+        }
         let x = h.finish();
         if let Some(c) = self.cov.as_mut() {
             c.set((x ^ (x >> 16) ^ (x >> 32) ^ (x >> 48)) as u32);

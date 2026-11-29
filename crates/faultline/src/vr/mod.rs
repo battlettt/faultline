@@ -647,6 +647,12 @@ impl Replica for VrReplica {
     fn syncs(&self) -> u64 {
         0
     }
+    /// Status (normal, view change, recovering), whether it is behind on a view's log, and
+    /// whether it is normal in a view later than the last one it holds the log of.
+    fn coverage_extra(&self) -> Option<u8> {
+        let gap = self.status == Status::Normal && self.last_normal < self.view;
+        Some(self.status as u8 | (self.behind as u8) << 2 | (gap as u8) << 3)
+    }
     fn disk_summary(d: &VrDisk) -> (Term, Index, Index, u64) {
         (d.view, 0, 0, 0)
     }
