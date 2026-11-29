@@ -10,6 +10,7 @@ pub mod clock;
 pub mod record;
 pub mod trace;
 
+use crate::bugs::BugSet;
 use crate::check::elle::{self, ElleReport};
 use crate::check::history::{HOp, HTxn, History, OpKind};
 use crate::check::invariants::Invariants;
@@ -536,7 +537,14 @@ impl<R: Replica> Sim<R> {
         }
         let mut out_of_model = self.sc.out_of_model();
         if verdict == Verdict::Pass {
-            match (self.liveness(), self.settle_short.clone()) {
+            // A stall the protocol cannot avoid is excused only if the correct build, under the
+            // same faults, would also have reached the settle short of state. Otherwise the
+            // planted bug stranded those replicas, and the stall is its fault.
+            let short = self
+                .settle_short
+                .clone()
+                .filter(|_| self.sc.bugs == BugSet::NONE || self.correct_build_is_short());
+            match (self.liveness(), short) {
                 (Live::Ok, _) => {}
                 (_, Some(why)) => out_of_model = out_of_model.or(Some(why)),
                 // Nothing was asked after the grace period, so progress was not tested.
@@ -629,6 +637,16 @@ impl<R: Replica> Sim<R> {
             None if called == 0 => Live::Unchecked,
             None => Live::Ok,
         }
+    }
+
+    /// Replays this scenario without its planted bugs and reports whether that run, too, reached
+    /// the settle with fewer than a majority holding state.
+    fn correct_build_is_short(&self) -> bool {
+        let mut sc = self.sc.clone();
+        sc.bugs = BugSet::NONE;
+        let mut w = Sim::<R>::new(&sc);
+        w.run_to_end();
+        w.settle_short.is_some()
     }
 
     /// A stall the protocol cannot avoid: once `down` is taken out, fewer than a majority of the

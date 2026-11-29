@@ -72,11 +72,18 @@ still delay a recovery past that, so 1,202 of 20,000 runs (6.0%) still end with 
 stateless. Those count as outside VR's model.
 
 The excuse is judged from the state at the settle, not at the end of the run. A replica that could
-recover after the settle and does not is never excused. But the excuse has a limit I did not see at
+recover after the settle and does not is never excused. But the excuse had a limit I did not see at
 first: a bug that strands replicas in recovery during the faults also leaves more replicas
-stateless by the settle, and those runs are excused too. `vr_view_change_needs_all` does exactly
-that in 12,462 of its 20,000 runs. It is still caught 5,788 times, but the excuse hides some of its
-damage. The README says so.
+stateless by the settle, and those runs were excused too. `vr_view_change_needs_all` did exactly
+that in 12,462 of its 20,000 runs and was caught only 5,788 times.
+
+The fix asks the question the excuse is really about: is the schedule outside VR's model, or is
+the build? When a run with a planted bug reaches the settle short of state, the simulator replays
+the same scenario with the bug switched off. Only if the correct build is also short at the settle
+is the run excused; otherwise the stall is the bug's. On 2,000 local seeds, the bug went from 588
+catches and 1,239 excused runs to 1,692 catches (84.6%) and 135 excused, close to the 129 the
+correct build excuses on its own. Correct builds are unaffected, since they are their own
+counterfactual.
 
 ## How fast it comes back
 

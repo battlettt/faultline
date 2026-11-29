@@ -386,3 +386,20 @@ fn a_vr_cluster_without_a_majority_holding_state_is_out_of_model() {
     }
     assert!(excused > 0);
 }
+
+/// A planted bug that strands VR replicas before the settle is not excused as outside the model:
+/// the correct build under the same faults keeps a majority with state, so the stall is the bug's.
+#[test]
+fn a_bug_that_strands_vr_replicas_is_not_excused() {
+    use crate::check::ViolationKind;
+    let p = FaultProfile::for_bug(Some(crate::bugs::Bug::VrViewChangeNeedsAll));
+    let sc = Scenario::random(3, &p);
+    let r = run(&sc);
+    assert_eq!(r.violation_kind(), Some(ViolationKind::Liveness), "{r:?}");
+    assert!(r.out_of_model.is_none());
+    let mut correct = sc.clone();
+    correct.bugs = crate::bugs::BugSet::NONE;
+    let c = run(&correct);
+    assert_eq!(c.verdict, Verdict::Pass, "{:?}", c.violation);
+    assert!(c.out_of_model.is_none());
+}
