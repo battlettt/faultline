@@ -21,6 +21,9 @@ pub enum ViolationKind {
     /// Serializable, but the order contradicts real time: a transaction missed one that had
     /// already finished before it began.
     StrictSerializability,
+    /// A new leader (VR: a new primary) lacks an entry that a node had already applied in an
+    /// earlier term. Checked by the model checker, for VR.
+    LeaderCompleteness,
 }
 
 impl ViolationKind {
@@ -31,6 +34,7 @@ impl ViolationKind {
             ViolationKind::Linearizability => "linearizability",
             ViolationKind::Isolation => "isolation",
             ViolationKind::StrictSerializability => "strict_serializability",
+            ViolationKind::LeaderCompleteness => "leader_completeness",
         }
     }
 }

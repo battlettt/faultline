@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=10', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=11', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -55,7 +55,7 @@ const PRESETS = [
   ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112],
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
-const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety' };
+const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety', leader_completeness: 'Leader completeness' };
 const DISK = { clean: 'process only', lose_unsynced: 'power loss', torn_unsynced: 'torn write', wipe: 'disk wiped' };
 const ROLE = ['follower', 'candidate', 'leader'];
 
@@ -1089,10 +1089,13 @@ const MC = {
   correct: { label: 'the correct build', config: { max_term: 2, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3 } },
   vote_not_persisted: { label: 'vote_not_persisted', bug: 'vote_not_persisted', config: { max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 6 } },
   ack_before_fsync: { label: 'ack_before_fsync', bug: 'ack_before_fsync', config: { max_term: 3, proposals: 2, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4 } },
+  vr_correct: { label: 'the correct VR build', config: { protocol: 'vr', max_term: 1, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 4 } },
+  vr_skip_recovery: { label: 'vr_skip_recovery', bug: 'vr_skip_recovery', config: { protocol: 'vr', max_term: 1, proposals: 2, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4 } },
 };
 
 function mcBound(c) {
-  return `3 nodes, terms up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight`;
+  const what = c.protocol === 'vr' ? 'Viewstamped Replication, views' : 'terms';
+  return `3 nodes, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight`;
 }
 
 async function runMc(key) {

@@ -1,11 +1,15 @@
 //! Breadth-first exploration with parent pointers, so the first violation found comes with a
 //! shortest trace.
 
+use super::checkable::Checkable;
 use super::state::{permutations, Action, McState};
 use crate::bugs::BugSet;
 use crate::check::ViolationKind;
 use crate::config::RaftConfig;
 use crate::raft::storage::DiskMode;
+use crate::raft::Node;
+use crate::scenario::Protocol;
+use crate::vr::VrReplica;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -33,6 +37,8 @@ pub struct McConfig {
     /// Nodes run a PreVote round before each election.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub prevote: bool,
+    #[serde(skip_serializing_if = "Protocol::is_raft")]
+    pub protocol: Protocol,
 }
 
 impl Default for McConfig {
@@ -51,6 +57,7 @@ impl Default for McConfig {
             max_depth: 0,
             bugs: BugSet::NONE,
             prevote: false,
+            protocol: Protocol::Raft,
         }
     }
 }
@@ -89,7 +96,7 @@ pub struct McReport {
     pub violation: Option<McViolation>,
 }
 
-fn trace(
+fn trace<R: Checkable>(
     cfg: &McConfig,
     parents: &[(u32, Option<Action>)],
     mut id: u32,
@@ -101,7 +108,7 @@ fn trace(
         id = p;
     }
     path.reverse();
-    let mut s = McState::initial(cfg);
+    let mut s = McState::<R>::initial(cfg);
     let mut out = Vec::new();
     for a in path {
         out.push(s.describe(a));
@@ -110,13 +117,25 @@ fn trace(
     out
 }
 
+/// Explore every state within the bound, for the protocol `cfg` names.
 pub fn check(cfg: &McConfig) -> McReport {
-    let perms = permutations(cfg.nodes as usize);
-    let init = McState::initial(cfg);
+    match cfg.protocol {
+        Protocol::Raft => check_with::<Node>(cfg),
+        Protocol::Vr => check_with::<VrReplica>(cfg),
+    }
+}
+
+fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
+    let perms = if R::SYMMETRIC {
+        permutations(cfg.nodes as usize)
+    } else {
+        vec![(0..cfg.nodes).collect()]
+    };
+    let init = McState::<R>::initial(cfg);
     let mut visited: HashSet<u128> = HashSet::new();
     visited.insert(init.key(&perms));
     let mut parents: Vec<(u32, Option<Action>)> = vec![(u32::MAX, None)];
-    let mut frontier: Vec<(u32, McState)> = vec![(0, init)];
+    let mut frontier: Vec<(u32, McState<R>)> = vec![(0, init)];
     let mut rep = McReport {
         states: 1,
         transitions: 0,
@@ -139,7 +158,7 @@ pub fn check(cfg: &McConfig) -> McReport {
                     rep.violation = Some(McViolation {
                         kind,
                         detail,
-                        trace: trace(cfg, &parents, *id, a),
+                        trace: trace::<R>(cfg, &parents, *id, a),
                     });
                     rep.depth += 1;
                     rep.states = visited.len() as u64;

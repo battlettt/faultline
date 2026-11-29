@@ -2,12 +2,12 @@
 
 Pause-safe log for the Faultline build. Read this first when resuming.
 
-Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, done), `docs/superpowers/plans/2026-11-29-faultline-v3.md` (v3, in progress). Design: `docs/design.md`.
+Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, done), `docs/superpowers/plans/2026-11-29-faultline-v3.md` (v3, done), `docs/superpowers/plans/2026-11-29-faultline-v4.md` (v4, in progress). Design: `docs/design.md`.
 
 ## Current phase
 
-v3 Phase 4 finishing (model-check run with peak memory in Actions). Phases 1, 2, 3 and 5 done. v2 is done: all five phases pushed and green, README and the
-Build 02 card updated. Standing rule: keep going after v3 too; never stop at "done" while an
+v4 Phase 1 (VR in the model checker): code, tests, lab buttons done; waiting on the mc workflow
+for the VR correct-build bound and the Raft 8M runs. v3 and v2 are done. Standing rule: keep going after v3 too; never stop at "done" while an
 improvement can be named.
 
 ## Done
@@ -58,10 +58,19 @@ improvement can be named.
 - Phase 5: `docs/case-study.md` (the VR bug the sweep found), bug `vr_truncate_on_prepare`
   pinned to seed 9112, gallery entry.
 
+## Done in v4
+
+- Phase 1 (part): `mc::Checkable` (encoding, symmetry flag, Leader Completeness hook);
+  `McState<R>`; `faultline mc --protocol vr`; timeless VR. Raft counts unchanged (pinned).
+  `vr_skip_recovery` found in 6 steps (1,453 states), `vr_truncate_on_prepare` in 20 (1,851,478
+  states, unlimited drops) where random search catches it 1 in 20,000. Correct VR complete at
+  view 1, 1 proposal: 22,052 states. Lab: two VR buttons.
+
 ## Next step
 
-- Pull `docs/results/mc.json` from the mc workflow (15M states, PreVote runs, peak RSS); README
-  model-checker table and the Build 02 card; then plan v4 (see "After v3" in the v3 plan).
+- Pull `docs/results/mc.json` (8M Raft runs, VR runs b7, b8, c5, c6) and fill the README VR
+  correct-build line and model-checker times; Build 02 card (v3 + VR model checking).
+- Then v4 Phase 2 (joint consensus).
 
 ## Notes
 
@@ -76,8 +85,9 @@ improvement can be named.
 - No PreVote: a partitioned node that rejoins with a higher term deposes a healthy leader
   (liveness only).
 - Local runs: keep sweeps under ~5,000 seeds (8 GB laptop). Big sweeps go to Actions.
-- Model checker memory: a 12M-state run starved the 16 GB Actions runner (the BFS frontier holds
-  whole states). Keep runs at 5M or add a disk-backed or depth-first frontier first.
+- Model checker memory: a 15M-state Raft run still kills the 16 GB Actions runner (twice, about 3
+  minutes in: "The operation was canceled"). Workflow default is now 8M. A smaller frontier
+  (store parent id + action and recompute, or depth-first) would lift that.
 - `txn_split_apply` needs the deferred parts: logging all parts back to back is never caught,
   because nothing can land between adjacent entries.
 

@@ -10,7 +10,7 @@ shrinker. A second protocol, Viewstamped Replication, runs under the same simula
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Thirteen bugs that real systems have shipped are planted behind switches. Turn one on, let the
+Fourteen bugs that real systems have shipped are planted behind switches. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -39,6 +39,7 @@ rest of the nemesis.
 | `vr_skip_recovery` | 18,670 / 20,000 (93.4%) | state machine safety (VR) | 0 | 49 to 3 |
 | `txn_follower_read` | 19,997 / 20,000 (100%) | strict serializability | 0 | 49 to 0 |
 | `prevote_as_vote` | 6,068 / 20,000 (30.3%) | election safety | 2 | 43 to 2 |
+| `vr_truncate_on_prepare` | 1 / 20,000 (0.005%) | state machine safety (VR) | 9112 | 30 to 8 |
 
 **The correct build: 0 violations in 120,000 runs** (20,000 seeds on each of the mixed,
 membership change, lease-read, transaction, VR and PreVote profiles), 0 unknown verdicts. Getting there
@@ -61,7 +62,7 @@ crates/faultline        the library
   scenario.rs           seeded random fault schedules ("the nemesis")
   shrink.rs             delta debugging
   vr/                   Viewstamped Replication, behind the same Replica trait as Raft
-  mc/                   bounded breadth-first model checker over the real Raft node
+  mc/                   bounded breadth-first model checker over the real Raft node and VR replica
   check/elle.rs         transaction isolation checker (list-append, Elle-style)
   explain.rs            "why it broke": a failing run as a short story
   bugs.rs               the planted bugs
@@ -182,6 +183,25 @@ states each (66 to 86 s), which is a bounded result, not a proof. At term 2 with
 search completes: 1,436,035 states, no violation. The lab runs the same checker in the browser up to
 400,000 states.
 
+The checker is generic over a `Checkable` trait, so VR gets the same search (`--protocol vr`). VR
+names its primary by position (`members[v % n]`), so renaming nodes is not a symmetry and no
+states are merged that way. It also checks Leader Completeness: the primary of view `v` must hold
+every op some replica executed in an earlier view. A lost committed op breaks that the moment the
+view change installs the short log, well before two replicas execute different ops, and a test
+continues one such trace by hand to that divergence.
+
+| VR planted bug | Found | States |
+|---|---|---|
+| `vr_skip_recovery` | leader completeness, 6 steps | 1,453 |
+| `vr_truncate_on_prepare` | leader completeness, 20 steps | 1,851,478 |
+
+`vr_truncate_on_prepare` is the bug the sweep found once in 20,000 runs (seed 9112). The model
+checker finds it every time, with a 20-step trace: a backup learns of view 1 from a Prepare, cuts
+its log to a commit number that lags, and its empty log wins the view change to view 2. It needs
+lost messages, so that bound lets any message drop (`--drops 255`) and does not count drops in the
+state. The correct VR build at one view, one proposal and up to 4 messages: 22,052 states, no
+violation, complete.
+
 ### Transactions and an Elle-style checker
 
 A list-append workload: each transaction reads and appends to a few keys atomically. The checker
@@ -274,7 +294,8 @@ story, step by step with a link that replays it: [`docs/case-study.md`](docs/cas
 - **The checker can say unknown.** The budget keeps the browser responsive. None of the 120,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
-  timers (time is a choice, not a clock), no reads and no membership changes. A clean result
+  timers (time is a choice, not a clock), no reads and no membership changes. VR's state space
+  grows fast without symmetry: its correct build completes only at small bounds. A clean result
   without "complete" means nothing was found in that many states.
 - **Real time is the client's view.** The real-time edges use call and return times as the clients
   saw them, which in the simulator are exact; a real deployment would need clock bounds.

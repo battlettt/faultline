@@ -19,8 +19,9 @@ USAGE:
   faultline shrink --seed N [--profile P] [--bug B] [--max-runs R]
   faultline bench  [--seeds A..B]
   faultline fingerprints [--seeds A..B]   (one line per seed: seed, profile, fingerprint, events)
-  faultline mc     [--bug B|none|all] [--nodes N] [--max-term T] [--proposals P] [--crashes C]
-                   [--drops D] [--dups U] [--max-msgs M] [--max-states S] [--out FILE]
+  faultline mc     [--protocol raft|vr] [--bug B|none|all] [--nodes N] [--max-term T]
+                   [--proposals P] [--crashes C] [--drops D] [--dups U] [--max-msgs M]
+                   [--prevote] [--max-states S] [--out FILE]   (--drops 255: any message may be lost)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
 PROFILES: mixed (default), membership, lease, txn, vr, prevote, calm, out_of_model
@@ -511,6 +512,10 @@ fn cmd_mc(args: &[String]) {
         max_msgs: num("--max-msgs", base.max_msgs as u64) as usize,
         max_states: num("--max-states", base.max_states),
         prevote: args.iter().any(|a| a == "--prevote") || base.prevote,
+        protocol: arg(args, "--protocol").map_or(base.protocol, |p| {
+            faultline::scenario::Protocol::from_name(&p)
+                .unwrap_or_else(|| panic!("unknown protocol {p}"))
+        }),
         ..base
     };
     let bugs: Vec<Option<Bug>> = match arg(args, "--bug").as_deref() {

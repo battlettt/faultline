@@ -27,7 +27,7 @@ use crate::kv::{Command, Kv};
 use crate::raft::log::{Entry, EntryData};
 use crate::raft::message::{ClientReply, ClientRequest, Envelope, Reply};
 use crate::raft::storage::DiskMode;
-use crate::raft::{Output, Role};
+use crate::raft::{put, put_ids, put_kv, Output, Role};
 use crate::replica::Replica;
 use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
@@ -540,21 +540,24 @@ impl Replica for VrReplica {
 
     fn tick(&mut self, now: u64) {
         self.now = now;
+        // Timeless (the model checker): every tick is a timeout, so any replica may give up on
+        // its primary at any moment. That is every timing the timed replica can have, and more.
+        let due = |at: u64| self.cfg.timeless || now >= at;
         if self.members.contains(&self.id) {
             match self.status {
                 Status::Normal if self.is_primary() => {
-                    if now >= self.heartbeat {
+                    if due(self.heartbeat) {
                         self.broadcast_prepare(true);
                     }
                 }
                 Status::Normal | Status::ViewChange => {
-                    if now >= self.deadline {
+                    if due(self.deadline) {
                         let v = self.view + 1;
                         self.start_view_change(v);
                     }
                 }
                 Status::Recovering => {
-                    if now >= self.deadline {
+                    if due(self.deadline) {
                         self.send_recovery();
                     }
                 }
@@ -646,6 +649,204 @@ impl Replica for VrReplica {
     }
     fn disk_summary(d: &VrDisk) -> (Term, Index, Index, u64) {
         (d.view, 0, 0, 0)
+    }
+}
+
+// ----- model checking -----------------------------------------------------------------------
+
+fn put_vr_log(out: &mut Vec<u8>, log: &[Rc<Entry>]) {
+    put(out, log.len() as u64);
+    for e in log {
+        put(out, e.digest());
+    }
+}
+
+fn put_members(out: &mut Vec<u8>, perm: &[NodeId], members: &[NodeId]) {
+    // In order: the order decides which replica is primary of each view.
+    out.push(members.len() as u8);
+    out.extend(members.iter().map(|&m| perm[m as usize]));
+}
+
+impl crate::mc::Checkable for VrReplica {
+    const SYMMETRIC: bool = false;
+    const TERM: &'static str = "view";
+    const CHECK_COMPLETENESS: bool = true;
+
+    fn entry_digest(&self, index: Index) -> Option<u64> {
+        let i = index.checked_sub(1)? as usize;
+        self.log.get(i).map(|e| e.digest())
+    }
+
+    /// Leaves out the clock, the timers and the RNG, which only decide when a timeout fires.
+    fn encode(&self, perm: &[NodeId], out: &mut Vec<u8>) {
+        out.push(perm[self.id as usize]);
+        put_members(out, perm, &self.members);
+        put(out, self.view);
+        out.push(self.status as u8);
+        put(out, self.last_normal);
+        out.push(self.behind as u8);
+        put_vr_log(out, &self.log);
+        put(out, self.commit);
+        put(out, self.applied);
+        put_kv(out, &self.kv);
+        let ids = |out: &mut Vec<u8>, m: &BTreeMap<NodeId, u64>| {
+            let mut v: Vec<(u8, u64)> = m.iter().map(|(&k, &x)| (perm[k as usize], x)).collect();
+            v.sort_unstable();
+            out.push(v.len() as u8);
+            for (k, x) in v {
+                out.push(k);
+                put(out, x);
+            }
+        };
+        ids(out, &self.acked);
+        ids(out, &self.sent);
+        put(out, self.pending.len() as u64);
+        for (op, (c, s)) in &self.pending {
+            put(out, *op);
+            put(out, *c as u64);
+            put(out, *s);
+        }
+        put_ids(out, perm, &self.svc);
+        out.push(self.sent_dvc as u8);
+        let mut dvc: Vec<(u8, &(u64, VrLog, u64))> = self
+            .dvc
+            .iter()
+            .map(|(&k, v)| (perm[k as usize], v))
+            .collect();
+        dvc.sort_unstable_by_key(|(k, _)| *k);
+        out.push(dvc.len() as u8);
+        for (k, (ln, log, c)) in dvc {
+            out.push(k);
+            put(out, *ln);
+            put_vr_log(out, log);
+            put(out, *c);
+        }
+        put(out, self.nonce);
+        let mut rs: Vec<_> = self
+            .responses
+            .iter()
+            .map(|(&k, v)| (perm[k as usize], v))
+            .collect();
+        rs.sort_unstable_by_key(|(k, _)| *k);
+        out.push(rs.len() as u8);
+        for (k, (v, st)) in rs {
+            out.push(k);
+            put(out, *v);
+            match st {
+                Some((log, c)) => {
+                    out.push(1);
+                    put_vr_log(out, log);
+                    put(out, *c);
+                }
+                None => out.push(0),
+            }
+        }
+    }
+
+    fn encode_disk(d: &VrDisk, perm: &[NodeId], out: &mut Vec<u8>) {
+        put_members(out, perm, &d.members);
+        out.push(d.restarted as u8);
+        put(out, d.view);
+    }
+
+    fn encode_msg(env: &Envelope<Msg>, perm: &[NodeId], out: &mut Vec<u8>) {
+        out.push(perm[env.from as usize]);
+        out.push(perm[env.to as usize]);
+        match &env.msg {
+            Msg::Prepare {
+                view,
+                start,
+                entries,
+                commit,
+            } => {
+                out.push(0);
+                put(out, *view);
+                put(out, *start);
+                put_vr_log(out, entries);
+                put(out, *commit);
+            }
+            Msg::PrepareOk { view, op } => {
+                out.push(1);
+                put(out, *view);
+                put(out, *op);
+            }
+            Msg::StartViewChange { view } => {
+                out.push(2);
+                put(out, *view);
+            }
+            Msg::DoViewChange {
+                view,
+                log,
+                last_normal,
+                commit,
+            } => {
+                out.push(3);
+                put(out, *view);
+                put_vr_log(out, log);
+                put(out, *last_normal);
+                put(out, *commit);
+            }
+            Msg::StartView { view, log, commit } => {
+                out.push(4);
+                put(out, *view);
+                put_vr_log(out, log);
+                put(out, *commit);
+            }
+            Msg::Recovery { nonce } => {
+                out.push(5);
+                put(out, *nonce);
+            }
+            Msg::RecoveryResponse { view, nonce, state } => {
+                out.push(6);
+                put(out, *view);
+                put(out, *nonce);
+                match state {
+                    Some((log, c)) => {
+                        out.push(1);
+                        put_vr_log(out, log);
+                        put(out, *c);
+                    }
+                    None => out.push(0),
+                }
+            }
+        }
+    }
+
+    fn signature(&self) -> [u64; 7] {
+        [
+            2,
+            self.status as u64,
+            self.view,
+            self.commit,
+            self.op(),
+            self.applied,
+            self.last_normal,
+        ]
+    }
+
+    fn disk_signature(d: &VrDisk) -> [u64; 7] {
+        [1, d.restarted as u64, d.view, 0, 0, 0, 0]
+    }
+
+    fn describe_restart(i: NodeId) -> String {
+        format!("n{i} restarts with nothing but its configuration")
+    }
+
+    fn describe_timeout(&self, i: NodeId) -> String {
+        match self.status {
+            Status::Normal if self.is_primary() => {
+                format!(
+                    "n{i} (primary of view {}) resends what each backup lacks",
+                    self.view
+                )
+            }
+            Status::Recovering => format!("n{i} asks again to recover"),
+            _ => format!(
+                "n{i} gives up on view {} and starts a view change to view {}",
+                self.view,
+                self.view + 1
+            ),
+        }
     }
 }
 

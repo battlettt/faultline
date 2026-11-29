@@ -1,11 +1,12 @@
 //! One state of the model checker, its enabled actions, successors and canonical key.
 
+use super::checkable::Checkable;
 use super::explore::McConfig;
 use crate::check::ViolationKind;
 use crate::kv::Op;
 use crate::raft::message::{ClientRequest, Envelope};
-use crate::raft::storage::Storage;
-use crate::raft::{put, put_id, put_log, Node, Output, Role};
+use crate::raft::{put, Output, Role};
+use crate::replica::WireMsg;
 use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
 use std::collections::BTreeMap;
@@ -24,6 +25,9 @@ pub enum Action {
 }
 
 /// How much of each bounded action has been used on the path to this state.
+/// A `drops` bound meaning "any message may be lost".
+pub const UNLIMITED: u8 = u8::MAX;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Used {
     pub proposals: u8,
@@ -32,30 +36,47 @@ pub struct Used {
     pub dups: u8,
 }
 
-#[derive(Clone)]
-pub struct McState {
+pub struct McState<R: Checkable> {
     /// Shared between a state and its successors until a step changes one: an action touches
     /// at most one node, so the others stay one copy across the whole frontier.
-    pub nodes: Vec<Option<Rc<Node>>>,
-    pub down: Vec<Option<Storage>>,
+    pub nodes: Vec<Option<Rc<R>>>,
+    pub down: Vec<Option<R::Disk>>,
     /// Messages in flight, deduplicated, in canonical order.
-    pub net: Vec<Envelope>,
+    pub net: Vec<Envelope<R::Msg>>,
     /// `net[i]` encoded under the identity renaming (the sort key), kept in step with `net`.
     net_keys: Vec<std::rc::Rc<[u8]>>,
     /// Which node led each term (Election Safety history).
     pub leaders: BTreeMap<Term, NodeId>,
     /// Digest of the entry applied at each index (State Machine Safety history).
     pub applied: BTreeMap<Index, u64>,
+    /// The lowest term in which each index was applied (Leader Completeness history; kept only
+    /// when the protocol checks it).
+    pub applied_in: BTreeMap<Index, Term>,
     pub used: Used,
+}
+
+impl<R: Checkable> Clone for McState<R> {
+    fn clone(&self) -> Self {
+        McState {
+            nodes: self.nodes.clone(),
+            down: self.down.clone(),
+            net: self.net.clone(),
+            net_keys: self.net_keys.clone(),
+            leaders: self.leaders.clone(),
+            applied: self.applied.clone(),
+            applied_in: self.applied_in.clone(),
+            used: self.used,
+        }
+    }
 }
 
 fn identity(n: usize) -> Vec<NodeId> {
     (0..n as NodeId).collect()
 }
 
-fn enc(env: &Envelope, perm: &[NodeId]) -> Vec<u8> {
+fn enc<R: Checkable>(env: &Envelope<R::Msg>, perm: &[NodeId]) -> Vec<u8> {
     let mut v = Vec::with_capacity(64);
-    env.encode(perm, &mut v);
+    R::encode_msg(env, perm, &mut v);
     v
 }
 
@@ -107,21 +128,17 @@ fn hash128(bytes: &[u8]) -> u128 {
     ((mix(a ^ b.rotate_left(17)) as u128) << 64) | mix(b ^ a.rotate_left(41)) as u128
 }
 
-impl McState {
-    pub fn initial(cfg: &McConfig) -> McState {
+impl<R: Checkable> McState<R> {
+    pub fn initial(cfg: &McConfig) -> McState<R> {
         let n = cfg.nodes as usize;
         let rc = cfg.raft();
         let voters = identity(n);
-        McState {
+        let mut s = McState {
             nodes: (0..n)
                 .map(|i| {
-                    Some(Rc::new(Node::new(
-                        i as NodeId,
-                        &rc,
-                        Storage::new(voters.clone()),
-                        Rng::new(i as u64),
-                        0,
-                    )))
+                    let id = i as NodeId;
+                    let disk = R::fresh_disk(id, &voters);
+                    Some(Rc::new(R::boot(id, &rc, disk, Rng::new(i as u64), 0)))
                 })
                 .collect(),
             down: (0..n).map(|_| None).collect(),
@@ -129,8 +146,13 @@ impl McState {
             net_keys: Vec::new(),
             leaders: BTreeMap::new(),
             applied: BTreeMap::new(),
+            applied_in: BTreeMap::new(),
             used: Used::default(),
+        };
+        for i in 0..n {
+            s.step(i, |_| {});
         }
+        s
     }
 
     /// The canonical encoding under one renaming of the nodes.
@@ -144,12 +166,9 @@ impl McState {
                     s.push(1);
                     node.encode(perm, s);
                 }
-                (None, Some(st)) => {
+                (None, Some(d)) => {
                     s.push(0);
-                    put(s, st.cur.term);
-                    put_id(s, perm, st.cur.voted_for);
-                    put_log(s, &st.cur.log);
-                    put(s, st.cur.snapshot.index);
+                    R::encode_disk(d, perm, s);
                 }
                 (None, None) => s.push(2),
             }
@@ -159,7 +178,7 @@ impl McState {
             put(&mut out, s.len() as u64);
             out.extend_from_slice(&s);
         }
-        let mut msgs: Vec<Vec<u8>> = self.net.iter().map(|m| enc(m, perm)).collect();
+        let mut msgs: Vec<Vec<u8>> = self.net.iter().map(|m| enc::<R>(m, perm)).collect();
         msgs.sort_unstable();
         put(&mut out, msgs.len() as u64);
         for m in msgs {
@@ -181,6 +200,11 @@ impl McState {
             put(&mut out, *i);
             put(&mut out, *d);
         }
+        // Empty unless the protocol checks Leader Completeness, so Raft states hash as before.
+        for (i, t) in &self.applied_in {
+            put(&mut out, *i);
+            put(&mut out, *t);
+        }
         out.extend_from_slice(&[
             self.used.proposals,
             self.used.crashes,
@@ -197,18 +221,13 @@ impl McState {
     /// enumerated. Symmetric states sort the same way, so the minimum is still canonical, and
     /// most states have few ties.
     pub fn key(&self, perms: &[Vec<NodeId>]) -> u128 {
+        if !R::SYMMETRIC {
+            return hash128(&self.encode(&perms[0]));
+        }
         let sig: Vec<[u64; 7]> = (0..self.nodes.len())
             .map(|i| match (&self.nodes[i], &self.down[i]) {
-                (Some(n), _) => [
-                    2,
-                    n.role as u64,
-                    n.term(),
-                    n.commit,
-                    n.log().last_index(),
-                    n.applied,
-                    n.log().last_term(),
-                ],
-                (None, Some(st)) => [1, 0, st.cur.term, 0, st.cur.log.last_index(), 0, 0],
+                (Some(n), _) => n.signature(),
+                (None, Some(d)) => R::disk_signature(d),
                 (None, None) => [0; 7],
             })
             .collect();
@@ -239,13 +258,13 @@ impl McState {
             let id = i as NodeId;
             match node {
                 Some(n) => {
-                    if n.role == Role::Leader || n.term() < cfg.max_term {
+                    if n.role() == Role::Leader || n.term() < cfg.max_term {
                         v.push(Action::Timeout(id));
                     }
                     if self.used.crashes < cfg.crashes {
                         v.push(Action::Crash(id));
                     }
-                    if n.role == Role::Leader && self.used.proposals < cfg.proposals {
+                    if n.role() == Role::Leader && self.used.proposals < cfg.proposals {
                         v.push(Action::Propose(id));
                     }
                 }
@@ -255,9 +274,9 @@ impl McState {
         v
     }
 
-    fn push_msg(&mut self, env: Envelope) {
+    fn push_msg(&mut self, env: Envelope<R::Msg>) {
         let id = identity(self.nodes.len());
-        let e = enc(&env, &id);
+        let e = enc::<R>(&env, &id);
         match self.net_keys.binary_search_by(|k| (**k).cmp(&e[..])) {
             Ok(_) => {}
             Err(pos) => {
@@ -267,23 +286,27 @@ impl McState {
         }
     }
 
-    fn take_msg(&mut self, m: usize) -> Envelope {
+    fn take_msg(&mut self, m: usize) -> Envelope<R::Msg> {
         self.net_keys.remove(m);
         self.net.remove(m)
     }
 
     /// Run node `i` through `f`, route its outputs, and check both invariants.
-    fn step(&mut self, i: usize, f: impl FnOnce(&mut Node)) -> Option<(ViolationKind, String)> {
+    fn step(&mut self, i: usize, f: impl FnOnce(&mut R)) -> Option<(ViolationKind, String)> {
         let node = Rc::make_mut(self.nodes[i].as_mut()?);
         f(node);
         let outs = node.take_outbox();
-        let (role, term) = (node.role, node.term());
+        let (role, term) = (node.role(), node.term());
         let mut bad = None;
         for o in outs {
             match o {
                 Output::Send(env) => self.push_msg(env),
                 Output::Reply(_) => {}
                 Output::Applied { index, digest, .. } => {
+                    if R::CHECK_COMPLETENESS {
+                        let t = self.applied_in.entry(index).or_insert(term);
+                        *t = (*t).min(term);
+                    }
                     let d0 = *self.applied.entry(index).or_insert(digest);
                     if d0 != digest && bad.is_none() {
                         bad = Some((
@@ -294,12 +317,28 @@ impl McState {
                 }
             }
         }
+        if role == Role::Leader && R::CHECK_COMPLETENESS && bad.is_none() {
+            let node = self.nodes[i].as_deref()?;
+            let lost = self.applied_in.iter().find(|&(&ix, &t)| {
+                t < term && node.entry_digest(ix) != self.applied.get(&ix).copied()
+            });
+            if let Some((ix, t)) = lost {
+                bad = Some((
+                    ViolationKind::LeaderCompleteness,
+                    format!(
+                        "n{i} leads {} {term} without the entry at index {ix}, applied in {} {t}",
+                        R::TERM,
+                        R::TERM
+                    ),
+                ));
+            }
+        }
         if role == Role::Leader {
             let l = *self.leaders.entry(term).or_insert(i as NodeId);
             if l != i as NodeId && bad.is_none() {
                 bad = Some((
                     ViolationKind::ElectionSafety,
-                    format!("n{l} and n{i} were both leader in term {term}"),
+                    format!("n{l} and n{i} were both leader in {} {term}", R::TERM),
                 ));
             }
         }
@@ -307,7 +346,11 @@ impl McState {
     }
 
     /// The successor after `a`, and the violation it reached, if any.
-    pub fn apply(&self, a: Action, cfg: &McConfig) -> (McState, Option<(ViolationKind, String)>) {
+    pub fn apply(
+        &self,
+        a: Action,
+        cfg: &McConfig,
+    ) -> (McState<R>, Option<(ViolationKind, String)>) {
         let mut s = self.clone();
         let v = match a {
             Action::Deliver(m) => {
@@ -317,7 +360,11 @@ impl McState {
             }
             Action::Drop(m) => {
                 s.take_msg(m as usize);
-                s.used.drops += 1;
+                // `UNLIMITED` drops are not counted, so states that differ only in how many
+                // messages were lost on the way count once.
+                if cfg.drops != UNLIMITED {
+                    s.used.drops += 1;
+                }
                 None
             }
             Action::Duplicate(m) => {
@@ -329,22 +376,18 @@ impl McState {
             Action::Timeout(i) => s.step(i as usize, |n| n.tick(0)),
             Action::Crash(i) => {
                 let n = s.nodes[i as usize].take().expect("crash an up node");
-                let mut st = Rc::try_unwrap(n).map_or_else(|n| n.st.clone(), |n| n.st);
-                st.crash(cfg.disk, &mut Rng::new(0));
-                s.down[i as usize] = Some(st);
+                let n = Rc::try_unwrap(n).unwrap_or_else(|n| (*n).clone());
+                s.down[i as usize] = Some(n.crash(cfg.disk, &mut Rng::new(0)));
                 s.used.crashes += 1;
                 None
             }
             Action::Restart(i) => {
-                let st = s.down[i as usize].take().expect("restart a down node");
-                s.nodes[i as usize] = Some(Rc::new(Node::new(
-                    i,
-                    &cfg.raft(),
-                    st,
-                    Rng::new(i as u64),
-                    0,
-                )));
-                None
+                let d = s.down[i as usize].take().expect("restart a down node");
+                // The seed counts restarts, so a second recovery draws a fresh nonce.
+                let rng = Rng::new(1_000 + s.used.crashes as u64);
+                let node = R::boot(i, &cfg.raft(), d, rng, 0);
+                s.nodes[i as usize] = Some(Rc::new(node));
+                s.step(i as usize, |_| {})
             }
             Action::Propose(i) => {
                 s.used.proposals += 1;
@@ -393,14 +436,11 @@ impl McState {
                 )
             }
             Action::Timeout(i) => match self.nodes[i as usize].as_ref() {
-                Some(n) if n.role == Role::Leader => {
-                    format!("n{i} (leader, term {}) sends heartbeats", n.term())
-                }
-                Some(n) => format!("n{i} times out and campaigns for term {}", n.term() + 1),
+                Some(n) => n.describe_timeout(i),
                 None => format!("n{i} times out"),
             },
             Action::Crash(i) => format!("n{i} loses power"),
-            Action::Restart(i) => format!("n{i} restarts from its disk"),
+            Action::Restart(i) => R::describe_restart(i),
             Action::Propose(i) => {
                 format!("a client sends put k=v{} to n{i}", self.used.proposals + 1)
             }

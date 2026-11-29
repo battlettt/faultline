@@ -207,6 +207,7 @@ fn violation_name(k: ViolationKind) -> &'static str {
         ViolationKind::StrictSerializability => {
             "A transaction missed one that had finished before it began"
         }
+        ViolationKind::LeaderCompleteness => "A new leader lacked an entry already applied",
     }
 }
 

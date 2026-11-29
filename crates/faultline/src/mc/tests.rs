@@ -28,7 +28,7 @@ fn permutations_of_three() {
 fn symmetric_states_share_a_key() {
     let cfg = small();
     let perms = permutations(3);
-    let s = McState::initial(&cfg);
+    let s = McState::<crate::raft::Node>::initial(&cfg);
     let a = s.apply(Action::Timeout(0), &cfg).0;
     let b = s.apply(Action::Timeout(1), &cfg).0;
     assert_eq!(a.key(&perms), b.key(&perms));
@@ -39,7 +39,7 @@ fn symmetric_states_share_a_key() {
 #[test]
 fn a_leader_is_reachable_and_commits() {
     let cfg = small();
-    let s = McState::initial(&cfg);
+    let s = McState::<crate::raft::Node>::initial(&cfg);
     // n0 campaigns, both votes arrive, n0 wins.
     let mut s = s.apply(Action::Timeout(0), &cfg).0;
     while let Some(i) = s.net.iter().position(|_| true) {
@@ -162,4 +162,126 @@ fn shared_states_explore_exactly_what_v2_did() {
         ..McConfig::default()
     });
     assert_eq!((r.states, r.transitions, r.depth), (70_379, 251_806, 13));
+}
+
+fn vr(bug: Option<Bug>) -> McConfig {
+    McConfig {
+        protocol: crate::scenario::Protocol::Vr,
+        max_term: 2,
+        proposals: 1,
+        crashes: 0,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 4,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    }
+}
+
+#[test]
+fn vr_correct_build_is_safe_within_a_small_bound() {
+    let r = check(&vr(None));
+    assert!(r.violation.is_none(), "{:?}", r.violation);
+    assert!(r.complete);
+    assert_eq!(r.states, 95_367);
+}
+
+/// VR's primary is `members[view % n]`, so renaming nodes is not a symmetry: two backups that
+/// start the same view change are different states.
+#[test]
+fn vr_states_are_not_merged_by_renaming() {
+    let cfg = vr(None);
+    let perms = vec![vec![0, 1, 2]];
+    let s = McState::<crate::vr::VrReplica>::initial(&cfg);
+    let a = s.apply(Action::Timeout(1), &cfg).0;
+    let b = s.apply(Action::Timeout(2), &cfg).0;
+    assert_ne!(a.key(&perms), b.key(&perms));
+}
+
+/// A restarted replica that skips recovery comes back with an empty log. Six steps: it is the
+/// primary of the view it had moved to, and an op the old primary executed is gone.
+#[test]
+fn vr_skip_recovery_is_found_in_six_steps() {
+    let r = check(&McConfig {
+        max_term: 1,
+        proposals: 2,
+        crashes: 1,
+        ..vr(Some(Bug::VrSkipRecovery))
+    });
+    let v = r.violation.expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::LeaderCompleteness);
+    assert_eq!(v.trace.len(), 6);
+}
+
+/// The bug the sweep found once in 20,000 runs (seed 9112), found exhaustively: a backup learns
+/// of view 1 from a Prepare, cuts its log to its stale commit number, and its empty log wins
+/// the view change to view 2. Needs lost messages, so drops are unlimited (and not counted).
+#[test]
+fn vr_truncate_on_prepare_is_found_in_twenty_steps() {
+    let r = check(&McConfig {
+        proposals: 2,
+        drops: super::state::UNLIMITED,
+        max_msgs: 3,
+        ..vr(Some(Bug::VrTruncateOnPrepare))
+    });
+    let v = r.violation.expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::LeaderCompleteness);
+    assert_eq!(v.trace.len(), 20);
+}
+
+/// Leader Completeness is checked because it fails early, not because it is a stronger claim:
+/// continuing the lost-op story by hand ends with two replicas executing different ops at op 1.
+#[test]
+fn a_vr_leader_completeness_failure_goes_on_to_diverge() {
+    use crate::check::ViolationKind;
+    use crate::vr::VrReplica;
+    let cfg = McConfig {
+        max_term: 2,
+        proposals: 3,
+        drops: super::state::UNLIMITED,
+        max_msgs: 9,
+        ..vr(Some(Bug::VrTruncateOnPrepare))
+    };
+    let script = [
+        "put k=v1 to n0",
+        "deliver n0 to n1: Prepare v0 [1..1]",
+        "drop n0 to n2: Prepare v0 [1..1]",
+        "deliver n1 to n0: PrepareOk v0 op 1",
+        "n2 gives up on view 0",
+        "deliver n2 to n1: StartViewChange v1",
+        "drop n2 to n0: StartViewChange v1",
+        "deliver n1 to n2: StartViewChange v1",
+        "deliver n2 to n1: DoViewChange v1",
+        "drop n1 to n0: StartViewChange v1",
+        "drop n1 to n2: StartView v1",
+        "put k=v2 to n1",
+        "deliver n1 to n2: Prepare v1 [2..2]",
+        "n2 gives up on view 1",
+        "drop n1 to n0: Prepare v1",
+        "drop n1 to n0: StartView v1",
+        "drop n2 to n1: PrepareOk",
+        "drop n2 to n1: StartViewChange v2",
+        "deliver n2 to n0: StartViewChange v2",
+        "deliver n0 to n2: StartViewChange v2",
+        "deliver n0 to n2: DoViewChange v2",
+        "drop n0 to n1: StartViewChange v2",
+        "put k=v3 to n2",
+        "deliver n2 to n0: StartView v2",
+        "deliver n2 to n0: Prepare v2",
+        "deliver n0 to n2: PrepareOk v2 op 1",
+    ];
+    let mut s = McState::<VrReplica>::initial(&cfg);
+    let mut seen = Vec::new();
+    for want in script {
+        let a = s
+            .actions(&cfg)
+            .into_iter()
+            .find(|a| s.describe(*a).contains(want))
+            .unwrap_or_else(|| panic!("no action matches {want:?}"));
+        let (t, v) = s.apply(a, &cfg);
+        seen.extend(v.map(|(k, _)| k));
+        s = t;
+    }
+    assert_eq!(seen.first(), Some(&ViolationKind::LeaderCompleteness));
+    assert_eq!(seen.last(), Some(&ViolationKind::StateMachineSafety));
 }
