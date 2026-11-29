@@ -62,6 +62,7 @@ pub const CMD_FINGERPRINT: u32 = 4;
 pub const CMD_META: u32 = 5;
 pub const CMD_JUDGE: u32 = 6;
 pub const CMD_MC: u32 = 7;
+pub const CMD_EXPLAIN: u32 = 8;
 
 #[derive(Deserialize)]
 struct StateAt {
@@ -169,6 +170,13 @@ pub fn call(cmd: u32, input: &str) -> String {
             cfg.max_states = cfg.max_states.min(400_000);
             let r = faultline::mc::check(&cfg);
             Ok(json!({ "config": cfg, "report": r }))
+        }
+        CMD_EXPLAIN => {
+            let sc: Scenario = serde_json::from_str(input).map_err(|e| e.to_string())?;
+            Ok(
+                serde_json::to_value(faultline::explain::explain(&sc))
+                    .map_err(|e| e.to_string())?,
+            )
         }
         CMD_META => Ok(json!({
             "bugs": Bug::ALL.iter().map(|b| b.name()).collect::<Vec<_>>(),

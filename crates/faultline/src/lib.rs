@@ -7,6 +7,7 @@
 pub mod bugs;
 pub mod check;
 pub mod config;
+pub mod explain;
 pub mod kv;
 pub mod mc;
 pub mod raft;

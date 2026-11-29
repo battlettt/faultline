@@ -88,7 +88,7 @@ impl ElleReport {
 }
 
 /// A list, cut to its last few elements when long.
-fn show(l: &[u32]) -> String {
+pub(crate) fn show(l: &[u32]) -> String {
     let tail: Vec<String> = l.iter().rev().take(4).rev().map(u32::to_string).collect();
     if l.len() > 4 {
         format!("[{} earlier, {}]", l.len() - 4, tail.join(", "))

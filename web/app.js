@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=4', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=6', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -246,6 +246,20 @@ async function runScenario(sc, { keepT = false } = {}) {
   $('#replaynote').textContent = '';
   setBusy(false);
   renderAll();
+  loadStory();
+}
+
+// The failure as a short numbered story; clicking a beat seeks to it.
+async function loadStory() {
+  const wrap = $('#storywrap');
+  const sc = S.scenario;
+  if (S.report.verdict !== 'fail') { wrap.hidden = true; return; }
+  let beats;
+  try { beats = await rpc('explain', sc); } catch { wrap.hidden = true; return; }
+  if (S.scenario !== sc) return;
+  S.beats = beats;
+  $('#story').innerHTML = beats.map((b, i) => `<li class="${b.kind}" data-b="${i}"><span class="bt mono">${fmtS(b.t)}</span><span>${esc(b.text)}</span></li>`).join('');
+  wrap.hidden = !beats.length;
 }
 
 function setBusy(on, label, sub) {
@@ -1129,6 +1143,12 @@ function bind() {
     if (b && !S.busy) loadPreset(b.dataset.bug, +b.dataset.seed);
   };
   $('#compare').onclick = compare;
+  $('#story').onclick = (e) => {
+    const li = e.target.closest('li[data-b]');
+    if (!li || !S.beats) return;
+    play(false);
+    seek(S.beats[+li.dataset.b].t);
+  };
   $('#share').onclick = shareLink;
   $('#gallery').onclick = (e) => {
     const b = e.target.closest('button[data-g]');
