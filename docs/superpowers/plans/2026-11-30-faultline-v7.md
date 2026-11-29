@@ -37,3 +37,6 @@ with and without PreVote and VR can be compared on recovery time; the lab marks 
 Local result (2,000 seeds each, recovery from the settle, ms): Raft p50 58.7, p90 540.9, p99 862.4,
 max 1557.9; Raft with PreVote p50 53.9, p90 526.8, p99 741.1, max 1093; VR (1,871 in model) p50
 58.7, p90 519.9, p99 974.4, max 1190.5. No run in the model failed to recover.
+
+Follow-up: `RunReport.elections_after_settle`; sweep splits recovery by kept leader and new leader
+(Raft 1,360 kept, p50 46.5 ms; 640 new, p50 466.6 ms; PreVote 468 new).

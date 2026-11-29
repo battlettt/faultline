@@ -182,9 +182,10 @@ The lab's Replay button does the same check in your browser.
   | Raft with PreVote | 54.1 | 527.2 | 730.3 | 1,505.1 |
   | VR (18,798 in model) | 57.1 | 518.1 | 982.7 | 1,384.5 |
 
-  Every run inside the model came back well within the 3 second grace period. PreVote trims the
-  tail (p99 730 ms against 837 ms), consistent with a rejoining server no longer deposing a
-  working leader.
+  Every run inside the model came back well within the 3 second grace period. A cluster that kept its
+  leader answers in about 46 ms (p50); one that needs an election first takes about 470 ms.
+  PreVote trims the tail (p99 730 ms against 837 ms) by needing fewer elections: 468 of the first
+  2,000 runs elected a new leader after the settle with it, 640 without.
 
 ### Shrinker
 

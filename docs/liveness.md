@@ -92,8 +92,19 @@ time of zero. Over 20,000 runs each, in milliseconds:
 | Raft with PreVote | 54.1 | 527.2 | 730.3 | 1,505.1 |
 | VR (18,798 in model) | 57.1 | 518.1 | 982.7 | 1,384.5 |
 
-The jump from p50 to p90 most likely separates clusters whose leader survived the faults from
-those that first had to time out and elect a new one; I have not split the runs to confirm it. The slowest run of all three took 1.56 seconds,
+The jump from p50 to p90 separates clusters whose leader survived the faults from those that
+first had to elect a new one. Splitting the first 2,000 seeds by whether a leader was elected
+after the settle:
+
+| | kept its leader | p50 | p90 | new leader | p50 | p90 |
+|---|---|---|---|---|---|---|
+| Raft | 1,360 | 46.5 | 79.0 | 640 | 466.6 | 679.4 |
+| Raft with PreVote | 1,532 | 46.1 | 76.6 | 468 | 517.0 | 680.3 |
+| VR | 1,313 | 49.3 | 84.4 | 558 | 409.6 | 675.2 |
+
+PreVote does not make an election faster. It makes one unnecessary more often: 468 runs needed
+a new leader instead of 640, because a server that restarts or rejoins can no longer depose the
+leader that survived. The slowest run of all three took 1.56 seconds,
 about half the grace period, so the 3 second grace is not hiding slow recoveries.
 
 The metric is deliberately simple, and that has a cost: it counts any completed op, including a

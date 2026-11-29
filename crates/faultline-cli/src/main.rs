@@ -160,6 +160,7 @@ struct SeedResult {
     out_of_model: bool,
     settled: bool,
     recovery_us: Option<u64>,
+    elected_after: bool,
 }
 
 /// Run `seeds` in parallel; results come back ordered by seed.
@@ -190,6 +191,7 @@ fn par_run(lo: u64, hi: u64, p: &FaultProfile) -> (Vec<SeedResult>, f64) {
                     out_of_model: r.out_of_model.is_some(),
                     settled: p.settle_us > 0,
                     recovery_us: r.recovery_us,
+                    elected_after: r.elections_after_settle.is_some_and(|e| e > 0),
                 };
                 out.lock().unwrap().push(res);
             });
@@ -258,6 +260,16 @@ struct Recovery {
     p90: f64,
     p99: f64,
     max: f64,
+    /// Recovered runs split by whether a new leader was elected after the settle.
+    kept_leader: Split,
+    new_leader: Split,
+}
+
+#[derive(Serialize)]
+struct Split {
+    runs: usize,
+    p50: f64,
+    p90: f64,
 }
 
 fn recovery(res: &[SeedResult]) -> Option<Recovery> {
@@ -268,15 +280,29 @@ fn recovery(res: &[SeedResult]) -> Option<Recovery> {
     if settled.is_empty() {
         return None;
     }
-    let mut t: Vec<u64> = settled.iter().filter_map(|r| r.recovery_us).collect();
-    t.sort_unstable();
-    let pct = |q: f64| -> f64 {
+    let sorted = |f: &dyn Fn(&SeedResult) -> bool| -> Vec<u64> {
+        let mut t: Vec<u64> = settled
+            .iter()
+            .filter(|r| f(r))
+            .filter_map(|r| r.recovery_us)
+            .collect();
+        t.sort_unstable();
+        t
+    };
+    let at = |t: &[u64], q: f64| -> f64 {
         if t.is_empty() {
             return 0.0;
         }
         let i = ((q * t.len() as f64).ceil() as usize).clamp(1, t.len()) - 1;
         (t[i] / 100) as f64 / 10.0
     };
+    let split = |t: Vec<u64>| Split {
+        runs: t.len(),
+        p50: at(&t, 0.5),
+        p90: at(&t, 0.9),
+    };
+    let t = sorted(&|_| true);
+    let pct = |q: f64| at(&t, q);
     Some(Recovery {
         measured: t.len(),
         never: settled.len() - t.len(),
@@ -284,6 +310,8 @@ fn recovery(res: &[SeedResult]) -> Option<Recovery> {
         p90: pct(0.9),
         p99: pct(0.99),
         max: pct(1.0),
+        kept_leader: split(sorted(&|r| !r.elected_after)),
+        new_leader: split(sorted(&|r| r.elected_after)),
     })
 }
 
@@ -378,6 +406,16 @@ fn cmd_sweep(args: &[String]) {
             eprintln!(
                 "{:<20} recovery after the settle: p50 {} ms  p90 {} ms  p99 {} ms  max {} ms  ({} measured, {} never)",
                 "", r.p50, r.p90, r.p99, r.max, r.measured, r.never
+            );
+            eprintln!(
+                "{:<20} kept its leader: {} runs, p50 {} ms, p90 {} ms; new leader: {} runs, p50 {} ms, p90 {} ms",
+                "",
+                r.kept_leader.runs,
+                r.kept_leader.p50,
+                r.kept_leader.p90,
+                r.new_leader.runs,
+                r.new_leader.p50,
+                r.new_leader.p90
             );
         }
         out.push(s);

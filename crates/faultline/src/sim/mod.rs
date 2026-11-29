@@ -149,6 +149,9 @@ pub struct RunReport {
     /// or after it. `None` with no settle, or when no such op completed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery_us: Option<u64>,
+    /// After a `Settle`: leaders elected after it (in a new term).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elections_after_settle: Option<u64>,
     pub stats: Stats,
     pub history: History,
 }
@@ -225,6 +228,8 @@ pub struct Sim<R: Replica> {
     /// Set at the `Settle` when fewer than a majority of servers would come out of it holding
     /// their state (VR replicas that lost it). Such a cluster cannot recover by design.
     settle_short: Option<String>,
+    /// Leaders elected before the settle, so the report can count elections after it.
+    leaders_at_settle: usize,
 }
 
 impl Net {
@@ -304,6 +309,7 @@ impl<R: Replica> Sim<R> {
             done: false,
             settled_at: None,
             settle_short: None,
+            leaders_at_settle: 0,
             cov: None,
             cov_tag: 0,
             sc,
@@ -566,6 +572,9 @@ impl<R: Replica> Sim<R> {
             elle: elle_report,
             out_of_model,
             recovery_us: self.recovery_us(),
+            elections_after_settle: self
+                .settled_at
+                .map(|_| (self.inv.leaders_elected() - self.leaders_at_settle) as u64),
             stats,
             history: self.history.clone(),
         }
@@ -1282,6 +1291,7 @@ impl<R: Replica> Sim<R> {
                     }
                 }
                 self.settled_at = Some(self.now);
+                self.leaders_at_settle = self.inv.leaders_elected();
             }
             Fault::Bridge { node, groups } => {
                 self.apply_fault(Fault::Partition { groups });
