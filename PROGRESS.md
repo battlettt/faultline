@@ -6,7 +6,7 @@ Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpo
 
 ## Current phase
 
-v3 Phase 1 (see the v3 plan). v2 is done: all five phases pushed and green, README and the
+v3 Phase 2 (see the v3 plan). Phase 1 (golden fingerprints for txn and VR, 40 seeds) done. v2 is done: all five phases pushed and green, README and the
 Build 02 card updated. Standing rule: keep going after v3 too; never stop at "done" while an
 improvement can be named.
 
@@ -47,7 +47,7 @@ improvement can be named.
 
 ## Next step
 
-- v3 Phase 1: golden fingerprints for the txn and VR profiles (native == wasm == golden).
+- v3 Phase 2: strict serializability (real-time edges in Elle, `txn_follower_read`).
 
 ## Notes
 

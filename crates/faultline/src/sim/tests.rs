@@ -133,15 +133,15 @@ fn shrink_preserves_violation_class() {
 }
 
 #[test]
-fn v1_fingerprints_unchanged_by_new_kinds() {
+fn golden_fingerprints_hold() {
     let golden = include_str!("../../../../docs/results/fingerprints.txt");
-    assert!(golden.lines().count() >= 24);
+    assert!(golden.lines().count() >= 40);
     for line in golden.lines() {
         let f: Vec<&str> = line.split(' ').collect();
         let (seed, name) = (f[0].parse::<u64>().unwrap(), f[1]);
-        let mut w = World::new(&Scenario::random(seed, &FaultProfile::named(name).unwrap()));
-        w.run_to_end();
-        assert_eq!(format!("{:016x}", w.fingerprint()), f[2], "seed {seed}");
+        let r = run(&Scenario::random(seed, &FaultProfile::named(name).unwrap()));
+        assert_eq!(r.fingerprint, f[2], "seed {seed} {name}");
+        assert_eq!(r.events.to_string(), f[3], "seed {seed} {name}");
     }
 }
 

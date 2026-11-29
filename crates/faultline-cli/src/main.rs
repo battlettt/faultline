@@ -18,7 +18,7 @@ USAGE:
   faultline sweep  --seeds A..B [--profile P] [--protocol raft|vr] [--bug B|all|none] [--shrink K] [--out FILE]
   faultline shrink --seed N [--profile P] [--bug B] [--max-runs R]
   faultline bench  [--seeds A..B]
-  faultline fingerprints [--seeds A..B]   (one line per seed: seed, fingerprint, events)
+  faultline fingerprints [--seeds A..B]   (one line per seed: seed, profile, fingerprint, events)
   faultline mc     [--bug B|none|all] [--nodes N] [--max-term T] [--proposals P] [--crashes C]
                    [--drops D] [--dups U] [--max-msgs M] [--max-states S] [--out FILE]
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
@@ -355,14 +355,22 @@ fn cmd_bench(args: &[String]) {
 }
 
 fn cmd_fingerprints(args: &[String]) {
-    let (lo, hi) = seeds(args, (0, 24));
+    let (lo, hi) = seeds(args, (0, 40));
     for seed in lo..hi {
-        // Alternate profiles so every fault kind and both read modes are covered.
-        let name = ["mixed", "membership", "lease"][(seed % 3) as usize];
+        let name = golden_profile(seed);
         let s = Scenario::random(seed, &FaultProfile::named(name).unwrap());
-        let mut w = sim::World::new(&s);
-        w.run_to_end();
-        println!("{seed} {name} {:016x} {}", w.fingerprint(), w.events());
+        let r = sim::run(&s);
+        println!("{seed} {name} {} {}", r.fingerprint, r.events);
+    }
+}
+
+/// The profile of golden seed `seed`: seeds 0..24 alternate the three Raft fault profiles (every
+/// fault kind, both read modes), and later seeds alternate transactions and VR.
+fn golden_profile(seed: u64) -> &'static str {
+    if seed < 24 {
+        ["mixed", "membership", "lease"][(seed % 3) as usize]
+    } else {
+        ["txn", "vr"][(seed % 2) as usize]
     }
 }
 

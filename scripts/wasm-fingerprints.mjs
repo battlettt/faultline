@@ -2,7 +2,7 @@
 // Usage: node scripts/wasm-fingerprints.mjs path/to/faultline_wasm.wasm [lo] [hi]
 import { readFile } from 'node:fs/promises';
 
-const [wasmPath, lo = '0', hi = '24'] = process.argv.slice(2);
+const [wasmPath, lo = '0', hi = '40'] = process.argv.slice(2);
 const { instance } = await WebAssembly.instantiate(await readFile(wasmPath), {});
 const x = instance.exports;
 const enc = new TextEncoder();
@@ -20,9 +20,10 @@ function call(cmd, obj) {
   return v;
 }
 
-const profiles = ['mixed', 'membership', 'lease'];
+// Same profiles as golden_profile in crates/faultline-cli/src/main.rs.
+const golden = (seed) => (seed < 24 ? ['mixed', 'membership', 'lease'][seed % 3] : ['txn', 'vr'][seed % 2]);
 for (let seed = Number(lo); seed < Number(hi); seed++) {
-  const name = profiles[seed % 3];
+  const name = golden(seed);
   const scenario = call(3, { seed, profile: name });
   const r = call(4, scenario);
   console.log(`${seed} ${name} ${r.fingerprint} ${r.events}`);

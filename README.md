@@ -96,7 +96,8 @@ unsynced writes, torn write, disk wipe), restarts, per-node clock drift, members
 leader-targeted crashes and isolations, rolling restarts.
 
 **Same seed, same run, byte for byte.** CI builds the native binary and the WebAssembly module on
-Linux and macOS and requires both to reproduce [`docs/results/fingerprints.txt`](docs/results/fingerprints.txt).
+Linux and macOS and requires both to reproduce [`docs/results/fingerprints.txt`](docs/results/fingerprints.txt):
+40 seeds across the mixed, membership, lease, transaction and VR profiles.
 The lab's Replay button does the same check in your browser.
 
 ### Checker

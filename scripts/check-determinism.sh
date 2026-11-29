@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --release -q -p faultline-cli
 cargo build --release -q --target wasm32-unknown-unknown -p faultline-wasm
-native=$(./target/release/faultline fingerprints --seeds 0..24)
-wasm=$(node scripts/wasm-fingerprints.mjs target/wasm32-unknown-unknown/release/faultline_wasm.wasm 0 24)
+native=$(./target/release/faultline fingerprints --seeds 0..40)
+wasm=$(node scripts/wasm-fingerprints.mjs target/wasm32-unknown-unknown/release/faultline_wasm.wasm 0 40)
 if [[ "${1:-}" == "--bless" ]]; then
   echo "$native" > docs/results/fingerprints.txt
   echo "blessed $(wc -l < docs/results/fingerprints.txt) fingerprints"

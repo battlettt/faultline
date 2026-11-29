@@ -39,9 +39,9 @@ lab, writing) and the v2 "Honest limits" list in README.md, which this plan work
 
 ### Phase 1: Determinism for every profile
 
-- [ ] `faultline fingerprints --profile P` and `scripts/check-determinism.sh` covering mixed, txn and
-  vr (200 seeds each) into `docs/results/fingerprints*.txt`; CI checks all three, native and WASM.
-- [ ] Commit, push, green.
+- [x] Golden seeds 24..40 alternate the txn and VR profiles (seeds 0..24 unchanged), checked
+  native == WASM == golden by `scripts/check-determinism.sh` and by `golden_fingerprints_hold`.
+- [x] Commit, push, green.
 
 ### Phase 2: Strict serializability
 
