@@ -102,6 +102,7 @@ fingerprint holds. The `joint` profile swaps up to two voters for spares in one 
 code failed 13.5% of correct `joint` runs: followers refreshed their configuration only for plain
 config entries, so a follower never noticed it was in joint consensus and won elections with the
 old majority alone. A one-line pattern fixed it; 2,000 local runs now pass.
+[`docs/joint-consensus-bug.md`](docs/joint-consensus-bug.md) walks through one of those runs.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable

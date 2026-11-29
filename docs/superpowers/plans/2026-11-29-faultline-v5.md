@@ -50,6 +50,6 @@ that saves memory.
 
 ### Phase 3: Writing and lab
 
-- [ ] A write-up of my joint consensus bug (13.5% of correct runs), with the trace.
+- [x] A write-up of my joint consensus bug (13.5% of correct runs), with the trace.
 - [ ] Lab: the liveness profile, `commit_needs_all`, and the Results table row.
 - [ ] README, PROGRESS, Build 02 card.
