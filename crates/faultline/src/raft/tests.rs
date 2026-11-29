@@ -305,3 +305,45 @@ fn figure_8_is_caught_with_the_bug_and_safe_without_it() {
     );
     assert_eq!(figure_8(BugSet::NONE), None);
 }
+
+/// A follower cut off from the cluster times out three times, then rejoins. Without PreVote it
+/// has raised its term and its reply deposes the healthy leader; with PreVote its term never
+/// moved and the leader keeps its term.
+#[test]
+fn prevote_keeps_a_rejoining_node_from_deposing_the_leader() {
+    for prevote in [false, true] {
+        let cfg = RaftConfig {
+            prevote,
+            ..RaftConfig::default()
+        };
+        let mut c = Cluster::with(3, cfg);
+        let l = c.elect();
+        let term = c.nodes[l].term();
+        let f = (l + 1) % 3;
+        c.cut = vec![f as NodeId];
+        // Time moves through the leader's heartbeats; f times out three times on its own.
+        for _ in 0..3 {
+            let d = c.nodes[f].next_deadline();
+            while c.now < d {
+                c.tick();
+            }
+            c.nodes[f].tick(c.now);
+            c.collect(f);
+            c.deliver_all();
+        }
+        c.cut.clear();
+        // The leader's next heartbeats reach the rejoined node.
+        for _ in 0..4 {
+            c.tick();
+        }
+        if prevote {
+            assert_eq!(c.nodes[f].term(), term);
+            assert_eq!(c.leaders(), vec![l]);
+            assert_eq!(c.nodes[l].term(), term);
+        } else {
+            // The rejoined node's higher term reached the old leader, which had to step down.
+            assert!(c.nodes[f].term() > term);
+            assert!(c.nodes[l].term() > term);
+        }
+    }
+}

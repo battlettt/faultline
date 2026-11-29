@@ -97,6 +97,8 @@ pub struct Node {
     check_quorum_deadline: u64,
     last_leader_contact: Option<u64>,
     votes: Vec<NodeId>,
+    /// PreVote: the nodes that would vote for this one at term + 1, while a round is open.
+    pre_votes: Option<Vec<NodeId>>,
     progress: BTreeMap<NodeId, Progress>,
     term_start: Index,
     round: u64,
@@ -139,6 +141,7 @@ impl Node {
             // vote inside a lease it may have acknowledged before crashing.
             last_leader_contact: Some(now),
             votes: Vec::new(),
+            pre_votes: None,
             progress: BTreeMap::new(),
             term_start: u64::MAX,
             round: 0,
@@ -217,7 +220,11 @@ impl Node {
                 }
                 if now >= self.election_deadline {
                     if self.config.contains(&self.id) {
-                        self.campaign();
+                        if self.cfg.prevote {
+                            self.start_prevote();
+                        } else {
+                            self.campaign();
+                        }
                     } else {
                         self.reset_election();
                     }
@@ -237,6 +244,12 @@ impl Node {
                 last_term,
             } => self.on_vote(from, term, last_index, last_term),
             Msg::VoteResp { term, granted } => self.on_vote_resp(from, term, granted),
+            Msg::PreVote {
+                term,
+                last_index,
+                last_term,
+            } => self.on_pre_vote(from, term, last_index, last_term),
+            Msg::PreVoteResp { term, granted } => self.on_pre_vote_resp(from, term, granted),
             Msg::Append {
                 term,
                 prev_index,
@@ -433,6 +446,7 @@ impl Node {
     // ----- elections ------------------------------------------------------------------------
 
     fn become_follower(&mut self, term: Term, leader: Option<NodeId>) {
+        self.pre_votes = None;
         if term > self.st.cur.term {
             self.st.cur.term = term;
             self.st.cur.voted_for = None;
@@ -455,7 +469,90 @@ impl Node {
         self.votes.clear();
     }
 
+    /// PreVote: ask whether a majority would vote for us at term + 1 before raising the term.
+    fn start_prevote(&mut self) {
+        self.pre_votes = Some(vec![self.id]);
+        self.reset_election();
+        if 1 >= self.quorum() {
+            self.won_prevote();
+            return;
+        }
+        let term = self.st.cur.term + 1;
+        let last_index = self.st.cur.log.last_index();
+        let last_term = self.st.cur.log.last_term();
+        let peers: Vec<NodeId> = self
+            .config
+            .iter()
+            .copied()
+            .filter(|&n| n != self.id)
+            .collect();
+        for p in peers {
+            self.send(
+                p,
+                Msg::PreVote {
+                    term,
+                    last_index,
+                    last_term,
+                },
+            );
+        }
+    }
+
+    fn on_pre_vote(&mut self, from: NodeId, term: Term, last_index: Index, last_term: Term) {
+        let cur = self.st.cur.term;
+        // The same stickiness as a real vote: no pre-vote while a leader is known to be alive.
+        let sticky = self.role == Role::Leader
+            || self
+                .last_leader_contact
+                .is_some_and(|t| self.now < t + self.cfg.election_min_us);
+        let my_last_term = self.st.cur.log.last_term();
+        let my_last_index = self.st.cur.log.last_index();
+        let up_to_date =
+            last_term > my_last_term || (last_term == my_last_term && last_index >= my_last_index);
+        let granted = term > cur && !sticky && up_to_date;
+        let term = if granted { term } else { cur };
+        self.send(from, Msg::PreVoteResp { term, granted });
+    }
+
+    fn on_pre_vote_resp(&mut self, from: NodeId, term: Term, granted: bool) {
+        let cur = self.st.cur.term;
+        if !granted && term > cur {
+            self.become_follower(term, None);
+            return;
+        }
+        let quorum = self.quorum();
+        let in_config = self.config.contains(&from);
+        let Some(pv) = self.pre_votes.as_mut() else {
+            return;
+        };
+        if !granted || term != cur + 1 || !in_config {
+            return;
+        }
+        if !pv.contains(&from) {
+            pv.push(from);
+        }
+        let config = &self.config;
+        if pv.iter().filter(|v| config.contains(v)).count() >= quorum {
+            self.won_prevote();
+        }
+    }
+
+    fn won_prevote(&mut self) {
+        self.pre_votes = None;
+        if self.bug(Bug::PrevoteAsVote) {
+            // Bug: the pre-votes are taken as votes. Nobody recorded them, so another node can
+            // win pre-votes for the same term and take office too.
+            self.st.cur.term += 1;
+            self.st.cur.voted_for = Some(self.id);
+            self.st.sync();
+            self.become_leader();
+            return;
+        }
+        self.campaign();
+    }
+
     fn campaign(&mut self) {
+        self.pre_votes = None;
         self.st.cur.term += 1;
         self.st.cur.voted_for = Some(self.id);
         self.role = Role::Candidate;
@@ -1271,6 +1368,11 @@ impl Node {
         put_ids(out, perm, &self.config);
         put(out, self.config_index);
         put(out, self.term_start);
+        // Only while a PreVote round is open, so states without PreVote hash as before.
+        if let Some(pv) = &self.pre_votes {
+            out.push(0xFE);
+            put_ids(out, perm, pv);
+        }
         put_log(out, &self.st.cur.log);
         put_snapshot(out, perm, &self.st.cur.snapshot);
         put_kv(out, &self.kv);
@@ -1365,6 +1467,21 @@ impl Envelope {
                 out.push(5);
                 put(out, *term);
                 put(out, *index);
+            }
+            Msg::PreVote {
+                term,
+                last_index,
+                last_term,
+            } => {
+                out.push(6);
+                put(out, *term);
+                put(out, *last_index);
+                put(out, *last_term);
+            }
+            Msg::PreVoteResp { term, granted } => {
+                out.push(7);
+                put(out, *term);
+                out.push(*granted as u8);
             }
         }
     }

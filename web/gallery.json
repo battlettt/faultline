@@ -121,6 +121,17 @@
   "s": "XY9LDsIwDETvMussWvFVrlKhKBADUdM4SlNaQL07Ll0g4dWb8Whkv3Eebj10gzJFc-UQeKRsMlmHk8IleIpF9rXC1Q5hwUb8O2f_4mgG0YddddzuFVp6rsHOToaT8EYhUoF-w2VOJqUOulJww4-XrKNgn9-qupIR08c_c5YmdiRqp7AcZzqR0Cv76GiCQk_kvq0PLpTX8Mi5DSzfaATfF2NTougwfwA"
  },
  {
+  "bug": "prevote_as_vote",
+  "seed": 2,
+  "title": "Two leaders from one round of pre-votes",
+  "story": "Two nodes each win a pre-vote round for the same term and take office without a real vote. Nothing stopped a voter from saying yes to both.",
+  "kind": "election_safety",
+  "faults": 0,
+  "faults_before": 37,
+  "fingerprint": "4c5c9f7cf50ff32e",
+  "s": "XU7LDsIwDPsXn3vYxkOivzKhqtAAFVtbdS3amPbvpBsSErnEsZ3EMy75PkC2CJFePpHSgyodZ4FrZ8klVmuBm85dgS3zDx_t2zuVed41--PpIPCkaTP2elQ-MG4EHCXIGSb6oELoISsBk3-4eA11elpP1RUXk9b9kQtf8oZ44kffnJApZhKIpI3qWYXcsHWGRggMRGYNUdyx7C4f"
+ },
+ {
   "bug": "vr_skip_recovery",
   "seed": 0,
   "title": "VR: a forgetful replica decides a view change",

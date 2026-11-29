@@ -28,6 +28,8 @@ const finds = [
     'Each append is logged as its own entry and the rest wait for the next request, so a reader sees one append without the other.'],
   ['txn_follower_read', 0, 'A stale read with no faults at all',
     'A follower answers a read-only transaction from its own state, a heartbeat behind. A transaction that already returned is missing.'],
+  ['prevote_as_vote', 2, 'Two leaders from one round of pre-votes',
+    'Two nodes each win a pre-vote round for the same term and take office without a real vote. Nothing stopped a voter from saying yes to both.'],
   ['vr_skip_recovery', 0, 'VR: a forgetful replica decides a view change',
     'A replica restarts with an empty log and rejoins without recovery. The next view change picks a log that is missing committed ops.'],
 ];

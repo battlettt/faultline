@@ -38,10 +38,13 @@ pub enum Bug {
     /// Any node answers a read-only transaction from its own applied state, without asking the
     /// leader: serializable, but stale.
     TxnFollowerRead,
+    /// With PreVote, a node that wins a pre-vote round takes office at once, as if pre-votes
+    /// were votes. Pre-votes are not exclusive, so two nodes can win the same term.
+    PrevoteAsVote,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 12] = [
+    pub const ALL: [Bug; 13] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -54,6 +57,7 @@ impl Bug {
         Bug::TxnSplitApply,
         Bug::TxnFollowerRead,
         Bug::VrSkipRecovery,
+        Bug::PrevoteAsVote,
     ];
 
     pub fn name(self) -> &'static str {
@@ -69,6 +73,7 @@ impl Bug {
             Bug::TxnReadAtReceipt => "txn_read_at_receipt",
             Bug::TxnSplitApply => "txn_split_apply",
             Bug::TxnFollowerRead => "txn_follower_read",
+            Bug::PrevoteAsVote => "prevote_as_vote",
             Bug::VrSkipRecovery => "vr_skip_recovery",
         }
     }

@@ -14,6 +14,18 @@ pub enum Msg {
         term: Term,
         granted: bool,
     },
+    /// PreVote (Raft thesis, section 9.6): "would you vote for me at `term`?" Neither side
+    /// changes its term or its vote.
+    PreVote {
+        term: Term,
+        last_index: Index,
+        last_term: Term,
+    },
+    /// `term` echoes the term asked about when granted, or the responder's own when refused.
+    PreVoteResp {
+        term: Term,
+        granted: bool,
+    },
     Append {
         term: Term,
         prev_index: Index,
@@ -48,6 +60,8 @@ impl Msg {
         match self {
             Msg::Vote { term, .. }
             | Msg::VoteResp { term, .. }
+            | Msg::PreVote { term, .. }
+            | Msg::PreVoteResp { term, .. }
             | Msg::Append { term, .. }
             | Msg::AppendResp { term, .. }
             | Msg::Snap { term, .. }
@@ -59,6 +73,8 @@ impl Msg {
         match self {
             Msg::Vote { .. } => "vote",
             Msg::VoteResp { .. } => "vote_resp",
+            Msg::PreVote { .. } => "prevote",
+            Msg::PreVoteResp { .. } => "prevote_resp",
             Msg::Append { entries, .. } if entries.is_empty() => "heartbeat",
             Msg::Append { .. } => "append",
             Msg::AppendResp { .. } => "append_resp",
@@ -81,6 +97,15 @@ impl Msg {
                     if *granted { "granted" } else { "refused" }
                 )
             }
+            Msg::PreVote {
+                term,
+                last_index,
+                last_term,
+            } => format!("PreVote t{term} last {last_index}@t{last_term}"),
+            Msg::PreVoteResp { term, granted } => format!(
+                "PreVote t{term} {}",
+                if *granted { "granted" } else { "refused" }
+            ),
             Msg::Append {
                 term,
                 prev_index,

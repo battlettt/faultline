@@ -176,6 +176,9 @@ pub struct Scenario {
     /// Which replication protocol the servers run. Left out of the JSON for Raft.
     #[serde(skip_serializing_if = "Protocol::is_raft")]
     pub protocol: Protocol,
+    /// Raft runs PreVote before elections. Left out of the JSON when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub prevote: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -249,6 +252,7 @@ impl Default for Scenario {
             faults: Vec::new(),
             workload: Workload::Register,
             protocol: Protocol::Raft,
+            prevote: false,
         }
     }
 }
@@ -258,6 +262,7 @@ impl Scenario {
         RaftConfig {
             read_mode: self.read_mode,
             bugs: self.bugs,
+            prevote: self.prevote,
             ..RaftConfig::default()
         }
     }
@@ -301,6 +306,7 @@ impl Scenario {
             max_ops: profile.max_ops,
             workload: profile.workload,
             protocol: profile.protocol,
+            prevote: profile.prevote,
             ..Scenario::default()
         };
         let horizon = s.horizon_us;
@@ -553,6 +559,7 @@ pub struct FaultProfile {
     pub pct: bool,
     pub workload: Workload,
     pub protocol: Protocol,
+    pub prevote: bool,
 }
 
 impl Default for FaultProfile {
@@ -580,6 +587,7 @@ impl Default for FaultProfile {
             pct: false,
             workload: Workload::Register,
             protocol: Protocol::Raft,
+            prevote: false,
         }
     }
 }
@@ -650,6 +658,7 @@ impl FaultProfile {
                     p.workload = Workload::ListAppend
                 }
                 Bug::VrSkipRecovery => p.protocol = Protocol::Vr,
+                Bug::PrevoteAsVote => p.prevote = true,
                 _ => {}
             }
         }
@@ -664,6 +673,7 @@ impl FaultProfile {
             "membership" => p.membership = true,
             "txn" => p.workload = Workload::ListAppend,
             "vr" => p.protocol = Protocol::Vr,
+            "prevote" => p.prevote = true,
             "lease" => p.read_mode = ReadMode::Lease,
             "calm" => {
                 p.partitions = false;

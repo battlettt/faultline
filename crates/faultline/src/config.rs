@@ -34,6 +34,9 @@ pub struct RaftConfig {
     /// from being leader. Removing those time-based restrictions allows more behaviours, not
     /// fewer, so safety shown in this mode covers the timed node as well.
     pub timeless: bool,
+    /// Run a PreVote round before every election, so a node that cannot win does not raise
+    /// its term and depose a healthy leader.
+    pub prevote: bool,
 }
 
 impl Default for RaftConfig {
@@ -48,6 +51,7 @@ impl Default for RaftConfig {
             drift_bound_ppm: 1_000,
             bugs: BugSet::NONE,
             timeless: false,
+            prevote: false,
         }
     }
 }

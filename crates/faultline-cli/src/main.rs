@@ -23,10 +23,11 @@ USAGE:
                    [--drops D] [--dups U] [--max-msgs M] [--max-states S] [--out FILE]
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
-PROFILES: mixed (default), membership, lease, txn, vr, calm, out_of_model
+PROFILES: mixed (default), membership, lease, txn, vr, prevote, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
           lease_from_ack stale_snapshot no_dedup eager_config
-          txn_read_at_receipt txn_split_apply vr_skip_recovery";
+          txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
+          prevote_as_vote";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -153,6 +154,7 @@ struct SeedResult {
     ops: usize,
     ok: usize,
     lost: usize,
+    leaders: u64,
     out_of_model: bool,
 }
 
@@ -180,6 +182,7 @@ fn par_run(lo: u64, hi: u64, p: &FaultProfile) -> (Vec<SeedResult>, f64) {
                     ops: r.history.ops.len() + r.history.txns.len(),
                     ok: r.ops_completed,
                     lost: r.ops_unknown,
+                    leaders: r.stats.leaders_elected,
                     out_of_model: r.out_of_model.is_some(),
                 };
                 out.lock().unwrap().push(res);
@@ -229,6 +232,8 @@ struct Summary {
     /// Operations that returned, and operations whose outcome stayed unknown.
     ops_completed: usize,
     ops_unknown: usize,
+    /// Leaders elected over all runs: how often the cluster changed hands.
+    leaders_elected: u64,
     protocol: &'static str,
     wall_seconds: f64,
     events_per_second: u64,
@@ -288,6 +293,7 @@ fn summarise(
         ops: res.iter().map(|r| r.ops).sum(),
         ops_completed: res.iter().map(|r| r.ok).sum(),
         ops_unknown: res.iter().map(|r| r.lost).sum(),
+        leaders_elected: res.iter().map(|r| r.leaders).sum(),
         protocol: p.protocol.name(),
         wall_seconds: secs,
         events_per_second: (events as f64 / secs.max(1e-9)) as u64,

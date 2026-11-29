@@ -7,7 +7,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 const ready = (async () => {
-  const res = await fetch(new URL('./faultline.wasm?v=8', import.meta.url));
+  const res = await fetch(new URL('./faultline.wasm?v=9', import.meta.url));
   const { instance } = await WebAssembly.instantiateStreaming(res, {});
   x = instance.exports;
 })();
