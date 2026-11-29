@@ -323,8 +323,9 @@ mod tests {
         let s = serde_json::to_string(&sc).unwrap();
         let out: Value = serde_json::from_str(&call(CMD_RUN, &s)).unwrap();
         assert_eq!(out["report"]["verdict"], "pass");
-        let steps = out["recording"]["steps"].as_array().unwrap();
-        let e = steps[steps.len() / 2]["e"].as_u64().unwrap();
+        // Packed recording: `e` is a column of deltas.
+        let de = out["recording"]["steps"]["e"].as_array().unwrap();
+        let e: u64 = de[..de.len() / 2].iter().map(|x| x.as_u64().unwrap()).sum();
         let req = json!({ "scenario": sc, "events": e }).to_string();
         let st: Value = serde_json::from_str(&call(CMD_STATE_AT, &req)).unwrap();
         assert_eq!(st["events"].as_u64().unwrap(), e);
