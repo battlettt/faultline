@@ -36,7 +36,7 @@ that saves memory.
 - [x] `ViolationKind::Liveness` ("liveness"): after `settled_at + 3 s`, an op that was called and
   did not complete (gave up, or still pending at least a deadline before the horizon). Explain text.
 - [x] Profile `liveness`: the mixed nemesis for 10 s, then `Settle` with up to f nodes kept down,
-  then 5 s of quiet. VR: a majority without state at settle time is out of model.
+  then 8 s of quiet. VR: a majority without state at settle time is out of model.
 - [x] Planted bug `commit_needs_all`: the leader commits only what every voter holds. Safe, and
   stuck as soon as one voter is down. Pinned seed; sweep row; gallery entry; lab.
 - [ ] Correct builds (Raft and VR) pass the liveness profile locally (2,000) and on Actions.

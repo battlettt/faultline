@@ -124,7 +124,8 @@ the same clients and linearizability checker run unchanged.
 entries (`TimedFault { at, fault }`):
 `Partition(groups)`, `Heal`, `Isolate(node)`, `Crash(node, DiskMode)`, `Restart(node)`,
 `SetDrop(ppm)`, `SetDuplicate(ppm)`, `SetDelay(min_us, max_us)`, `Drift(node, ppm)`,
-`AddServer(node)`, `RemoveServer(node)`, `Reconfigure(members)` (a joint change to any voter set).
+`AddServer(node)`, `RemoveServer(node)`, `Reconfigure(members)` (a joint change to any voter set),
+`Settle(down)` (heal everything, restart all crashed nodes but `down`, crash `down`).
 
 Disk modes on crash: `Clean` (process kill, page cache survives), `LoseUnsynced`,
 `TornUnsynced` (a random prefix of unsynced log appends survives) and `Wipe` (total amnesia;
@@ -147,7 +148,11 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
    G0, G1c, G-single or G2; G1a, G1b, lost updates and incompatible orders are reported directly.
    If the graph is acyclic, real-time edges (transitively reduced) are added, and a cycle that
    needs one is a `strict_serializability` violation.
-4. Leader Completeness, in the model checker for VR: the leader of term `t` must hold every entry
+4. Liveness, after a `Settle` fault (the `liveness` profile): every op called from 3 s after the
+   settle until a deadline before the horizon must complete. None called is `unknown`. A VR run in
+   which fewer than a majority of replicas hold their state at the settle is outside VR's model
+   rather than a failure, since recovery needs a majority to answer.
+5. Leader Completeness, in the model checker for VR: the leader of term `t` must hold every entry
    some node applied in a term before `t`. It fires at the view change that installs a short log,
    many steps before two replicas apply different ops.
 
@@ -169,6 +174,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `prevote_as_vote` | with PreVote, winning a pre-vote round takes office at once | two leaders in one term |
 | `joint_single_majority` | while joint, only the new majority is counted | two leaders in one term, or split majority |
 | `vr_skip_recovery` | a restarted VR replica rejoins its old view without recovery | divergent apply; leader completeness in the model checker |
+| `commit_needs_all` | the leader commits only what every voter holds | liveness only |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
 
 ## Shrinking

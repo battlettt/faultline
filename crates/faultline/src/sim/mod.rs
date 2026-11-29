@@ -174,6 +174,15 @@ struct Net {
 /// The Raft simulator. Other protocols use [`Sim`] directly.
 pub type World = Sim<Node>;
 
+/// The liveness check's finding.
+enum Live {
+    /// No settle, or every op called after the grace period completed.
+    Ok,
+    Stuck(String),
+    /// The faults settled but no client called an op after the grace period.
+    Unchecked,
+}
+
 pub struct Sim<R: Replica> {
     sc: Scenario,
     cfg: RaftConfig,
@@ -517,10 +526,12 @@ impl<R: Replica> Sim<R> {
         }
         let mut out_of_model = self.sc.out_of_model();
         if verdict == Verdict::Pass {
-            if let Some(detail) = self.liveness() {
-                if let Some(why) = self.settle_short.clone() {
-                    out_of_model = out_of_model.or(Some(why));
-                } else {
+            match (self.liveness(), self.settle_short.clone()) {
+                (Live::Ok, _) => {}
+                (_, Some(why)) => out_of_model = out_of_model.or(Some(why)),
+                // Nothing was asked after the grace period, so progress was not tested.
+                (Live::Unchecked, None) => verdict = Verdict::Unknown,
+                (Live::Stuck(detail), None) => {
                     verdict = Verdict::Fail;
                     violation = Some(Violation {
                         kind: ViolationKind::Liveness,
@@ -557,8 +568,11 @@ impl<R: Replica> Sim<R> {
 
     /// After a `Settle` and a grace period, every op a client called must complete. An op that
     /// was given up on, or is still pending a full deadline before the horizon, is a stall.
-    fn liveness(&self) -> Option<String> {
-        let from = self.settled_at? + SETTLE_GRACE_US;
+    fn liveness(&self) -> Live {
+        let Some(settled) = self.settled_at else {
+            return Live::Ok;
+        };
+        let from = settled + SETTLE_GRACE_US;
         let last = self.now.saturating_sub(client::DEADLINE_US);
         let calls = self
             .history
@@ -581,11 +595,14 @@ impl<R: Replica> Sim<R> {
                 }
             }
         }
-        let (id, call) = first_stuck?;
-        Some(format!(
-            "op #{id}, called {} ms after the faults settled, never completed ({done} of {called} ops called after the grace period did)",
-            (call - self.settled_at.unwrap_or(0)) / 1000
-        ))
+        match first_stuck {
+            Some((id, call)) => Live::Stuck(format!(
+                "op #{id}, called {} ms after the faults settled, never completed ({done} of {called} ops called after the grace period did)",
+                (call - settled) / 1000
+            )),
+            None if called == 0 => Live::Unchecked,
+            None => Live::Ok,
+        }
     }
 
     /// A stall the protocol cannot avoid: once `down` is taken out, fewer than a majority of the

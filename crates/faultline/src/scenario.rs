@@ -592,7 +592,7 @@ impl Scenario {
 }
 
 /// Quiet time after a `Settle` in the liveness profile.
-pub const LIVENESS_TAIL_US: u64 = 5_000_000;
+pub const LIVENESS_TAIL_US: u64 = 8_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {

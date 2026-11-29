@@ -139,17 +139,21 @@ The lab's Replay button does the same check in your browser.
 - **Liveness.** Safety says nothing bad happens; a cluster that never answers again is safe. The
   `liveness` profile runs the usual 10 seconds of faults and then a `Settle`: the network heals,
   loss, delay, stalls and drift reset, and every crashed server restarts except up to a minority,
-  which stays down. After a 3 second grace period, every client operation must complete. The
-  planted bug `commit_needs_all` makes the leader wait for every voter before it commits: nothing
-  it commits is ever wrong, so every safety check passes, but one server down stops every write.
-  Only the liveness check catches it, in 967 of 2,000 local runs (48.4%: the runs whose settle
-  leaves a server down), and it shrinks to a single fault, the settle itself.
+  which stays down. After a 3 second grace period, and for the 8 second tail, every client
+  operation must complete; a run where no client asked for anything in that window is `unknown`,
+  not a pass. The planted bug `commit_needs_all` makes the leader wait for every voter before it
+  commits: nothing it commits is ever wrong, so every safety check passes, but one server down
+  stops every write. Only the liveness check catches it, in 1,204 of 2,000 local runs (60.2%,
+  about the share of runs whose settle leaves a server down), and it shrinks to a single fault,
+  the settle itself.
 
-  On the same 2,000 liveness schedules, correct Raft recovers every time and completes 904,770
-  operations. Correct VR never stalls when it could recover, but in 732 runs (36.6%) a majority of
-  its replicas has lost its state by the time the faults end, and VR, which keeps nothing on disk,
-  cannot recover from that by design. Those runs count as outside VR's fault model, judged from
-  the state at the settle, so a real recovery bug cannot hide behind the excuse.
+  On the same 2,000 liveness schedules, correct Raft recovers every time and completes 1,164,389
+  operations. Correct VR never stalls when a majority of its replicas still holds its state at the
+  settle (299 runs). In the other 1,701 (85%), crashes during the 10 seconds of faults have already
+  wiped a majority, and VR, which keeps nothing on disk, cannot recover from that by design. Those
+  runs count as outside VR's fault model, judged from the state at the settle, so a recovery bug
+  cannot hide behind the excuse; but it also means this nemesis tests VR's liveness on only 15%
+  of its runs.
 
 ### Shrinker
 
@@ -348,8 +352,10 @@ story, step by step with a link that replays it: [`docs/case-study.md`](docs/cas
   Faultline counts that as unavailable, not unsafe, and the liveness check counts it as outside
   VR's model.
 - **Liveness is checked after the faults end, not during them.** A cluster that stalls under
-  continuing faults but recovers once they stop passes. The grace period (3 s) and tail (5 s) are
-  fixed; a protocol that takes longer to recover would be reported as stuck.
+  continuing faults but recovers once they stop passes. The grace period (3 s) and tail (8 s) are
+  fixed; a protocol that takes longer to recover would be reported as stuck. The nemesis is
+  Raft's: it crashes servers far more often than VR's model of at most f failed replicas at a
+  time allows, so most VR liveness runs end outside that model.
 - **Fingerprints are blessed on macOS arm64** and checked on Linux x86_64 in CI. Other platforms are
   not tested.
 
