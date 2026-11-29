@@ -5,13 +5,14 @@ Break a Raft cluster on purpose, then prove whether it stayed correct.
 **Live lab: https://battlettt.github.io/faultline/** (runs entirely in your browser, no server)
 
 Faultline is a Raft key-value store, a deterministic simulator that owns its network, disks and
-clocks, a linearizability checker, and a shrinker. All of it is written from scratch in Rust with no
-consensus or checking libraries, and all of it compiles to one 770 KB WebAssembly file that the lab
-runs in a worker.
+clocks, a linearizability checker, an Elle-style transaction checker, a bounded model checker, and a
+shrinker. A second protocol, Viewstamped Replication, runs under the same simulator and checkers.
+All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
+compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Eight bugs that real systems have shipped are planted behind switches. Turn one on, let the nemesis
-loose, and the checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to the few
-faults that matter.
+Eleven bugs that real systems have shipped are planted behind switches. Turn one on, let the
+nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
+the few faults that matter, and the lab tells the failure as a short story.
 
 [![ci](https://github.com/battlettt/faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/battlettt/faultline/actions/workflows/ci.yml)
 [![sweep](https://github.com/battlettt/faultline/actions/workflows/sweep.yml/badge.svg)](https://github.com/battlettt/faultline/actions/workflows/sweep.yml)
@@ -33,9 +34,13 @@ rest of the nemesis.
 | `eager_config` | 28 / 20,000 (0.14%) | all three | 256 | 33 to 5 |
 | `vote_not_persisted` | 15 / 20,000 (0.07%) | election safety | 1064 | 43 to 22 |
 | `commit_prior_term` | 1 / 20,000 (0.01%) | state machine safety | 2179 | 42 to 22 |
+| `txn_read_at_receipt` | 19,999 / 20,000 (100%) | isolation (Elle) | 0 | 49 to 0 |
+| `txn_split_apply` | 8,778 / 20,000 (43.9%) | isolation (Elle) | 3 | 39 to 5 |
+| `vr_skip_recovery` | 18,670 / 20,000 (93.4%) | state machine safety (VR) | 0 | 49 to 3 |
 
-**The correct build: 0 violations in 60,000 runs** (20,000 seeds on each of the mixed, membership
-change, and lease-read profiles), 0 unknown verdicts.
+**The correct build: 0 violations in 100,000 runs** (20,000 seeds on each of the mixed,
+membership change, lease-read, transaction and VR profiles), 0 unknown verdicts. Getting there
+took one real fix: see "The sweep found a bug in my VR" below.
 
 Speed: about 5.6 million simulated events per second on one laptop core, 8 to 10 million per
 second across the 4 Actions cores including checking. A full 10 second run with checking takes
@@ -53,8 +58,12 @@ crates/faultline        the library
   check/                online invariants + linearizability checker
   scenario.rs           seeded random fault schedules ("the nemesis")
   shrink.rs             delta debugging
-  bugs.rs               the eight planted bugs
-crates/faultline-cli    run, sweep, shrink, bench, fingerprints
+  vr/                   Viewstamped Replication, behind the same Replica trait as Raft
+  mc/                   bounded breadth-first model checker over the real Raft node
+  check/elle.rs         transaction isolation checker (list-append, Elle-style)
+  explain.rs            "why it broke": a failing run as a short story
+  bugs.rs               the eleven planted bugs
+crates/faultline-cli    run, sweep, shrink, bench, fingerprints, mc, hunt
 crates/faultline-wasm   JSON in, JSON out over linear memory (no wasm-bindgen)
 web/                    the lab: vanilla JS, SVG and canvas, core in a Web Worker
 ```
@@ -140,6 +149,69 @@ it lands fewer total catches per 1,000 runs (424 against 858 for `no_dedup`). `s
 did not move. For a bug that sits behind an exact message order, the model checker below is the
 better tool.
 
+### Model checker
+
+`faultline mc` explores every interleaving of a small cluster breadth first, running the real
+`Node` code (not a model of it) in a timeless mode where timeouts, deliveries, drops, duplicates,
+crashes and proposals are all explicit choices. States are hashed to 128 bits with node symmetry
+reduced, so a trace it returns is the shortest one. From [`docs/results/mc.json`](docs/results/mc.json),
+written by the [mc workflow](.github/workflows/mc.yml) (3 nodes, at most 3 or 4 messages in
+flight):
+
+| Planted bug | Found | States | Time |
+|---|---|---|---|
+| `vote_not_persisted` | election safety, 9 steps | 4,531 | 0.04 s |
+| `ack_before_fsync` | state machine safety, 13 steps | 70,379 | 0.7 s |
+| `commit_prior_term` | state machine safety, 42 steps (Figure 8) | 726,692 | 11.3 s |
+| `stale_snapshot` | state machine safety, 24 steps | 3,112,790 | 41.6 s |
+
+Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
+time, with the shortest trace. The correct build at the same three bounds: no violation in 5 million
+states each (66 to 86 s), which is a bounded result, not a proof. At term 2 with one proposal the
+search completes: 1,436,035 states, no violation. The lab runs the same checker in the browser up to
+400,000 states.
+
+### Transactions and an Elle-style checker
+
+A list-append workload: each transaction reads and appends to a few keys atomically. The checker
+follows Elle (Kingsbury and Alvaro): the longest read of each key fixes the order of its appends,
+which gives write-write, write-read and read-write dependency edges between transactions. Tarjan's
+algorithm finds the strongly connected components, and each cycle is named by its edges: G0
+(write cycles), G1c (circular information flow), G-single (one anti-dependency) or G2. It also
+reports aborted and intermediate reads (G1a, G1b), lost updates and reads that disagree on order.
+It is property-tested on 2,000 serial histories, which must all pass.
+
+Two planted bugs: `txn_read_at_receipt` answers a transaction's reads when the leader receives it
+instead of when it applies, and `txn_split_apply` logs a transaction in two parts that other
+transactions can land between. The second one needed care: logging both parts back to back is
+never caught, because nothing can land between adjacent entries, so the bug defers the second part
+to the next request or heartbeat, as a batching bug would.
+
+### Viewstamped Replication
+
+The simulator is generic over a `Replica` trait, so a second protocol runs under the same network,
+faults, clients and checkers. VR follows "Viewstamped Replication Revisited" (Liskov and Cowling):
+the primary of view `v` is fixed (`members[v % n]`), a view change picks the log of the replica
+that was most recently normal with the most ops, and nothing is written to disk, so a restarted
+replica must run recovery before it may vote. `vr_skip_recovery` skips that step.
+
+The lab runs any scenario under the other protocol with one click. Over the 20,000-seed sweep on
+the same fault schedules, Raft completed 4,799,027 client operations with 50,826 left unknown; VR
+completed 2,514,996 with 261,138 unknown. VR has no durable state, so crashing a majority leaves no
+quorum that can finish recovery: it stays safe and stops serving, where Raft recovers from disk.
+
+### The lab
+
+- **Share links**: the whole scenario, packed with deflate into the URL fragment, replays the run
+  exactly; the lab checks the fingerprint. The longest of 50 test scenarios is 1,071 characters.
+- **Gallery**: one shrunk failure per planted bug, each verified against its fingerprint on load.
+- **Why it broke**: for a failing run, a numbered story of at most 15 beats (the faults, every
+  leader or primary change, the operations the checker names and the violation). Clicking a beat
+  seeks the replay there.
+- **Packed recordings**: the recording crosses from the core column by column, with names
+  interned and times as deltas. For seed 5 that is 308 KB instead of 895 KB, and the core's run call
+  takes 7.6 ms instead of 17.0 ms (median of 7, Node).
+
 ## Findings worth reading
 
 **Figure 8 is a test, not a sweep result.** `commit_prior_term` reproduces the Raft paper's
@@ -157,6 +229,14 @@ power failure, the leader resent appends on every rejection without backing off,
 3 million events. The fix: retry at once only when `next_index` actually moved back; otherwise wait
 for the heartbeat. A 1,000 seed sweep went from 84 s and 1.3 GB to under a second and 7 MB.
 
+**The sweep found a bug in my VR.** The first 20,000-seed sweep of the VR profile failed one
+correct-build run (seed 9112). A backup that missed the StartView for view 4 learned of the view
+from a Prepare, cut its log back to its commit number and called itself normal in view 4. In the
+next view change that short log outranked longer view-3 logs and dropped an op the view-2 primary
+had committed and applied before it crashed. My doc comment had called that shortcut safe. Now a
+replica in that position keeps its old log until the primary sends its whole log; 100,000
+correct-build runs pass, with the same throughput, and seed 9112 is a regression test.
+
 ## Honest limits
 
 - **Rare bugs are rare.** `commit_prior_term`, `vote_not_persisted`, `stale_snapshot` and
@@ -168,8 +248,15 @@ for the heartbeat. A 1,000 seed sweep went from 84 s and 1.3 GB to under a secon
 - **Single-server membership changes only**, no joint consensus.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 60,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 100,000
   correct-build runs above came back unknown, but a longer history could.
+- **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
+  timers (time is a choice, not a clock), no reads and no membership changes. A clean result
+  without "complete" means nothing was found in that many states.
+- **Elle checks serializability, not strict serializability.** It does not add real-time edges, so
+  a stale but serializable transaction passes.
+- **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
+  Faultline counts that as unavailable, not unsafe.
 - **Fingerprints are blessed on macOS arm64** and checked on Linux x86_64 in CI. Other platforms are
   not tested.
 

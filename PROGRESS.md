@@ -2,13 +2,13 @@
 
 Pause-safe log for the Faultline build. Read this first when resuming.
 
-Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, in progress). Design: `docs/design.md`.
+Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, done), `docs/superpowers/plans/2026-11-29-faultline-v3.md` (v3, in progress). Design: `docs/design.md`.
 
 ## Current phase
 
-v2 Phase 4 of 5: Viewstamped Replication under the same harness. Phases 1 to 3 are built and
-pushed; their Actions numbers (sweep with the isolation bugs, model-check at 5M states) are
-pending in `docs/results/`. Standing rule: after v2, plan v3 and keep going.
+v3 Phase 1 (see the v3 plan). v2 is done: all five phases pushed and green, README and the
+Build 02 card updated. Standing rule: keep going after v3 too; never stop at "done" while an
+improvement can be named.
 
 ## Done
 
@@ -37,10 +37,17 @@ pending in `docs/results/`. Standing rule: after v2, plan v3 and keep going.
   `check/elle.rs` (G0, G1a, G1b, G1c, G-single, G2, lost update, incompatible order), bugs
   `txn_read_at_receipt` (every seed fails, shrinks to 0 faults) and `txn_split_apply` (about 40%).
   Lab: transactions profile, anomaly cycle view.
+- Phase 4, VR: generic `Sim<R: Replica>`, `vr/` (normal operation, view change, recovery),
+  `vr_skip_recovery`, `--protocol vr`, lab protocol selector, VR inspector, "same faults under the
+  other protocol" comparison. The 20,000-seed sweep found a real VR bug (seed 9112, see README
+  "The sweep found a bug in my VR"); fixed in 01f8efc. Correct build: 0 failures in 100,000 runs.
+- Phase 5, lab: `#s=` share links (deflate, fingerprint-checked), gallery of 11 shrunk failures,
+  "why it broke" (`explain.rs`, at most 15 beats), packed recordings (895 KB to 308 KB for seed 5,
+  core run call 17.0 to 7.6 ms). Persistent SVG skipped: the cluster redraw is about 1 ms.
 
 ## Next step
 
-- Later: PreVote; directed scenarios for the rare bugs.
+- v3 Phase 1: golden fingerprints for the txn and VR profiles (native == wasm == golden).
 
 ## Notes
 
@@ -51,6 +58,7 @@ pending in `docs/results/`. Standing rule: after v2, plan v3 and keep going.
 
 ## Known issues
 
+- `faultline run --scenario FILE` replays a scenario or a shrink output; `--events` prints it.
 - No PreVote: a partitioned node that rejoins with a higher term deposes a healthy leader
   (liveness only).
 - Local runs: keep sweeps under ~5,000 seeds (8 GB laptop). Big sweeps go to Actions.

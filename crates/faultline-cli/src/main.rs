@@ -23,9 +23,10 @@ USAGE:
                    [--drops D] [--dups U] [--max-msgs M] [--max-states S] [--out FILE]
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
-PROFILES: mixed (default), membership, lease, calm, out_of_model
+PROFILES: mixed (default), membership, lease, txn, vr, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
-          lease_from_ack stale_snapshot no_dedup eager_config";
+          lease_from_ack stale_snapshot no_dedup eager_config
+          txn_read_at_receipt txn_split_apply vr_skip_recovery";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()
