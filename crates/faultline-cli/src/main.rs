@@ -14,7 +14,7 @@ const USAGE: &str = "\
 faultline: break a Raft cluster on purpose and prove whether it stayed correct
 
 USAGE:
-  faultline run   [--events]  --seed N [--profile P] [--bug B] [--json]
+  faultline run   [--events]  --seed N [--profile P] [--bug B] [--json] | --scenario FILE
   faultline sweep  --seeds A..B [--profile P] [--protocol raft|vr] [--bug B|all|none] [--shrink K] [--out FILE]
   faultline shrink --seed N [--profile P] [--bug B] [--max-runs R]
   faultline bench  [--seeds A..B]
@@ -84,7 +84,16 @@ fn main() {
 fn cmd_run(args: &[String]) {
     let seed: u64 = arg(args, "--seed").map_or(1, |s| s.parse().unwrap());
     let bug = bug_arg(args);
-    let s = Scenario::random(seed, &profile(args, bug));
+    let s = match arg(args, "--scenario") {
+        // A scenario file: a bare scenario, or shrink's JSON output (its "minimal").
+        Some(f) => {
+            let v: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&f).expect("read --scenario"))
+                    .expect("--scenario is JSON");
+            serde_json::from_value(v.get("minimal").cloned().unwrap_or(v)).expect("a scenario")
+        }
+        None => Scenario::random(seed, &profile(args, bug)),
+    };
     if args.iter().any(|a| a == "--events") {
         let (_, rec) = sim::run_recorded(&s, sim::LIN_BUDGET);
         for st in &rec.steps {
@@ -105,7 +114,8 @@ fn cmd_run(args: &[String]) {
         return;
     }
     println!(
-        "seed {seed}: {:?}  fingerprint {}  events {}  ops {} ok / {} unknown  faults {}",
+        "seed {}: {:?}  fingerprint {}  events {}  ops {} ok / {} unknown  faults {}",
+        s.seed,
         r.verdict,
         r.fingerprint,
         r.events,

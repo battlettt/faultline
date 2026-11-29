@@ -11,9 +11,13 @@
 //!   one from the primary of the latest view, whose log it adopts.
 //! - Reads go through the log like writes.
 //!
-//! Two simplifications, both safe: a backup that is behind receives the missing ops in later
-//! Prepares instead of through GetState, and a replica that learns of a higher view from a
-//! Prepare truncates its log to its commit number and catches up from the new primary.
+//! One simplification: a backup that is behind receives the missing ops in later Prepares instead
+//! of through GetState. A replica that learns of a view from a Prepare (it missed the StartView)
+//! keeps its old log and its old `last_normal` until a Prepare carries the primary's whole log, and
+//! only then counts as normal in that view. Truncating to the commit number instead, as the paper's
+//! state transfer does, is unsafe here: the cut can drop an op that is committed but not yet known
+//! to be, and a view change would then prefer that short log for its newer view number.
+//! The sweep found exactly that (seed 9112 of the `vr` profile; see `tests.rs`).
 
 pub mod message;
 
@@ -58,6 +62,8 @@ pub struct VrReplica {
     pub status: Status,
     /// The last view in which this replica was normal.
     pub last_normal: u64,
+    /// Normal in `view` by a Prepare, but its log is not yet that view's log.
+    pub behind: bool,
     pub log: VrLog,
     pub commit: u64,
     pub applied: u64,
@@ -162,6 +168,7 @@ impl VrReplica {
         self.view = view;
         self.status = Status::Normal;
         self.last_normal = view;
+        self.behind = false;
         self.log = log;
         self.commit = self.commit.max(commit).min(self.op());
         self.pending.clear();
@@ -233,20 +240,28 @@ impl VrReplica {
         if self.status == Status::Recovering || view < self.view {
             return;
         }
-        if view > self.view || self.status != Status::Normal {
-            // A view we missed: keep only the committed prefix and catch up from its primary.
-            let keep = self.commit.min(self.op()) as usize;
-            let log: Vec<Rc<Entry>> = self.log[..keep].to_vec();
+        if Some(from) != self.primary_of(view) {
+            return;
+        }
+        if view > self.view || self.status != Status::Normal || self.behind {
+            // A view we missed. Our log and `last_normal` stay as they were (they are still a
+            // truthful answer to a view change) until the primary sends its whole log.
             self.view = view;
             self.status = Status::Normal;
-            self.last_normal = view;
-            self.log = Rc::new(log);
             self.svc.clear();
             self.dvc.clear();
             self.sent_dvc = false;
-        }
-        if Some(from) != self.primary_of(view) {
-            return;
+            self.reset_timer();
+            if start != 1 {
+                self.behind = true;
+                // Acknowledging op 0 makes the primary send everything from op 1.
+                self.send(from, Msg::PrepareOk { view, op: 0 });
+                return;
+            }
+            self.behind = false;
+            self.last_normal = view;
+            // Ops up to `applied` are committed, so they are the same in the primary's log.
+            Rc::make_mut(&mut self.log).clear();
         }
         self.reset_timer();
         let op = self.op();
@@ -388,7 +403,7 @@ impl VrReplica {
     fn on_start_view(&mut self, from: NodeId, view: u64, log: VrLog, commit: u64) {
         if self.status == Status::Recovering
             || view < self.view
-            || (view == self.view && self.status == Status::Normal)
+            || (view == self.view && self.status == Status::Normal && !self.behind)
             || Some(from) != self.primary_of(view)
         {
             return;
@@ -467,6 +482,7 @@ impl Replica for VrReplica {
             view: 0,
             status: Status::Normal,
             last_normal: 0,
+            behind: false,
             log: Rc::new(Vec::new()),
             commit: 0,
             applied: 0,

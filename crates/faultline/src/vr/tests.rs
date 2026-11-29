@@ -231,3 +231,14 @@ fn vr_correct_build_passes_random_runs() {
         assert_eq!(r.verdict, Verdict::Pass, "seed {seed}: {:?}", r.violation);
     }
 }
+
+/// Found by the 20,000-seed sweep. n3 missed StartView for view 4, learned of the view from a
+/// Prepare, cut its log back to its commit number and called itself normal in view 4. In the
+/// view-5 change that short log beat longer view-3 logs and dropped op 78, which the view-2
+/// primary had committed and applied before it crashed.
+#[test]
+fn a_replica_that_missed_start_view_does_not_shorten_the_chosen_log() {
+    let p = FaultProfile::named("vr").unwrap();
+    let r = sim::run(&Scenario::random(9112, &p));
+    assert_eq!(r.verdict, Verdict::Pass, "{:?}", r.violation);
+}
