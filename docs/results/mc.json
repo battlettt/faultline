@@ -1,5 +1,5 @@
 {
- "commit": "32319f10588659b3ea474c7658fe247c953f4c4a",
+ "commit": "09c91d733292076a1071f981248a50830aa881eb",
  "date": "2026-11-29",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
@@ -42,9 +42,10 @@
       "deliver n2 to n1: RequestVote t1 last 0@t0",
       "deliver n1 to n2: Vote t1 granted"
      ]
-    }
+    },
+    "widest": 3386
    },
-   "seconds": 0.024422803
+   "seconds": 0.027434132
   },
   {
    "bug": "ack_before_fsync",
@@ -64,7 +65,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 98,
+   "peak_rss_mb": 71,
    "report": {
     "complete": true,
     "depth": 13,
@@ -89,9 +90,10 @@
       "deliver n1 to n0: Append t2 [1..1] commit 0",
       "deliver n0 to n1: Ack t2 match 1"
      ]
-    }
+    },
+    "widest": 31949
    },
-   "seconds": 0.452206882
+   "seconds": 0.488106418
   },
   {
    "bug": "commit_prior_term",
@@ -111,7 +113,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 558,
+   "peak_rss_mb": 162,
    "report": {
     "complete": true,
     "depth": 42,
@@ -165,9 +167,10 @@
       "deliver n1 to n0: Append t4 [1..1] commit 0",
       "deliver n0 to n1: Ack t4 match 1"
      ]
-    }
+    },
+    "widest": 36731
    },
-   "seconds": 8.210016465
+   "seconds": 7.322077392
   },
   {
    "bug": "stale_snapshot",
@@ -187,7 +190,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 3261,
+   "peak_rss_mb": 208,
    "report": {
     "complete": true,
     "depth": 24,
@@ -223,9 +226,10 @@
       "deliver n1 to n0: Append t2 [3..3] commit 1",
       "deliver n0 to n1: Ack t2 match 3"
      ]
-    }
+    },
+    "widest": 36633
    },
-   "seconds": 30.092994147
+   "seconds": 23.321365748
   },
   {
    "bug": "prevote_as_vote",
@@ -266,9 +270,10 @@
       "deliver n1 to n2: PreVote t1 last 0@t0",
       "deliver n2 to n1: PreVote t1 granted"
      ]
-    }
+    },
+    "widest": 451
    },
-   "seconds": 0.00518039
+   "seconds": 0.005617901
   },
   {
    "bug": "vote_not_persisted",
@@ -289,7 +294,7 @@
     "proposals": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 210,
+   "peak_rss_mb": 72,
    "report": {
     "complete": true,
     "depth": 13,
@@ -314,9 +319,10 @@
       "deliver n1 to n2: RequestVote t1 last 0@t0",
       "deliver n2 to n1: Vote t1 granted"
      ]
-    }
+    },
+    "widest": 33165
    },
-   "seconds": 1.222282999
+   "seconds": 1.171139084
   },
   {
    "bug": "vr_skip_recovery",
@@ -355,9 +361,10 @@
       "n1 loses power",
       "n1 restarts with nothing but its configuration"
      ]
-    }
+    },
+    "widest": 1071
    },
-   "seconds": 0.005090003
+   "seconds": 0.006020611
   },
   {
    "bug": "vr_truncate_on_prepare",
@@ -378,7 +385,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1559,
+   "peak_rss_mb": 184,
    "report": {
     "complete": true,
     "depth": 20,
@@ -410,9 +417,10 @@
       "deliver n2 to n0: StartViewChange v2",
       "deliver n0 to n2: DoViewChange v2 op 1 normal in v0 commit 1"
      ]
-    }
+    },
+    "widest": 34014
    },
-   "seconds": 12.294981224
+   "seconds": 9.125353558
   },
   {
    "bug": "joint_single_majority",
@@ -461,9 +469,10 @@
       "deliver n2 to n1: Ack t2 match 2",
       "n0 proposes the voter set {n0}"
      ]
-    }
+    },
+    "widest": 3610
    },
-   "seconds": 0.055937974
+   "seconds": 0.064764023
   }
  ],
  "correct": [
@@ -477,22 +486,23 @@
     "duplicates": 0,
     "max_depth": 0,
     "max_msgs": 4,
-    "max_states": 8000000,
+    "max_states": 40000000,
     "max_term": 3,
     "nodes": 3,
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 9316,
+   "peak_rss_mb": 1957,
    "report": {
     "complete": false,
-    "depth": 21,
-    "pruned": 9798193,
-    "states": 8000001,
-    "transitions": 32564108,
-    "violation": null
+    "depth": 25,
+    "pruned": 46288550,
+    "states": 40000001,
+    "transitions": 165879353,
+    "violation": null,
+    "widest": 31676
    },
-   "seconds": 81.137650705
+   "seconds": 278.018908384
   },
   {
    "bug": null,
@@ -504,22 +514,23 @@
     "duplicates": 0,
     "max_depth": 0,
     "max_msgs": 3,
-    "max_states": 8000000,
+    "max_states": 40000000,
     "max_term": 4,
     "nodes": 3,
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 6141,
+   "peak_rss_mb": 1084,
    "report": {
-    "complete": false,
-    "depth": 47,
-    "pruned": 9622562,
-    "states": 8000001,
-    "transitions": 29530001,
-    "violation": null
+    "complete": true,
+    "depth": 75,
+    "pruned": 15538767,
+    "states": 16451245,
+    "transitions": 62629780,
+    "violation": null,
+    "widest": 36914
    },
-   "seconds": 128.007398269
+   "seconds": 204.143734556
   },
   {
    "bug": null,
@@ -531,22 +542,23 @@
     "duplicates": 0,
     "max_depth": 0,
     "max_msgs": 3,
-    "max_states": 8000000,
+    "max_states": 40000000,
     "max_term": 3,
     "nodes": 3,
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 8347,
+   "peak_rss_mb": 1969,
    "report": {
     "complete": false,
-    "depth": 26,
-    "pruned": 11786113,
-    "states": 8000001,
-    "transitions": 33430798,
-    "violation": null
+    "depth": 31,
+    "pruned": 53147163,
+    "states": 40000001,
+    "transitions": 165017673,
+    "violation": null,
+    "widest": 36633
    },
-   "seconds": 90.92931672899999
+   "seconds": 321.258589682
   },
   {
    "bug": null,
@@ -558,23 +570,24 @@
     "duplicates": 0,
     "max_depth": 0,
     "max_msgs": 4,
-    "max_states": 8000000,
+    "max_states": 40000000,
     "max_term": 3,
     "nodes": 3,
     "prevote": true,
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 9281,
+   "peak_rss_mb": 1969,
    "report": {
     "complete": false,
-    "depth": 25,
-    "pruned": 14989822,
-    "states": 8000001,
-    "transitions": 39859960,
-    "violation": null
+    "depth": 30,
+    "pruned": 76546248,
+    "states": 40000001,
+    "transitions": 203961054,
+    "violation": null,
+    "widest": 37842
    },
-   "seconds": 99.836536069
+   "seconds": 377.085311742
   },
   {
    "bug": null,
@@ -586,23 +599,24 @@
     "duplicates": 0,
     "max_depth": 0,
     "max_msgs": 4,
-    "max_states": 8000000,
+    "max_states": 40000000,
     "max_term": 1,
     "nodes": 3,
     "proposals": 2,
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 6427,
+   "peak_rss_mb": 1033,
    "report": {
-    "complete": false,
-    "depth": 26,
-    "pruned": 8996407,
-    "states": 8000001,
-    "transitions": 35035707,
-    "violation": null
+    "complete": true,
+    "depth": 48,
+    "pruned": 19623765,
+    "states": 18094421,
+    "transitions": 90583675,
+    "violation": null,
+    "widest": 34860
    },
-   "seconds": 105.317146769
+   "seconds": 151.74406297
   },
   {
    "bug": null,
@@ -614,23 +628,24 @@
     "duplicates": 0,
     "max_depth": 0,
     "max_msgs": 3,
-    "max_states": 8000000,
+    "max_states": 40000000,
     "max_term": 2,
     "nodes": 3,
     "proposals": 2,
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 6347,
+   "peak_rss_mb": 1947,
    "report": {
     "complete": false,
-    "depth": 23,
-    "pruned": 10224349,
-    "states": 8000001,
-    "transitions": 35810150,
-    "violation": null
+    "depth": 39,
+    "pruned": 31587229,
+    "states": 40000001,
+    "transitions": 201225533,
+    "violation": null,
+    "widest": 34014
    },
-   "seconds": 77.884935904
+   "seconds": 284.774806811
   },
   {
    "bug": null,
@@ -643,7 +658,7 @@
     "joint": true,
     "max_depth": 0,
     "max_msgs": 3,
-    "max_states": 8000000,
+    "max_states": 40000000,
     "max_term": 2,
     "nodes": 4,
     "proposals": 1,
@@ -651,16 +666,17 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 800,
+   "peak_rss_mb": 257,
    "report": {
     "complete": true,
     "depth": 64,
     "pruned": 2461303,
     "states": 2334207,
     "transitions": 10374223,
-    "violation": null
+    "violation": null,
+    "widest": 35541
    },
-   "seconds": 51.286859453
+   "seconds": 34.925599821
   }
  ]
 }
