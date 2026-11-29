@@ -5,12 +5,12 @@ Break a Raft cluster on purpose, then prove whether it stayed correct.
 **Live lab: https://battlettt.github.io/faultline/** (runs entirely in your browser, no server)
 
 Faultline is a Raft key-value store, a deterministic simulator that owns its network, disks and
-clocks, a linearizability checker, an Elle-style transaction checker, a bounded model checker, and a
-shrinker. A second protocol, Viewstamped Replication, runs under the same simulator and checkers.
+clocks, a linearizability checker, an Elle-style transaction checker, a liveness check, a bounded
+model checker, and a shrinker. A second protocol, Viewstamped Replication, runs under the same simulator and checkers.
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Fifteen bugs that real systems have shipped are planted behind switches. Turn one on, let the
+Sixteen bugs that real systems have shipped are planted behind switches. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -135,6 +135,20 @@ The lab's Replay button does the same check in your browser.
   a brute-force checker on 3,000 random histories.
 - **Unknown is not pass.** The search has a step budget. If it runs out, the verdict is `unknown`,
   and CI fails the correct-build sweep on any non-pass.
+- **Liveness.** Safety says nothing bad happens; a cluster that never answers again is safe. The
+  `liveness` profile runs the usual 10 seconds of faults and then a `Settle`: the network heals,
+  loss, delay, stalls and drift reset, and every crashed server restarts except up to a minority,
+  which stays down. After a 3 second grace period, every client operation must complete. The
+  planted bug `commit_needs_all` makes the leader wait for every voter before it commits: nothing
+  it commits is ever wrong, so every safety check passes, but one server down stops every write.
+  Only the liveness check catches it, in 967 of 2,000 local runs (48.4%: the runs whose settle
+  leaves a server down), and it shrinks to a single fault, the settle itself.
+
+  On the same 2,000 liveness schedules, correct Raft recovers every time and completes 904,770
+  operations. Correct VR never stalls when it could recover, but in 732 runs (36.6%) a majority of
+  its replicas has lost its state by the time the faults end, and VR, which keeps nothing on disk,
+  cannot recover from that by design. Those runs count as outside VR's fault model, judged from
+  the state at the settle, so a real recovery bug cannot hide behind the excuse.
 
 ### Shrinker
 
@@ -318,13 +332,18 @@ story, step by step with a link that replays it: [`docs/case-study.md`](docs/cas
 - **The checker can say unknown.** The budget keeps the browser responsive. None of the 140,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
-  timers (time is a choice, not a clock), no reads and no membership changes. VR's state space
+  timers (time is a choice, not a clock), no reads, and membership changes only as one joint
+  change on four nodes. VR's state space
   grows fast without symmetry: its correct build completes only at small bounds. A clean result
   without "complete" means nothing was found in that many states.
 - **Real time is the client's view.** The real-time edges use call and return times as the clients
   saw them, which in the simulator are exact; a real deployment would need clock bounds.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
-  Faultline counts that as unavailable, not unsafe.
+  Faultline counts that as unavailable, not unsafe, and the liveness check counts it as outside
+  VR's model.
+- **Liveness is checked after the faults end, not during them.** A cluster that stalls under
+  continuing faults but recovers once they stop passes. The grace period (3 s) and tail (5 s) are
+  fixed; a protocol that takes longer to recover would be reported as stuck.
 - **Fingerprints are blessed on macOS arm64** and checked on Linux x86_64 in CI. Other platforms are
   not tested.
 

@@ -1006,13 +1006,18 @@ impl Node {
             return;
         }
         let last = self.st.cur.log.last_index();
-        let n = self.quorum_value(|n| {
+        let held = |n: NodeId| {
             if n == self.id {
                 last
             } else {
                 self.progress.get(&n).map_or(0, |p| p.matched)
             }
-        });
+        };
+        let n = if self.bug(Bug::CommitNeedsAll) {
+            self.config.iter().map(|&m| held(m)).min().unwrap_or(0)
+        } else {
+            self.quorum_value(held)
+        };
         if n > self.commit {
             let ok_term = self.st.cur.log.term_at(n) == Some(self.st.cur.term);
             if ok_term || self.bug(Bug::CommitPriorTerm) {

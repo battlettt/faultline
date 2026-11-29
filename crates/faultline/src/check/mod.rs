@@ -24,6 +24,9 @@ pub enum ViolationKind {
     /// A new leader (VR: a new primary) lacks an entry that a node had already applied in an
     /// earlier term. Checked by the model checker, for VR.
     LeaderCompleteness,
+    /// After the faults settled and a grace period passed, a client operation never completed
+    /// although a majority of servers was up and connected.
+    Liveness,
 }
 
 impl ViolationKind {
@@ -35,6 +38,7 @@ impl ViolationKind {
             ViolationKind::Isolation => "isolation",
             ViolationKind::StrictSerializability => "strict_serializability",
             ViolationKind::LeaderCompleteness => "leader_completeness",
+            ViolationKind::Liveness => "liveness",
         }
     }
 }

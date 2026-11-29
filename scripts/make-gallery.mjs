@@ -36,6 +36,8 @@ const finds = [
     'During a change of several servers at once, the leader counts only the new majority. The old servers never saw the change and elect a leader of their own.'],
   ['vr_skip_recovery', 0, 'VR: a forgetful replica decides a view change',
     'A replica restarts with an empty log and rejoins without recovery. The next view change picks a log that is missing committed ops.'],
+  ['commit_needs_all', 2, 'Safe, and stuck for good',
+    'The leader waits for every voter before it commits. The faults end with one server still down, and from then on no write ever completes. Every safety check passes; only the liveness check fails.'],
 ];
 const out = [];
 for (const [bug, seed, title, story] of finds) {

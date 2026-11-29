@@ -100,6 +100,7 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::PrevoteAsVote, 2),
         (Bug::VrTruncateOnPrepare, 9112),
         (Bug::JointSingleMajority, 62),
+        (Bug::CommitNeedsAll, 2),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {
@@ -286,4 +287,58 @@ fn follower_reads_fail_strict_serializability_only() {
         let e = r.elle.unwrap();
         assert!(e.anomalies.iter().all(|a| a.kind.realtime()), "{e:?}");
     }
+}
+
+/// A settle that leaves a majority down must stall, and the liveness check must say so.
+#[test]
+fn a_settle_that_keeps_a_majority_down_is_a_liveness_failure() {
+    use crate::check::ViolationKind;
+    use crate::scenario::{Fault, TimedFault, LIVENESS_TAIL_US};
+    let mut s = Scenario::random(1, &FaultProfile::named("calm").unwrap());
+    s.nodes = 3;
+    s.voters = 3;
+    s.faults = vec![TimedFault {
+        at_us: s.horizon_us,
+        fault: Fault::Settle { down: vec![0, 1] },
+    }];
+    s.horizon_us += LIVENESS_TAIL_US;
+    let r = run(&s);
+    assert_eq!(
+        r.violation_kind(),
+        Some(ViolationKind::Liveness),
+        "{:?}",
+        r.violation
+    );
+    // One down of three is within the model: the same settle with a minority down passes.
+    s.faults[0].fault = Fault::Settle { down: vec![0] };
+    let r = run(&s);
+    assert_eq!(r.verdict, Verdict::Pass, "{:?}", r.violation);
+    assert!(r.ops_completed > 0);
+}
+
+/// The liveness profile on the correct build: every settle recovers, and every op called after
+/// the grace period completes.
+#[test]
+fn the_correct_build_makes_progress_after_every_settle() {
+    let p = FaultProfile::named("liveness").unwrap();
+    for seed in 0..40 {
+        let r = run(&Scenario::random(seed, &p));
+        assert_eq!(r.verdict, Verdict::Pass, "seed {seed}: {:?}", r.violation);
+    }
+}
+
+/// VR keeps nothing on disk. When a majority has lost its state by the time the faults settle,
+/// VR cannot recover by design: that run is outside its model, never a liveness failure.
+#[test]
+fn a_vr_cluster_without_a_majority_holding_state_is_out_of_model() {
+    use crate::scenario::Protocol;
+    let mut p = FaultProfile::named("liveness").unwrap();
+    p.protocol = Protocol::Vr;
+    let mut excused = 0;
+    for seed in 0..60 {
+        let r = run(&Scenario::random(seed, &p));
+        assert_ne!(r.verdict, Verdict::Fail, "seed {seed}: {:?}", r.violation);
+        excused += r.out_of_model.is_some() as u32;
+    }
+    assert!(excused > 0);
 }

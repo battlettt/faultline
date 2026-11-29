@@ -65,6 +65,17 @@ pub trait Replica: Sized {
     fn unsynced(&self) -> bool;
     fn syncs(&self) -> u64;
 
+    /// The server is up but holds no usable state yet (VR: still recovering). The liveness check
+    /// uses it to tell a stall VR cannot avoid from a real one.
+    fn lost_state(&self) -> bool {
+        false
+    }
+
+    /// A crashed server whose disk keeps nothing it can rejoin with (VR: always).
+    fn disk_lost(_d: &Self::Disk) -> bool {
+        false
+    }
+
     /// Protocol-specific state for the coverage map (None: nothing beyond the shared fields).
     fn coverage_extra(&self) -> Option<u8> {
         None

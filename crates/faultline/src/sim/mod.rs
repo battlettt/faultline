@@ -45,6 +45,8 @@ struct CovBefore {
 pub const LIN_BUDGET: u64 = 4_000_000;
 /// Hard cap on processed events, so a pathological scenario cannot hang the browser.
 pub const MAX_EVENTS: u64 = 3_000_000;
+/// After a `Settle`, how long the cluster gets to recover before every new op must complete.
+pub const SETTLE_GRACE_US: u64 = 3_000_000;
 
 enum Ev<M> {
     Msg {
@@ -205,6 +207,11 @@ pub struct Sim<R: Replica> {
     cov: Option<crate::search::coverage::Bitmap>,
     /// What the node is about to handle, folded into the coverage feature.
     cov_tag: u64,
+    /// When a `Settle` fault fired: the liveness check covers ops called a grace period later.
+    settled_at: Option<u64>,
+    /// Set at the `Settle` when fewer than a majority of servers would come out of it holding
+    /// their state (VR replicas that lost it). Such a cluster cannot recover by design.
+    settle_short: Option<String>,
 }
 
 impl Net {
@@ -282,6 +289,8 @@ impl<R: Replica> Sim<R> {
             stats: Stats::default(),
             rec: None,
             done: false,
+            settled_at: None,
+            settle_short: None,
             cov: None,
             cov_tag: 0,
             sc,
@@ -506,6 +515,21 @@ impl<R: Replica> Sim<R> {
             }
             lin_report = Some(r);
         }
+        let mut out_of_model = self.sc.out_of_model();
+        if verdict == Verdict::Pass {
+            if let Some(detail) = self.liveness() {
+                if let Some(why) = self.settle_short.clone() {
+                    out_of_model = out_of_model.or(Some(why));
+                } else {
+                    verdict = Verdict::Fail;
+                    violation = Some(Violation {
+                        kind: ViolationKind::Liveness,
+                        at_us: self.now,
+                        detail,
+                    });
+                }
+            }
+        }
         let mut stats = self.stats.clone();
         stats.leaders_elected = self.inv.leaders_elected() as u64;
         stats.disk_syncs = (0..self.n)
@@ -525,10 +549,75 @@ impl<R: Replica> Sim<R> {
             violation,
             lin: lin_report,
             elle: elle_report,
-            out_of_model: self.sc.out_of_model(),
+            out_of_model,
             stats,
             history: self.history.clone(),
         }
+    }
+
+    /// After a `Settle` and a grace period, every op a client called must complete. An op that
+    /// was given up on, or is still pending a full deadline before the horizon, is a stall.
+    fn liveness(&self) -> Option<String> {
+        let from = self.settled_at? + SETTLE_GRACE_US;
+        let last = self.now.saturating_sub(client::DEADLINE_US);
+        let calls = self
+            .history
+            .ops
+            .iter()
+            .map(|o| (o.id, o.call, o.ret))
+            .chain(self.history.txns.iter().map(|t| (t.id, t.call, t.ret)));
+        let mut called = 0;
+        let mut done = 0;
+        let mut first_stuck = None;
+        for (id, call, ret) in calls {
+            if call < from || call > last {
+                continue;
+            }
+            called += 1;
+            match ret {
+                Some(_) => done += 1,
+                None => {
+                    first_stuck.get_or_insert((id, call));
+                }
+            }
+        }
+        let (id, call) = first_stuck?;
+        Some(format!(
+            "op #{id}, called {} ms after the faults settled, never completed ({done} of {called} ops called after the grace period did)",
+            (call - self.settled_at.unwrap_or(0)) / 1000
+        ))
+    }
+
+    /// A stall the protocol cannot avoid: once `down` is taken out, fewer than a majority of the
+    /// servers hold usable state (VR replicas that are down or still recovering have none, and
+    /// recovery needs answers from a majority). Raft keeps its state on disk, so never.
+    fn short_of_state(&self, down: &[NodeId]) -> Option<String> {
+        let members: Vec<NodeId> = self
+            .nodes
+            .iter()
+            .flatten()
+            .next()
+            .map(|n| n.members().to_vec())
+            .unwrap_or_default();
+        let lost = |m: NodeId| match self.nodes.get(m as usize).and_then(|n| n.as_ref()) {
+            Some(n) => n.lost_state(),
+            None => self.down_storage[m as usize]
+                .as_ref()
+                .is_some_and(|d| R::disk_lost(d)),
+        };
+        if members.is_empty() || !members.iter().any(|&m| lost(m)) {
+            return None;
+        }
+        let with_state = members
+            .iter()
+            .filter(|&&m| !down.contains(&m) && !lost(m))
+            .count();
+        (with_state * 2 <= members.len()).then(|| {
+            format!(
+                "only {with_state} of {} servers hold their state when the faults settle; recovery needs a majority",
+                members.len()
+            )
+        })
     }
 
     pub fn fingerprint(&self) -> u64 {
@@ -1136,6 +1225,29 @@ impl<R: Replica> Sim<R> {
                 for i in 0..self.n {
                     self.apply_fault(Fault::Restart { node: i as NodeId });
                 }
+            }
+            Fault::Settle { down } => {
+                self.settle_short = self.short_of_state(&down);
+                self.apply_fault(Fault::Heal);
+                let net = self.sc.net.clone();
+                self.net.drop_ppm = net.drop_ppm;
+                self.net.dup_ppm = net.dup_ppm;
+                self.net.min_delay = net.min_delay_us;
+                self.net.max_delay = net.max_delay_us.max(net.min_delay_us);
+                self.net.stall.iter_mut().for_each(|s| *s = (0, 0));
+                for i in 0..self.n {
+                    let node = i as NodeId;
+                    self.apply_fault(Fault::Drift { node, ppm: 0 });
+                    if down.contains(&node) {
+                        self.apply_fault(Fault::Crash {
+                            node,
+                            disk: crate::raft::storage::DiskMode::Clean,
+                        });
+                    } else {
+                        self.apply_fault(Fault::Restart { node });
+                    }
+                }
+                self.settled_at = Some(self.now);
             }
             Fault::Bridge { node, groups } => {
                 self.apply_fault(Fault::Partition { groups });

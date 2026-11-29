@@ -163,5 +163,16 @@
   "faults_before": 54,
   "fingerprint": "fd03296f6807ad89",
   "s": "lY_RboMwDEX_xc95KDA64FeqKUqJt0aEOHICKkP8-5xu6qS9LU_X19fx8Q7X5SPBcIGVdZpc1IwjrcgbvCkYvcOQpV0reDeLL_Kyg8l6KWb98tqcFViXJhgkjCaAgskFW0o26abFs8hwqOdUdTr3bdP8e6zqu67qnjnGlA1nbbyHQ1BvxO6Twne2rk5920sWt1IqmM1dUyzMsjhghmEHyxR1jDMMJ4FZfnUJW_Rm--GVJ6YLf8xDfiKLUrUKIlOmkbyQrSzXsBygZ2k_UEULNd6lkRDtY8tKGbkMH18"
+ },
+ {
+  "bug": "commit_needs_all",
+  "seed": 2,
+  "title": "Safe, and stuck for good",
+  "story": "The leader waits for every voter before it commits. The faults end with one server still down, and from then on no write ever completes. Every safety check passes; only the liveness check fails.",
+  "kind": "liveness",
+  "faults": 1,
+  "faults_before": 38,
+  "fingerprint": "4313c97c427bbf7a",
+  "s": "XY7NCsIwEITfZc45WKEofZUiITarhuanpIm2lr67G4sU3NPs7M7wLbjm-4imRRecM0l6Ij1KZS0uAp015BOfK4GbyrbIdoFKMhfzsI2ADi_Pl4ojvfEaDUZKyRJWdh4hmnfwW6T-RXqat16nJhmGos8nAU8JzQIdwyCHwaEp7XnX5VuTVfNOwKbxf-bKTUETb7VAJKWl45W5vpoRaYJgSGLWo8AzJIrlef0A"
  }
 ]

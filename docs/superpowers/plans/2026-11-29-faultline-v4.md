@@ -61,7 +61,7 @@ from the JSON files the workflows already write.
 
 - [x] The lab gains a "Results" view rendered from `sweep.json`, `mc.json` and `search.json`:
   one row per bug with its detector, rate, shrink sizes and a link to its gallery run.
-- [ ] README links to it; card if a figure changes.
+- [x] README links to it; card if a figure changes.
 
 ### Phase 5: Writing
 

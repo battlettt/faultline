@@ -66,6 +66,12 @@ pub enum Fault {
     },
     /// Restart every crashed node.
     RestartAll,
+    /// The end of the trouble: heal the network, reset loss, duplication, delay, stalls and drift,
+    /// restart every crashed node except those in `down`, and crash (cleanly) those in `down`.
+    /// From here on the cluster must make progress: the liveness check starts a grace period later.
+    Settle {
+        down: Vec<NodeId>,
+    },
     /// Every message `node` sends to another server before `until_us` arrives `extra_us` later.
     /// A PCT-style priority change: one node's view of the world falls behind everyone else's.
     Stall {
@@ -125,6 +131,19 @@ impl Fault {
             Fault::IsolateLeader => "isolate the leader".into(),
             Fault::CrashLeader { disk } => format!("crash the leader ({disk:?})"),
             Fault::RestartAll => "restart crashed nodes".into(),
+            Fault::Settle { down } => {
+                if down.is_empty() {
+                    "settle: heal everything".into()
+                } else {
+                    format!(
+                        "settle: heal everything, keep {} down",
+                        down.iter()
+                            .map(|m| format!("n{m}"))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    )
+                }
+            }
             Fault::Stall {
                 node,
                 extra_us,
@@ -553,10 +572,27 @@ impl Scenario {
         }
         faults.sort_by_key(|f| f.at_us);
         faults.retain(|f| f.at_us < horizon);
+        if profile.settle_us > 0 {
+            // A separate stream, so profiles without a settle draw exactly what they always drew.
+            let mut srng = Rng::new(seed).fork(0x5E77);
+            let f = (voters as u64 - 1) / 2;
+            let mut all: Vec<NodeId> = (0..voters).collect();
+            srng.shuffle(&mut all);
+            all.truncate(srng.below(f + 1) as usize);
+            all.sort_unstable();
+            faults.push(TimedFault {
+                at_us: horizon,
+                fault: Fault::Settle { down: all },
+            });
+            s.horizon_us = horizon + profile.settle_us;
+        }
         s.faults = faults;
         s
     }
 }
+
+/// Quiet time after a `Settle` in the liveness profile.
+pub const LIVENESS_TAIL_US: u64 = 5_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -598,6 +634,9 @@ pub struct FaultProfile {
     pub prevote: bool,
     /// Membership changes through joint consensus, several servers at a time.
     pub joint: bool,
+    /// After the horizon, a `Settle` fault keeps up to a minority down, then this much quiet time
+    /// in which the cluster must make progress. Zero: no settle, no liveness check.
+    pub settle_us: u64,
 }
 
 impl Default for FaultProfile {
@@ -627,6 +666,7 @@ impl Default for FaultProfile {
             protocol: Protocol::Raft,
             prevote: false,
             joint: false,
+            settle_us: 0,
         }
     }
 }
@@ -698,6 +738,7 @@ impl FaultProfile {
                 }
                 Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
                 Bug::PrevoteAsVote => p.prevote = true,
+                Bug::CommitNeedsAll => p.settle_us = LIVENESS_TAIL_US,
                 Bug::JointSingleMajority => {
                     p.membership = true;
                     p.joint = true;
@@ -722,6 +763,7 @@ impl FaultProfile {
                 p.joint = true;
             }
             "lease" => p.read_mode = ReadMode::Lease,
+            "liveness" => p.settle_us = LIVENESS_TAIL_US,
             "calm" => {
                 p.partitions = false;
                 p.crashes = false;

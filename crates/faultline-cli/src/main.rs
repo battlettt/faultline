@@ -24,11 +24,12 @@ USAGE:
                    [--prevote] [--joint] [--voters V] [--reconfigs R] [--max-states S] [--out FILE]   (--drops 255: any message may be lost)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
-PROFILES: mixed (default), membership, joint, lease, txn, vr, prevote, calm, out_of_model
+PROFILES: mixed (default), membership, joint, lease, txn, vr, prevote, liveness, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
           lease_from_ack stale_snapshot no_dedup eager_config
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
-          prevote_as_vote vr_truncate_on_prepare joint_single_majority";
+          prevote_as_vote vr_truncate_on_prepare joint_single_majority
+          commit_needs_all";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()

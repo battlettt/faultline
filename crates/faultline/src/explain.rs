@@ -208,6 +208,7 @@ fn violation_name(k: ViolationKind) -> &'static str {
             "A transaction missed one that had finished before it began"
         }
         ViolationKind::LeaderCompleteness => "A new leader lacked an entry already applied",
+        ViolationKind::Liveness => "The faults ended, but the cluster stopped making progress",
     }
 }
 

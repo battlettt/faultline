@@ -2,7 +2,7 @@
 
 Pause-safe log for the Faultline build. Read this first when resuming.
 
-Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, done), `docs/superpowers/plans/2026-11-29-faultline-v3.md` (v3, done), `docs/superpowers/plans/2026-11-29-faultline-v4.md` (v4, in progress). Design: `docs/design.md`.
+Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, done), `docs/superpowers/plans/2026-11-29-faultline-v3.md` (v3, done), `docs/superpowers/plans/2026-11-29-faultline-v4.md` (v4, done), `docs/superpowers/plans/2026-11-29-faultline-v5.md` (v5, in progress). Design: `docs/design.md`.
 
 ## Current phase
 
@@ -80,11 +80,22 @@ improvement can be named.
   not; `vote_not_persisted` with PreVote: complete and clean at 4 messages, 86,001 states;
   14 steps at 5; 13 steps at 6).
 
+## Done in v5
+
+- Phase 1 (part): `Fault::Settle { down }` (heal, reset network and drift, restart all but a
+  minority, crash that minority); `ViolationKind::Liveness`; profile `liveness` (10 s of faults,
+  settle, 5 s tail; ops called 3 s after the settle must complete). VR runs where a majority has
+  no state at the settle are out of model (`Replica::lost_state`, `disk_lost`). Planted bug
+  `commit_needs_all` (seed 2): 967 of 2,000 locally, liveness only, shrinks 38 to 1 fault.
+  Correct Raft 0 of 2,000; correct VR 0 of 2,000 with 732 out of model. Fingerprints unchanged.
+
 ## Next step
 
 - Pull mc 46260266359 (b9 joint bug, c7 joint correct at 8M) and hunt 46260586062 (VR
   strategies against `vr_truncate_on_prepare`); README "Smarter search" VR result.
-- Then plan v5.
+- Dispatch the sweep for the liveness rows (Raft, VR, commit_needs_all at 20,000); README table
+  row; Build 02 card (16 of 16).
+- v5 Phase 2: model-checker memory.
 
 ## Notes
 

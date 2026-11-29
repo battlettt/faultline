@@ -608,6 +608,13 @@ impl Replica for VrReplica {
         std::mem::take(&mut self.outbox)
     }
 
+    fn lost_state(&self) -> bool {
+        self.status == Status::Recovering
+    }
+    fn disk_lost(_d: &Self::Disk) -> bool {
+        true
+    }
+
     fn role(&self) -> Role {
         match self.status {
             Status::Normal if self.is_primary() => Role::Leader,

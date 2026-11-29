@@ -47,10 +47,13 @@ pub enum Bug {
     /// During joint consensus the leader counts only the new configuration's majority, for
     /// commits and elections, as if the change had already finished.
     JointSingleMajority,
+    /// The leader commits only what every voter holds, not a majority. Every commit is still
+    /// safe, but one server down stops all progress: a liveness bug, invisible to safety checks.
+    CommitNeedsAll,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 15] = [
+    pub const ALL: [Bug; 16] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -66,6 +69,7 @@ impl Bug {
         Bug::PrevoteAsVote,
         Bug::VrTruncateOnPrepare,
         Bug::JointSingleMajority,
+        Bug::CommitNeedsAll,
     ];
 
     pub fn name(self) -> &'static str {
@@ -85,6 +89,7 @@ impl Bug {
             Bug::VrTruncateOnPrepare => "vr_truncate_on_prepare",
             Bug::VrSkipRecovery => "vr_skip_recovery",
             Bug::JointSingleMajority => "joint_single_majority",
+            Bug::CommitNeedsAll => "commit_needs_all",
         }
     }
 

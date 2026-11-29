@@ -68,7 +68,9 @@ fn fault_nodes_ok(f: &Fault, n: u8) -> bool {
     match f {
         Fault::Partition { groups } => groups.iter().flatten().all(|&x| x < n),
         Fault::Bridge { node, groups } => *node < n && groups.iter().flatten().all(|&x| x < n),
-        Fault::Reconfigure { members } => members.iter().all(|&x| x < n),
+        Fault::Reconfigure { members } | Fault::Settle { down: members } => {
+            members.iter().all(|&x| x < n)
+        }
         Fault::Isolate { node }
         | Fault::Crash { node, .. }
         | Fault::Restart { node }
