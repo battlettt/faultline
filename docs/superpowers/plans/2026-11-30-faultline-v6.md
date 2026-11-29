@@ -32,5 +32,10 @@ fingerprint.
 
 ### Phase 3: Performance
 
-- [ ] Profile `faultline bench` on the mixed profile; record events per second before.
-- [ ] Fix the top hot spots without changing event order; record after; README speed line.
+- [x] Profile `faultline bench` on the mixed profile; record events per second before.
+- [x] Fix the top hot spots without changing event order; record after; README speed line.
+
+Phase 3 result: profile (samply) showed malloc/free near 30%, `String::clone` in `lin::check`,
+i128 clock math and a Vec per `quorum_value`. After: about +7% simulated events/s, about +32%
+checked scenarios/s (median of 4 interleaved runs, 400 seeds, loaded laptop). Fingerprints and
+sweep verdicts identical.

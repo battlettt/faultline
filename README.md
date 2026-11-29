@@ -53,8 +53,11 @@ membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft l
 liveness profiles), 0 unknown verdicts. Getting there
 took one real fix: see "The sweep found a bug in my VR" below.
 
-Speed: about 5.6 million simulated events per second on one laptop core, 8 to 10 million per
-second across the 4 Actions cores including checking. A full 10 second run with checking takes
+Speed: about 5.9 million simulated events per second on one laptop core, 8 to 10 million per
+second across the 4 Actions cores including checking. Profiling in v6 removed 128-bit clock math,
+state cloning in the linearizability search and a heap allocation per quorum count: measured side
+by side with v5 on the same 400 seeds, about 7% more simulated events per second and about 30%
+more checked scenarios per second, with every fingerprint unchanged. A full 10 second run with checking takes
 about 2 ms natively and 30 to 150 ms in the browser.
 
 Every bug has a pinned catching seed in a regression test

@@ -108,8 +108,7 @@ improvement can be named.
 
 ## Next step
 
-- Build 02 card (17 of 17, 0 in 180,000, mc complete at 16.5M); lab Results table check.
-- Plan v6.
+- v6 done (liveness write-up, timeline overlay, performance). Plan v7 and start it.
 
 ## Notes
 
@@ -124,9 +123,7 @@ improvement can be named.
 - PreVote is off by default (v1 fingerprints). Without it a partitioned node that rejoins with a
   higher term deposes a healthy leader (liveness only).
 - Local runs: keep sweeps under ~5,000 seeds (8 GB laptop). Big sweeps go to Actions.
-- Model checker memory: a 15M-state Raft run still kills the 16 GB Actions runner (twice, about 3
-  minutes in: "The operation was canceled"). Workflow default is now 8M. A smaller frontier
-  (store parent id + action and recompute, or depth-first) would lift that.
+- Model checker memory: fixed in v5 by the compact frontier (40M states under 2 GB).
 - `txn_split_apply` needs the deferred parts: logging all parts back to back is never caught,
   because nothing can land between adjacent entries.
 

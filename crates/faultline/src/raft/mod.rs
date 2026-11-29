@@ -374,7 +374,18 @@ impl Node {
     /// values, so a commit or a win needs both. A yes/no count is the same with values 1 and 0.
     fn quorum_value(&self, value: impl Fn(NodeId) -> u64) -> u64 {
         let q = |set: &[NodeId]| -> u64 {
-            let mut v: Vec<u64> = set.iter().map(|&n| value(n)).collect();
+            // Called on every ack and vote: keep small voter sets off the heap.
+            let mut buf = [0u64; 16];
+            let mut heap;
+            let v: &mut [u64] = if set.len() <= buf.len() {
+                &mut buf[..set.len()]
+            } else {
+                heap = vec![0u64; set.len()];
+                &mut heap
+            };
+            for (slot, &n) in v.iter_mut().zip(set) {
+                *slot = value(n);
+            }
             v.sort_unstable_by(|a, b| b.cmp(a));
             v.get(set.len() / 2).copied().unwrap_or(0)
         };
