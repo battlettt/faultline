@@ -40,6 +40,8 @@ const finds = [
     'The leader waits for every voter before it commits. The faults end with one server still down, and from then on no write ever completes. Every safety check passes; only the liveness check fails.'],
   ['vr_view_change_needs_all', 1, 'VR: a view change that waits for everyone',
     'The new primary waits to hear from every replica before it takes over. One replica stays down after the faults end, so the view change never finishes and nothing is served again.'],
+  ['fixed_election_timeout', 3, 'Elections that tie forever',
+    'Every server waits the same election timeout, so candidates time out together, split the vote and try again together. After the faults end no leader is ever elected, and nothing is served.'],
 ];
 const out = [];
 for (const [bug, seed, title, story] of finds) {

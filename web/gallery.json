@@ -185,5 +185,16 @@
   "faults_before": 29,
   "fingerprint": "f91828a3cd942d13",
   "s": "XVBJbsMwDPwLzzp4S9H4K4YhKBYbC5FFQ4sT1_DfS8VoUlSnEcnhzHCDS7oGaDtYvFwM3uUwKndF6RB1kMpa6AUM1qCLPFYK-FLJZthtoKJMjOrzqarPlYCrpzTnVleKSjS96ApR98y_GaehhVn5aKIhB7t4sU9FUXw0jQBtwo2HInknkwurG1DDizt4FUb-OtIIbfVnQVkcjzfQ3bH6WzBgjBZh58pI3nyTOxifv4wbrkeqST0kZe_nmjUwQruB9jTLeZ6gzbvTG-dhjVatb30uGvevuB9uc0YBs6dIA1l2tXjO4VFpOT3DHJgd44MbgQ__tLRQRJ_J-w8"
+ },
+ {
+  "bug": "fixed_election_timeout",
+  "seed": 3,
+  "title": "Elections that tie forever",
+  "story": "Every server waits the same election timeout, so candidates time out together, split the vote and try again together. After the faults end no leader is ever elected, and nothing is served.",
+  "kind": "liveness",
+  "faults": 1,
+  "faults_before": 38,
+  "fingerprint": "ec9799bb2aa06c5a",
+  "s": "XU5BDsIwDPtLzj2AuKB9ZUJVWTOo1jZVl8LGtL-TbkKTyMl2bMsL3MtjhKaF3k1oNXrs2FHU7AJSYbgp6LzDyGI6K-hN8RW2CxjWpYqn_RRYekf5nCQyuGihgRGZPcIqypOy-0jvFrn-IgPOe28wk6ZUsZCIDM0CNlPSKQVoank5cDVb9GY-Bojo4p-4ShNZFHZRkNFYHYTKrA3LQpxAyUa0m-NFjLma1y8"
  }
 ]
