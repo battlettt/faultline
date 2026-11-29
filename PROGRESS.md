@@ -103,11 +103,19 @@ improvement can be named.
 
 ## Next step
 
-- Pull mc 46263942824 (correct builds at 40M with the compact frontier): README text, honest
-  limits, "15 million no longer fit" goes.
-- Dispatch the sweep for the liveness rows (Raft, VR, commit_needs_all at 20,000); README table
-  row; Build 02 card (17 of 17).
-- v5 Phase 3: joint consensus write-up (old binary repro: seeds 9, 14, 19 at 13.7%).
+Paused 2026-11-29 at 4d746ce (pushed, CI green). Resume here:
+
+1. Pull the results of sweep run 46264721519 (dispatched at 77221ad; includes the liveness and
+   liveness-vr correct-build rows and the two liveness bugs) and model-check run 46263942824
+   (correct builds at 40M states with the compact frontier). If either failed or was cancelled,
+   redispatch it: `gh workflow run sweep.yml`, `gh workflow run mc.yml`.
+2. README: Results table rows for `commit_needs_all` and `vr_view_change_needs_all` (note their
+   runs are 18 s, not 10 s); correct-build total and profile count (now nine sweeps including
+   liveness and liveness-vr); model-checker paragraph and honest limits (drop "15 million states
+   no longer fit"; give the 40M results and peak memory).
+3. Build 02 card on battlettt.github.io: 17 of 17 planted bugs, the new correct-build total;
+   check desktop, mobile, dark; impeccable detect stays at 64.
+4. Then v5 Phase 3 remainder (lab check of the liveness rows in the Results table) and plan v6.
 
 ## Notes
 
