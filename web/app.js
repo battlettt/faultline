@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=13', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=14', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1097,7 +1097,9 @@ async function loadSweep() {
     return `<tr><td>${esc(b.bug)}</td><td>${pct >= 1 ? pct.toFixed(1) : pct.toFixed(pct >= 0.01 ? 2 : 3)}% <span class="hint">(${fmtInt(b.failed)})</span></td><td>${esc(kinds)}${seed != null ? ` <button type="button" data-preset="${esc(b.bug)}:${seed}">seed ${seed}</button>` : ''}</td><td>${shrunk}</td><td>${steps}</td></tr>`;
   });
   for (const c of d.correct) {
-    rows.push(`<tr class="correct"><td>correct, ${esc(c.profile)}</td><td>${fmtInt(c.failed)} of ${fmtInt(c.runs)}</td><td>${c.failed ? 'failures' : 'no violation'}</td><td></td><td></td></tr>`);
+    const name = c.protocol === 'vr' && c.profile !== 'vr' ? `${c.profile} (VR)` : c.profile;
+    const verdict = (c.failed ? 'failures' : 'no violation') + (c.out_of_model ? `; ${fmtInt(c.out_of_model)} outside the model` : '');
+    rows.push(`<tr class="correct"><td>correct, ${esc(name)}</td><td>${fmtInt(c.failed)} of ${fmtInt(c.runs)}</td><td>${verdict}</td><td></td><td></td></tr>`);
   }
   $('#rates tbody').innerHTML = rows.join('');
 }
