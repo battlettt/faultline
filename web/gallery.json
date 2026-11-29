@@ -1,0 +1,123 @@
+[
+ {
+  "bug": "stale_leader_read",
+  "seed": 5,
+  "title": "A deposed leader answers a read",
+  "story": "A partition cuts the leader off. The majority side elects a new leader and takes a write; the old leader, still sure of itself, serves the old value.",
+  "kind": "linearizability",
+  "faults": 4,
+  "faults_before": 60,
+  "fingerprint": "48044e164ad8841e",
+  "s": "dVDLbsMgEPyXPXMIpBiHX4kqRMOmsWKDxSOKa_nfs9hSolYNF2ZhZhhmhq_ynUAfIWXbo-nROowm0gafDE59hz7T_Z7B2Za-wuMMNptCSPJGNnLHwHXpCprYaD0wuHbe1THadKHRB4egxcJeQqVEKw5PYQ7Rm-LT5E_o3hnwXwbthxL7JzMixY_5_8da0Ry4esvlC330EmL3E_wqUHJXFwlwopEzGOzdhLHWoCTJMIOewcUwmnEcQNcGygtXtsPeTqsb37yGzv85XLYAW7m1cDOseTZMWfFOGRNSI5pevYWMsZKXBw"
+ },
+ {
+  "bug": "no_dedup",
+  "seed": 0,
+  "title": "A retried append lands twice",
+  "story": "A reply is lost, the client retries, and the state machine applies the same append again.",
+  "kind": "linearizability",
+  "faults": 7,
+  "faults_before": 54,
+  "fingerprint": "01eae7b97518756f",
+  "s": "nVHbboMwDP0XP_NAbpTyK9UUZcRbUUOCkjCVIf59pkiIVZsmzU_HR8f2sT3D6_ieoLmAD9qiHQd4KaB1HfpMtCjgzYxuhZcZTNYjIaZ4qc5VAbZLN2ggh-j16NPkW7RQwK3zlug2mnTVDo3FCEtxKK8Fq9Sui5iyiVkb544yLrgsOf_vFF6dpazYX1MEU1IIucu6FJzJ-ENDUQlVcrb7cSHhb34o9cEiNPJbg5Pidf3s6KCly19D7D6DfxRIzuqTKqkAp_VuBfTmrsOwYkm0xwzNDDaGQQ9DDw1x9MAdr2qLzkzb2UsKIjv_RC6bAcroJ5H21v3Dz4bJK97JY0Lacu36ETLGVbx8AQ"
+ },
+ {
+  "bug": "ack_before_fsync",
+  "seed": 4,
+  "title": "A committed write vanishes after a power loss",
+  "story": "A follower acknowledges entries it has not synced. A power loss erases them after the leader counted them, and a new leader overwrites a committed entry.",
+  "kind": "state_machine_safety",
+  "faults": 8,
+  "faults_before": 49,
+  "fingerprint": "8b83b3ebacb62264",
+  "s": "lZHRboMwDEX_xc95gJAS4FeqKUqJWRE0QUmo2iH-fU47dWxaNTVPN-YefB0vcJjfAzR70O2gDtg5j6oLV9vCG4N27NFG-lww6PQ8JrlfQEc1kxKV4DxjYPowQAOjC6hmm1g0wGDoraFy63U40tU6g9DkK3vwu6zO8-ph9Bii9vFvayF3Mn-tFd_ydVZz_hpfbPhSCC6LBx-dt__yYstXUla7p6P-aFXLkovXomYbXhaiFuXTVtlKez063384e_PnWVlV6W0GvKYrg5O-KDeRpt1YjNAsYLyb1DSdiKdk87dOXoOjvn79iw4Ve_uruN7bp00wiqSNOt3S3DUlxQslDEgjNjT72UX0ybx-Ag"
+ },
+ {
+  "bug": "lease_from_ack",
+  "seed": 2,
+  "title": "Two leaders both serve lease reads",
+  "story": "A drifting clock stretches a lease past the point where a new leader is elected, so both answer reads.",
+  "kind": "linearizability",
+  "faults": 11,
+  "faults_before": 37,
+  "fingerprint": "f75bc384d65db438",
+  "s": "lZJhb4MgEIb_y332AyAi-FeahTChq1HBADbrmv73gSa23eayfbs7njt937srvM5vAZoDDEYFI4_ejVK1PbwU0A6dsTE9kgKOah5yeLiCinJOESsZEbSAvrMaGtBmUBcoYFTvyzOhhJVlyju75BghdCu2bkwIwqIqQHehT-3R-cTZcLGt0bBNbb0Kp5Rapw005eMAxrnA9f8G0KcBohak2khvQlQ-_siSpEX8JrYUJaO7YklFRU3QbnvG0W53RWpU428_KtUwwCNGmeA12bAuuEFFI9NetfGPJCdCCP4nklFSc7yRJ6OevslFiXHFdielIzo53324u7BVam8uOV8tcFP2CKeyNRGaK2jvJjlNIzSppud7nOnFvK-2PRdv6w6zKUWyS2k5LitdbzwZH0y6kXzWZxeNz9ztEw"
+ },
+ {
+  "bug": "vote_not_persisted",
+  "seed": 4116,
+  "title": "Two leaders in one term",
+  "story": "A node votes, loses power before the vote reaches disk, and votes again in the same term for someone else.",
+  "kind": "election_safety",
+  "faults": 5,
+  "faults_before": 37,
+  "fingerprint": "fbc0843678f00f42",
+  "s": "jZHdbsMgDIXfxddcBEian1epJsSGu6ImgIBM7aK8e00iddW0SeXq2PqOObIXeJ8_EwxH-PIZlfNZBYzJpowG3hh8jBZdJoAzOOl5LPK4gM5qJiX6TrY9A2PTBQaCUTtgcLHOlDLqdKbSeYM0YGUPn-Sir-VrPvHsE21Tta_5qmefPMiufoARU9Yx_x2tFU3T_YuKlZZy9tF-e7fxneyFFMTjbd_SpK_Kh7Ic8mCGYQETfVAhTBSKss8_urAGR33bRvGKHjWt-9Vc999LOkaJtFHTFmbXFBSvFDAhnWyoOT-w7Zix8Osd"
+ },
+ {
+  "bug": "stale_snapshot",
+  "seed": 536,
+  "title": "A snapshot rolls a follower backwards",
+  "story": "A delayed, older snapshot arrives after the follower committed more, and it installs it anyway.",
+  "kind": "state_machine_safety",
+  "faults": 35,
+  "faults_before": 50,
+  "fingerprint": "15b655ca1c40d3d4",
+  "s": "lVXbbqMwEP0XP_vB9viaX4ki5AY3QSUGcamajfLvOyQqa3dDSngy-Jy5nhku5G089GSzJf3g61D00bf9sRnIjpJ9XYU44CVQ8u7HejpuL8QPxYgnA0wA3nxUsSQbUvVN7YdQ1MGXoSNXOgM5WMWcpKSs-g9E7hESyUzcd74_4mtsykA2IiVKbnhCrJs-FGPsz3EfyiUDkBkA5riYkV3AJLthCQtCroxSZkQJhi07yTOSTqwtBUuJWEGrl51kASkJQsAiNrerQICcscfg67R3gmvrkvtybOtqj31Ga217ugWGXUoZ1mHXYF2KaQME8pjir9cGCyrAupk4NF38VSYiNwBcu1UyEU4bI8xrznhmwAHT6nWdAWMG3LIEWIblwJ9IILfLpdJ8lX6BAedT9gvYNFHAh7t_VS27pv1WjeDYbZuCtbIqGYxnZX2wYiQXOFrioa-0LlJIbkEluOo9qeB3dFqnHKWdMc9n9lFI2qIdtzw5WVyOM-n-U2Dh62walZDWGQz_0DVjO23jLezollFOBZW73cxvkVwNVRMztjVGu5UDJnKiw77_Fp1WTGshV_wRcIQYWLa4dYxwCjua5snolGme5VtXlYfwUHwWh0Ux-OEBqcemq_408Q7CHxPKDkHhPO1CSk7-q2gmh9yiyGMYyOZyE1Nxbxmd2jifJ3QZan--r1KGD36s4o-P13uAUyEp1s6XxekW7_2M8YUvzKEPKPSNAk3JZzOEboJf_wI"
+ },
+ {
+  "bug": "eager_config",
+  "seed": 567,
+  "title": "Overlapping membership changes split the majority",
+  "story": "A new leader starts a membership change before committing in its own term, with another still in flight.",
+  "kind": "state_machine_safety",
+  "faults": 3,
+  "faults_before": 31,
+  "fingerprint": "8df936f2e1f9be40",
+  "s": "fVDRboMwDPwXP_shQIHCryAUpY3LokEShaRqh_j3OUXqpj3s7ey7s8_e4JKmFfoBSE0U5NXZm5lgRLjOhmxkqkS4qTRnOGygokyMqrarGmam4JLPzFBihacRB4HFyPZPYzX04FWIJhpnYce3uSmEaNu3RmktVwp3CoBgnSYe_0t9rrquPf-nPu288MMF8-XsYWmKshZsoSdXBcKiHtL54xhLEfoNdHBeer9Az0KdfnDWaprV8zWKo4rcNPZPcz-2c1UjBFJaLq8wB-as9OCAKxGHrhu-9u4ihfy6_Rs"
+ },
+ {
+  "bug": "commit_prior_term",
+  "seed": 2179,
+  "title": "Figure 8 of the Raft paper, found by search",
+  "story": "A leader commits an entry from an earlier term by counting copies. A later leader that never saw it overwrites it.",
+  "kind": "state_machine_safety",
+  "faults": 22,
+  "faults_before": 42,
+  "fingerprint": "a4afa039ff6abc9d",
+  "s": "nVTLjqMwEPwXnzn4_eBXogh5wDOxAjYyZpRslH_fJowIiQaJ3Vvbrraqqsu-oY_xa0DlAdWx63yu-uRjqrJLHToWqG69CxnOWYE-7dhO5eGGbK5GqLjBRpMCNX44oxLlmEI1huEaategAp19aGC7TnY4wTLExqES34ulXwhBjVyAyQ3ZpvwrVFNFFF6gfoitza5qnW1cQisgxYxSLneR-q2dCm6oKNBXimM_qT3gghyLAz0el-YeWPrsY3jpZJwJIxbQydn29VxzQsi72sq2LzDGpNZmj1KmFGdY_69SpqURzGzy5YQrsjrf4Mu54ELv83uZLFlfoBTjkm6mYI0VmFAlnomrQVbYlTQqpWFPVxvX2isgO3v5GQ6lDO7tfHisCcbrdomBJKU7hiI5ERqzXZmW4K_AdHMCUlPM9TbpiSTe5gwxUtzs4KwEJ1iLxdU2Du4fggRyCTXsTQa8llNM_k-cyWkpCScQ1rO7TlxnFXF6YYSDiOAyKm-oSbGv-r4Do4DO-Kwn9EP_u_LXzfvs8_xhJaBadQ_b5xr4uQsIGhzoKilR4M53hL9uwt__Ag"
+ },
+ {
+  "bug": "txn_read_at_receipt",
+  "seed": 0,
+  "title": "Read skew from reads answered on arrival",
+  "story": "The leader answers a transaction's reads when it arrives and logs only its appends. Another transaction slips in between.",
+  "kind": "isolation",
+  "faults": 0,
+  "faults_before": 54,
+  "fingerprint": "808b4c2a9beeb098",
+  "s": "XY7BDoIwEET_Zc49qNWE8CvENJWu2lDaphQFCf_uFg4m7mXnTWYnu-A2PgbUDfLkVSJtlM68W7Ix4yrQOks-c-IkcNejK7Jh_xmS_QSvRuajlOdKVgIdzQUFej2pEMuVFPCUUS8wKUQVY4_6IGDGny5hQ07Pe9mBh03r_8yVm4IhpovA9mnPiHrX1huaIDAQma31FTKlPfwOqXNBsw9nh6x0jOQN1i8"
+ },
+ {
+  "bug": "txn_split_apply",
+  "seed": 3,
+  "title": "A transaction seen half done",
+  "story": "Each append is logged as its own entry and the rest wait for the next request, so a reader sees one append without the other.",
+  "kind": "isolation",
+  "faults": 1,
+  "faults_before": 37,
+  "fingerprint": "bded08aa0c223adc",
+  "s": "XVDLDsIgEPyXPXOomqaGX2kMQVktKQXCQ1ub_rsLPTSR0-zsMMywwj2_IvAe0mxF9EYnIb03C9wYPIxGm2h7YfCU2RTYryCTyISu56ZpO1opHUfgpEZpgcGorSpjkHEQxCkMsJHb4IL-Olvvnpr9kBqXMjOY5CycL491LQOLCfgKKjgvvJ-Ak1TlAxe1QiOXw45Ibf_IjZycwr1CoCxiopHSVUxBcabEEVFVxdslDLv448JonCxNjI71U5B6bT8"
+ },
+ {
+  "bug": "vr_skip_recovery",
+  "seed": 0,
+  "title": "VR: a forgetful replica decides a view change",
+  "story": "A replica restarts with an empty log and rejoins without recovery. The next view change picks a log that is missing committed ops.",
+  "kind": "state_machine_safety",
+  "faults": 3,
+  "faults_before": 54,
+  "fingerprint": "81db76abe6c32167",
+  "s": "lU_LbsMwDPsXnX1okj6S_EoxGF6srUYcy5CdoFmQf6_cDR2w23yiRFImN3ifPxP0V1hYp9FFzTjQgrzCm4LBOwxZ6EbBh5l9gdcNTNazoLo-XpqzAuvSCL2I0QRQMLpgy8gm3bTsLDLs6uWqDufu1DT_tlVd21btS8eYsuGsjfewS9Qbsfui8K2tK5F3osW1jAomc9cUS5GjgoAZ-g0sU9QxTtAfJMz8i4vYojfrT155snThz3KXS2RRppOCyJRpIC_JFpY2LAX0JPQzqmBJjXchEqJ9_rJQRi7m_QE"
+ }
+]

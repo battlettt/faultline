@@ -9,6 +9,8 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- worker RPC
 
+import { encode, decode } from './share.js?v=5';
+
 const worker = new Worker(new URL('./worker.js?v=4', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
@@ -907,7 +909,9 @@ async function generate() {
   try {
     sc = withProtocol(await rpc('random', c), c.protocol);
   } catch (err) { showError(err); return; }
+  S.fromSeed = true;
   await runScenario(sc);
+  S.fromSeed = false;
   updateBugNote();
 }
 async function hunt() {
@@ -932,7 +936,9 @@ async function hunt() {
   }
   $('#seed').value = found.seed;
   $('#huntnote').textContent = `Seed ${fmtInt(found.seed)} fails after ${fmtInt(found.seed - from + 1)} tries.`;
+  S.fromSeed = !c.protocol;
   await runScenario(found.scenario);
+  S.fromSeed = false;
   if (S.failT != null) jumpFail();
 }
 async function loadPreset(bug, seed) {
@@ -984,6 +990,12 @@ async function replay() {
 }
 
 function syncHash() {
+  // A run that the seed alone does not reproduce (edited, shrunk, shared) gets a full link.
+  if (!S.fromSeed) {
+    const sc = S.scenario;
+    encode(sc).then((x) => { if (S.scenario === sc) history.replaceState(null, '', '#s=' + x); }).catch(() => {});
+    return;
+  }
   const c = readControls();
   const p = new URLSearchParams();
   p.set('seed', c.seed);
@@ -1117,6 +1129,11 @@ function bind() {
     if (b && !S.busy) loadPreset(b.dataset.bug, +b.dataset.seed);
   };
   $('#compare').onclick = compare;
+  $('#share').onclick = shareLink;
+  $('#gallery').onclick = (e) => {
+    const b = e.target.closest('button[data-g]');
+    if (b) openGallery(+b.dataset.g);
+  };
   $('#mcbtns').onclick = (e) => {
     const b = e.target.closest('button[data-mc]');
     if (b) runMc(b.dataset.mc);
@@ -1255,6 +1272,70 @@ async function start() {
   bind();
   loadSweep();
   loadSearch();
-  await generate();
+  if (p.has('s')) {
+    let sc = null;
+    try { sc = await decode(p.get('s')); } catch { showError(new Error('this share link is damaged')); }
+    if (sc) {
+      $('#seed').value = sc.seed;
+      $('#bug').value = (sc.bugs && sc.bugs[0]) || '';
+      $('#protocol').value = sc.protocol === 'vr' ? 'vr' : '';
+      updateBugNote();
+      await runScenario(sc);
+      if (S.failT != null) jumpFail();
+    }
+  } else await generate();
+  loadGallery();
+}
+
+// ---------------------------------------------------------------- sharing and the gallery
+
+async function shareLink() {
+  if (!S.scenario) return;
+  const url = location.origin + location.pathname + '#s=' + (await encode(S.scenario));
+  history.replaceState(null, '', url);
+  let copied = false;
+  try { await navigator.clipboard.writeText(url); copied = true; } catch { /* the address bar has it */ }
+  $('#replaynote').textContent = `${copied ? 'Copied a link' : 'The address bar now holds a link'} that replays this exact run, faults included (${fmtInt(url.length)} characters).`;
+}
+
+let gallery = [];
+async function loadGallery() {
+  try {
+    const r = await fetch('./gallery.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error();
+    gallery = await r.json();
+  } catch {
+    $('#gallery').closest('.gallerywrap').hidden = true;
+    return;
+  }
+  $('#gallery').innerHTML = gallery.map((g, i) => `<li>
+      <button type="button" data-g="${i}">
+        <span class="gt">${esc(g.title)}</span>
+        <span class="gs">${esc(g.story)}</span>
+        <span class="gm mono">${esc(g.bug)} &middot; ${esc(KIND_NAMES[g.kind] || g.kind)} &middot; ${g.faults_before} to ${g.faults} faults <span class="gv" id="gv${i}">checking</span></span>
+      </button></li>`).join('');
+  // Every entry must still replay to the fingerprint it was published with.
+  for (let i = 0; i < gallery.length; i++) {
+    const g = gallery[i];
+    let ok = false;
+    try { ok = (await rpc('fingerprint', await decode(g.s))).fingerprint === g.fingerprint; } catch { ok = false; }
+    const el = $('#gv' + i);
+    el.textContent = ok ? 'replays exactly' : 'fingerprint changed';
+    el.classList.toggle('bad', !ok);
+  }
+}
+
+async function openGallery(i) {
+  const g = gallery[i];
+  if (!g || S.busy) return;
+  const sc = await decode(g.s);
+  $('#seed').value = sc.seed;
+  $('#bug').value = g.bug;
+  $('#profile').value = '';
+  $('#protocol').value = sc.protocol === 'vr' ? 'vr' : '';
+  updateBugNote();
+  $('#lab').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
+  await runScenario(sc);
+  if (S.failT != null) jumpFail();
 }
 start().catch(showError);

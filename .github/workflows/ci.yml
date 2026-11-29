@@ -29,6 +29,11 @@ jobs:
         run: cargo test --workspace
       - name: determinism (native == wasm == golden)
         run: ./scripts/check-determinism.sh
+      - name: share links round-trip
+        run: |
+          cargo build --release -q --target wasm32-unknown-unknown -p faultline-wasm
+          cp target/wasm32-unknown-unknown/release/faultline_wasm.wasm web/faultline.wasm
+          node scripts/url-roundtrip.mjs
       - name: correct build survives 2,000 seeds
         run: |
           cargo build --release -q -p faultline-cli
