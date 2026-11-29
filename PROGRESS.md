@@ -2,7 +2,7 @@
 
 Pause-safe log for the Faultline build. Read this first when resuming.
 
-Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, done), `docs/superpowers/plans/2026-11-29-faultline-v3.md` (v3, done), `docs/superpowers/plans/2026-11-29-faultline-v4.md` (v4, done), `docs/superpowers/plans/2026-11-29-faultline-v5.md` (v5, done), `docs/superpowers/plans/2026-11-30-faultline-v6.md` (v6, done), `docs/superpowers/plans/2026-11-30-faultline-v7.md` (v7, done), `docs/superpowers/plans/2026-11-30-faultline-v8.md` (v8, done). Design: `docs/design.md`.
+Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, done), `docs/superpowers/plans/2026-11-29-faultline-v3.md` (v3, done), `docs/superpowers/plans/2026-11-29-faultline-v4.md` (v4, done), `docs/superpowers/plans/2026-11-29-faultline-v5.md` (v5, done), `docs/superpowers/plans/2026-11-30-faultline-v6.md` (v6, done), `docs/superpowers/plans/2026-11-30-faultline-v7.md` (v7, done), `docs/superpowers/plans/2026-11-30-faultline-v8.md` (v8, done), `docs/superpowers/plans/2026-11-30-faultline-v9.md` (v9, in progress). Design: `docs/design.md`.
 
 ## Current phase
 
@@ -109,8 +109,10 @@ improvement can be named.
 ## Next step
 
 - v8 done (fixed_election_timeout 3,561 / 20,000; Actions 22019d3), plus liveness stories in
-  `explain`, the gallery entry and a design.md refresh for v5 to v8. Next: plan v9 (candidates:
-  a progress check in the model checker; recovery histogram in the lab).
+  `explain`, the gallery entry and a design.md refresh for v5 to v8. Lab recovery histograms (ddb46c9); sweep dispatched for
+  their bins. v9: VR excuse judged against the correct build (committed).
+  Next: dispatch a sweep for v9's numbers (README row, liveness paragraph); push after it lands so
+  Pages redeploys (Actions' own commit does not trigger Pages).
 
 ## Notes
 
