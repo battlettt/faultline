@@ -1,5 +1,5 @@
 {
- "commit": "f29a3c3326f476a79d409cc6df8e28f90977176b",
+ "commit": "77221ad3fbe4c2914550a749284e5d10af03a01b",
  "date": "2026-11-29",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
@@ -34,8 +34,8 @@
    "ops_unknown": 50610,
    "leaders_elected": 146228,
    "protocol": "raft",
-   "wall_seconds": 17.77944002,
-   "events_per_second": 8470336,
+   "wall_seconds": 17.471762074,
+   "events_per_second": 8619499,
    "shrink": [
     {
      "seed": 1064,
@@ -120,8 +120,8 @@
    "ops_unknown": 56926,
    "leaders_elected": 133331,
    "protocol": "raft",
-   "wall_seconds": 14.535970053,
-   "events_per_second": 9238886,
+   "wall_seconds": 14.920491934,
+   "events_per_second": 9000787,
    "shrink": [
     {
      "seed": 4,
@@ -197,8 +197,8 @@
    "ops_unknown": 75754,
    "leaders_elected": 146207,
    "protocol": "raft",
-   "wall_seconds": 16.547585648,
-   "events_per_second": 8905844,
+   "wall_seconds": 16.578640228,
+   "events_per_second": 8889162,
    "shrink": [
     {
      "seed": 2179,
@@ -243,8 +243,8 @@
    "ops_unknown": 47017,
    "leaders_elected": 145893,
    "protocol": "raft",
-   "wall_seconds": 16.777583959,
-   "events_per_second": 8571014,
+   "wall_seconds": 16.87950504,
+   "events_per_second": 8519261,
    "shrink": [
     {
      "seed": 5,
@@ -329,8 +329,8 @@
    "ops_unknown": 48370,
    "leaders_elected": 143190,
    "protocol": "raft",
-   "wall_seconds": 17.727682889,
-   "events_per_second": 7968079,
+   "wall_seconds": 17.389036367,
+   "events_per_second": 8123255,
    "shrink": [
     {
      "seed": 2,
@@ -415,8 +415,8 @@
    "ops_unknown": 51067,
    "leaders_elected": 146009,
    "protocol": "raft",
-   "wall_seconds": 17.279739362,
-   "events_per_second": 8701734,
+   "wall_seconds": 17.695171875,
+   "events_per_second": 8497442,
    "shrink": [
     {
      "seed": 536,
@@ -501,8 +501,8 @@
    "ops_unknown": 50826,
    "leaders_elected": 146077,
    "protocol": "raft",
-   "wall_seconds": 14.685014291,
-   "events_per_second": 10260982,
+   "wall_seconds": 14.744874871,
+   "events_per_second": 10219325,
    "shrink": [
     {
      "seed": 0,
@@ -589,8 +589,8 @@
    "ops_unknown": 56520,
    "leaders_elected": 135433,
    "protocol": "raft",
-   "wall_seconds": 20.264364306,
-   "events_per_second": 8777831,
+   "wall_seconds": 20.010788093,
+   "events_per_second": 8889064,
    "shrink": [
     {
      "seed": 256,
@@ -675,8 +675,8 @@
    "ops_unknown": 50257,
    "leaders_elected": 145575,
    "protocol": "raft",
-   "wall_seconds": 26.386487227,
-   "events_per_second": 6813612,
+   "wall_seconds": 26.706039231,
+   "events_per_second": 6732083,
    "shrink": [
     {
      "seed": 0,
@@ -762,8 +762,8 @@
    "ops_unknown": 53591,
    "leaders_elected": 145342,
    "protocol": "raft",
-   "wall_seconds": 37.720387817,
-   "events_per_second": 5726203,
+   "wall_seconds": 37.383240142,
+   "events_per_second": 5777846,
    "shrink": [
     {
      "seed": 3,
@@ -848,8 +848,8 @@
    "ops_unknown": 47592,
    "leaders_elected": 145686,
    "protocol": "raft",
-   "wall_seconds": 39.560406715,
-   "events_per_second": 4035326,
+   "wall_seconds": 39.931201649,
+   "events_per_second": 3997855,
    "shrink": [
     {
      "seed": 0,
@@ -934,8 +934,8 @@
    "ops_unknown": 68902,
    "leaders_elected": 51736,
    "protocol": "vr",
-   "wall_seconds": 5.130621671,
-   "events_per_second": 9106861,
+   "wall_seconds": 4.829073098,
+   "events_per_second": 9675533,
    "shrink": [
     {
      "seed": 0,
@@ -1021,8 +1021,8 @@
    "ops_unknown": 52510,
    "leaders_elected": 112885,
    "protocol": "raft",
-   "wall_seconds": 14.132352652,
-   "events_per_second": 8558399,
+   "wall_seconds": 14.144218145,
+   "events_per_second": 8551219,
    "shrink": [
     {
      "seed": 2,
@@ -1098,8 +1098,8 @@
    "ops_unknown": 260656,
    "leaders_elected": 65927,
    "protocol": "vr",
-   "wall_seconds": 11.15956914,
-   "events_per_second": 12104919,
+   "wall_seconds": 11.563991606,
+   "events_per_second": 11681579,
    "shrink": [
     {
      "seed": 9112,
@@ -1145,8 +1145,8 @@
    "ops_unknown": 50668,
    "leaders_elected": 154467,
    "protocol": "raft",
-   "wall_seconds": 18.982239386,
-   "events_per_second": 9137015,
+   "wall_seconds": 19.043726895,
+   "events_per_second": 9107514,
    "shrink": [
     {
      "seed": 62,
@@ -1204,85 +1204,171 @@
    "bug": "commit_needs_all",
    "profile": "for_bug",
    "runs": 20000,
-   "failed": 9546,
-   "unknown": 0,
+   "failed": 11769,
+   "unknown": 14,
    "out_of_model": 0,
-   "catch_rate": 0.4773,
+   "catch_rate": 0.58845,
    "by_kind": {
-    "liveness": 9546
+    "liveness": 11769
    },
-   "median_events_to_catch": 8684,
-   "median_sim_ms_to_catch": 15000,
+   "median_events_to_catch": 9808,
+   "median_sim_ms_to_catch": 18000,
    "first_failing_seeds": [
+    0,
     2,
+    3,
+    5,
     7,
     9,
     10,
     11,
     15,
-    19,
-    20,
-    21,
-    23
+    19
    ],
-   "events": 194633259,
-   "ops": 5136557,
-   "ops_completed": 4878901,
-   "ops_unknown": 257656,
+   "events": 231585905,
+   "ops": 6422199,
+   "ops_completed": 6098047,
+   "ops_unknown": 324152,
    "leaders_elected": 152781,
    "protocol": "raft",
-   "wall_seconds": 22.119532601,
-   "events_per_second": 8799157,
+   "wall_seconds": 38.562463029,
+   "events_per_second": 6005474,
    "shrink": [
+    {
+     "seed": 0,
+     "faults_before": 55,
+     "faults_after": 1,
+     "events_before": 12352,
+     "events_after": 7139,
+     "ops_before": 183,
+     "ops_after": 140,
+     "runs": 28
+    },
     {
      "seed": 2,
      "faults_before": 38,
      "faults_after": 1,
-     "events_before": 11424,
-     "events_after": 7078,
-     "ops_before": 183,
-     "ops_after": 150,
+     "events_before": 13160,
+     "events_after": 8110,
+     "ops_before": 189,
+     "ops_after": 153,
+     "runs": 27
+    },
+    {
+     "seed": 3,
+     "faults_before": 38,
+     "faults_after": 1,
+     "events_before": 6723,
+     "events_after": 4399,
+     "ops_before": 155,
+     "ops_after": 187,
+     "runs": 27
+    },
+    {
+     "seed": 5,
+     "faults_before": 61,
+     "faults_after": 1,
+     "events_before": 8682,
+     "events_after": 4619,
+     "ops_before": 160,
+     "ops_after": 156,
      "runs": 27
     },
     {
      "seed": 7,
      "faults_before": 52,
      "faults_after": 1,
-     "events_before": 8011,
-     "events_after": 6474,
-     "ops_before": 154,
-     "ops_after": 147,
-     "runs": 31
-    },
-    {
-     "seed": 9,
-     "faults_before": 34,
-     "faults_after": 1,
-     "events_before": 6278,
-     "events_after": 4222,
-     "ops_before": 211,
-     "ops_after": 152,
+     "events_before": 9277,
+     "events_after": 7169,
+     "ops_before": 160,
+     "ops_after": 149,
      "runs": 27
-    },
+    }
+   ]
+  },
+  {
+   "bug": "vr_view_change_needs_all",
+   "profile": "for_bug",
+   "runs": 20000,
+   "failed": 5788,
+   "unknown": 0,
+   "out_of_model": 12462,
+   "catch_rate": 0.2894,
+   "by_kind": {
+    "liveness": 5788
+   },
+   "median_events_to_catch": 12119,
+   "median_sim_ms_to_catch": 18000,
+   "first_failing_seeds": [
+    1,
+    2,
+    4,
+    6,
+    8,
+    20,
+    22,
+    23,
+    30,
+    31
+   ],
+   "events": 214767545,
+   "ops": 3526832,
+   "ops_completed": 2950303,
+   "ops_unknown": 576529,
+   "leaders_elected": 37394,
+   "protocol": "vr",
+   "wall_seconds": 16.88284354,
+   "events_per_second": 12721052,
+   "shrink": [
     {
-     "seed": 10,
-     "faults_before": 40,
-     "faults_after": 1,
-     "events_before": 7492,
-     "events_after": 4217,
+     "seed": 1,
+     "faults_before": 29,
+     "faults_after": 3,
+     "events_before": 17036,
+     "events_after": 5616,
      "ops_before": 218,
-     "ops_after": 152,
-     "runs": 39
+     "ops_after": 93,
+     "runs": 53
     },
     {
-     "seed": 11,
-     "faults_before": 44,
-     "faults_after": 1,
-     "events_before": 7608,
-     "events_after": 6570,
-     "ops_before": 73,
-     "ops_after": 147,
-     "runs": 31
+     "seed": 2,
+     "faults_before": 27,
+     "faults_after": 2,
+     "events_before": 10772,
+     "events_after": 5961,
+     "ops_before": 116,
+     "ops_after": 162,
+     "runs": 40
+    },
+    {
+     "seed": 4,
+     "faults_before": 35,
+     "faults_after": 3,
+     "events_before": 13773,
+     "events_after": 8143,
+     "ops_before": 233,
+     "ops_after": 198,
+     "runs": 53
+    },
+    {
+     "seed": 6,
+     "faults_before": 25,
+     "faults_after": 2,
+     "events_before": 13582,
+     "events_after": 5428,
+     "ops_before": 158,
+     "ops_after": 177,
+     "runs": 35
+    },
+    {
+     "seed": 8,
+     "faults_before": 34,
+     "faults_after": 3,
+     "events_before": 11397,
+     "events_after": 4411,
+     "ops_before": 128,
+     "ops_after": 110,
+     "runs": 47
     }
    ]
   }
@@ -1306,8 +1392,8 @@
    "ops_unknown": 50826,
    "leaders_elected": 146077,
    "protocol": "raft",
-   "wall_seconds": 17.473330863,
-   "events_per_second": 8623580,
+   "wall_seconds": 17.582703354,
+   "events_per_second": 8569937,
    "shrink": []
   },
   {
@@ -1328,8 +1414,8 @@
    "ops_unknown": 56236,
    "leaders_elected": 135831,
    "protocol": "raft",
-   "wall_seconds": 20.266459252,
-   "events_per_second": 8798771,
+   "wall_seconds": 20.440596702,
+   "events_per_second": 8723812,
    "shrink": []
   },
   {
@@ -1350,8 +1436,8 @@
    "ops_unknown": 51057,
    "leaders_elected": 155136,
    "protocol": "raft",
-   "wall_seconds": 19.416232177,
-   "events_per_second": 8984828,
+   "wall_seconds": 19.277707082,
+   "events_per_second": 9049391,
    "shrink": []
   },
   {
@@ -1372,8 +1458,8 @@
    "ops_unknown": 47630,
    "leaders_elected": 145985,
    "protocol": "raft",
-   "wall_seconds": 18.08733179,
-   "events_per_second": 7964036,
+   "wall_seconds": 18.12452755,
+   "events_per_second": 7947692,
    "shrink": []
   },
   {
@@ -1394,8 +1480,8 @@
    "ops_unknown": 50257,
    "leaders_elected": 145575,
    "protocol": "raft",
-   "wall_seconds": 36.967939292,
-   "events_per_second": 4863330,
+   "wall_seconds": 37.063655141,
+   "events_per_second": 4850770,
    "shrink": []
   },
   {
@@ -1416,8 +1502,8 @@
    "ops_unknown": 261138,
    "leaders_elected": 65858,
    "protocol": "vr",
-   "wall_seconds": 11.077893833,
-   "events_per_second": 12194808,
+   "wall_seconds": 11.195645807,
+   "events_per_second": 12066547,
    "shrink": []
   },
   {
@@ -1438,8 +1524,8 @@
    "ops_unknown": 50697,
    "leaders_elected": 131135,
    "protocol": "raft",
-   "wall_seconds": 17.768567696,
-   "events_per_second": 8441347,
+   "wall_seconds": 17.901650045,
+   "events_per_second": 8378593,
    "shrink": []
   },
   {
@@ -1454,14 +1540,14 @@
    "median_events_to_catch": null,
    "median_sim_ms_to_catch": null,
    "first_failing_seeds": [],
-   "events": 231369441,
-   "ops": 9093102,
-   "ops_completed": 9044372,
-   "ops_unknown": 48730,
+   "events": 280099932,
+   "ops": 11706992,
+   "ops_completed": 11658144,
+   "ops_unknown": 48848,
    "leaders_elected": 152451,
    "protocol": "raft",
-   "wall_seconds": 34.605868512,
-   "events_per_second": 6685844,
+   "wall_seconds": 49.385856458,
+   "events_per_second": 5671662,
    "shrink": []
   },
   {
@@ -1470,20 +1556,20 @@
    "runs": 20000,
    "failed": 0,
    "unknown": 0,
-   "out_of_model": 7271,
+   "out_of_model": 1202,
    "catch_rate": 0.0,
    "by_kind": {},
    "median_events_to_catch": null,
    "median_sim_ms_to_catch": null,
    "first_failing_seeds": [],
-   "events": 189696655,
-   "ops": 3553184,
-   "ops_completed": 3124958,
-   "ops_unknown": 428226,
-   "leaders_elected": 66692,
+   "events": 253861101,
+   "ops": 12121912,
+   "ops_completed": 12040362,
+   "ops_unknown": 81550,
+   "leaders_elected": 108079,
    "protocol": "vr",
-   "wall_seconds": 15.712696009,
-   "events_per_second": 12072826,
+   "wall_seconds": 49.632922506,
+   "events_per_second": 5114772,
    "shrink": []
   }
  ]
