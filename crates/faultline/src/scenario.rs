@@ -351,7 +351,16 @@ impl Scenario {
         let mut down_until = vec![0u64; nodes as usize];
         let mut members: Vec<NodeId> = (0..voters).collect();
         let mut t = rng.range(200_000, 800_000);
-        let kinds = profile.kinds();
+        let mut kinds = profile.kinds();
+        // VR keeps nothing on disk, so its model allows at most f replicas without state at a
+        // time. For VR liveness runs the nemesis respects that: no leader crashes or rolling
+        // restarts, and a crash only while fewer than f others are down or still recovering.
+        let vr_model = profile.settle_us > 0 && profile.protocol == Protocol::Vr;
+        let f_vr = (voters as usize - 1) / 2;
+        let mut stateless_until = vec![0u64; nodes as usize];
+        if vr_model {
+            kinds.retain(|k| !matches!(k, Kind::LeaderCrash | Kind::Rolling));
+        }
         while t < horizon.saturating_sub(500_000) && !kinds.is_empty() {
             let kind = *rng.pick(&kinds).unwrap();
             match kind {
@@ -385,7 +394,14 @@ impl Scenario {
                 }
                 Kind::Crash => {
                     let node = rng.below(nodes as u64) as NodeId;
-                    if down_until[node as usize] < t {
+                    let others = stateless_until
+                        .iter()
+                        .enumerate()
+                        .filter(|&(j, &u)| j != node as usize && u > t)
+                        .count();
+                    let allowed =
+                        !vr_model || (stateless_until[node as usize] < t && others < f_vr);
+                    if down_until[node as usize] < t && allowed {
                         let disk = *rng.pick(&profile.disk_modes).unwrap_or(&DiskMode::Clean);
                         let back = t + if rng.chance_ppm(500_000) {
                             rng.range(5_000, 80_000)
@@ -393,6 +409,7 @@ impl Scenario {
                             rng.range(80_000, 1_500_000)
                         };
                         down_until[node as usize] = back;
+                        stateless_until[node as usize] = back + VR_RECOVERY_US;
                         faults.push(TimedFault {
                             at_us: t,
                             fault: Fault::Crash { node, disk },
@@ -590,6 +607,9 @@ impl Scenario {
         s
     }
 }
+
+/// How long the VR-model nemesis assumes a restarted VR replica needs to recover.
+const VR_RECOVERY_US: u64 = 2_000_000;
 
 /// Quiet time after a `Settle` in the liveness profile.
 pub const LIVENESS_TAIL_US: u64 = 8_000_000;

@@ -88,8 +88,10 @@ improvement can be named.
   first tail (5 s) left a 0.5 s window, which hid 235 stuck runs; the `unknown` rule exposed it.
   VR runs where a majority has no state at the settle are out of model (`Replica::lost_state`,
   `disk_lost`). Planted bug `commit_needs_all` (seed 2): 1,204 of 2,000 locally (1 unknown),
-  liveness only. Correct Raft 0 of 2,000; correct VR 0 of 2,000 with 1,701 out of model.
-  Fingerprints unchanged.
+  liveness only. Correct Raft 0 of 2,000; correct VR 0 of 2,000 with 1,701 out of model under
+  Raft's nemesis, so VR liveness runs now use a nemesis inside VR's model (no leader crashes or
+  rolling restarts; a crash only while fewer than f others are down or within 2 s of restarting):
+  129 of 2,000 out of model, 0 failed. Fingerprints unchanged.
 
 - Phase 2: model-checker levels wider than 20,000 states are rebuilt from the parent table
   (`Frontier`), not held: stale_snapshot 3.26 GB to 167 MB at the same speed; mc default 40M.
@@ -102,8 +104,6 @@ improvement can be named.
   limits, "15 million no longer fit" goes.
 - Dispatch the sweep for the liveness rows (Raft, VR, commit_needs_all at 20,000); README table
   row; Build 02 card (16 of 16).
-- A VR-aware nemesis (at most f replicas without state at a time) so VR liveness is tested on
-  more than 15% of runs.
 - v5 Phase 3: joint consensus write-up (old binary repro: seeds 9, 14, 19 at 13.7%).
 
 ## Notes

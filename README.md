@@ -148,12 +148,15 @@ The lab's Replay button does the same check in your browser.
   the settle itself.
 
   On the same 2,000 liveness schedules, correct Raft recovers every time and completes 1,164,389
-  operations. Correct VR never stalls when a majority of its replicas still holds its state at the
-  settle (299 runs). In the other 1,701 (85%), crashes during the 10 seconds of faults have already
-  wiped a majority, and VR, which keeps nothing on disk, cannot recover from that by design. Those
-  runs count as outside VR's fault model, judged from the state at the settle, so a recovery bug
-  cannot hide behind the excuse; but it also means this nemesis tests VR's liveness on only 15%
-  of its runs.
+  operations. VR keeps nothing on disk, so its model allows at most f replicas without state at
+  a time; under Raft's nemesis, which crashes servers far more often, 1,701 of 2,000 VR runs (85%)
+  had already lost a majority by the settle and could not recover by design. So for VR the
+  liveness profile uses a nemesis that respects VR's model: no leader crashes or rolling restarts,
+  and a crash only while fewer than f other replicas are down or within 2 s of restarting.
+  Partitions and loss can still stretch a recovery past that, so 129 of 2,000 runs (6.5%) still
+  end with a majority stateless; they count as outside VR's model, judged from the state at the
+  settle, so a recovery bug cannot hide behind the excuse. Correct VR recovers in all of the other
+  1,871 and completes 1,200,316 operations.
 
 ### Shrinker
 
@@ -353,9 +356,9 @@ story, step by step with a link that replays it: [`docs/case-study.md`](docs/cas
   VR's model.
 - **Liveness is checked after the faults end, not during them.** A cluster that stalls under
   continuing faults but recovers once they stop passes. The grace period (3 s) and tail (8 s) are
-  fixed; a protocol that takes longer to recover would be reported as stuck. The nemesis is
-  Raft's: it crashes servers far more often than VR's model of at most f failed replicas at a
-  time allows, so most VR liveness runs end outside that model.
+  fixed; a protocol that takes longer to recover would be reported as stuck. VR's liveness runs
+  use a gentler crash schedule than Raft's (see above), so the two protocols' liveness numbers
+  are not measured under the same faults.
 - **Fingerprints are blessed on macOS arm64** and checked on Linux x86_64 in CI. Other platforms are
   not tested.
 
