@@ -3,3 +3,4 @@ web/pkg/
 *.wasm
 .DS_Store
 web/sweep.json
+web/mc.json

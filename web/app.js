@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=11', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=12', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1070,16 +1070,31 @@ async function loadSweep() {
     $('#rates').hidden = true;
     return;
   }
+  // The model checker's results, if the mc workflow has run: shortest trace per bug.
+  let mc = {};
+  try {
+    const r = await fetch('./mc.json', { cache: 'no-cache' });
+    if (r.ok) {
+      for (const b of (await r.json()).bugs) {
+        const v = b.report.violation;
+        if (v && !(b.bug in mc)) mc[b.bug] = v.trace.length;
+      }
+    }
+  } catch { mc = {}; }
+  const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
   const runs = d.bugs[0] ? d.bugs[0].runs : 0;
-  $('#sweepnote').textContent = `${fmtInt(runs)} random seeds per bug, run in ${d.runner} on ${d.date}. Click a seed to load it.`;
+  $('#sweepnote').textContent = `${fmtInt(runs)} random seeds per bug, run in ${d.runner} on ${d.date}. Shrunk: faults before and after, median of the first five failures. Model checker: steps in its shortest trace, where a bound reaches the bug. Click a seed to load it.`;
   const rows = d.bugs.map((b) => {
     const kinds = Object.keys(b.by_kind).map((k) => KIND_NAMES[k] || k).join(', ') || '-';
     const seed = b.first_failing_seeds[0];
     const pct = (b.catch_rate * 100);
-    return `<tr><td>${esc(b.bug)}</td><td>${pct >= 1 ? pct.toFixed(1) : pct.toFixed(2)}% <span class="hint">(${fmtInt(b.failed)})</span></td><td>${esc(kinds)}${seed != null ? ` <button type="button" data-preset="${esc(b.bug)}:${seed}">seed ${seed}</button>` : ''}</td></tr>`;
+    const sh = b.shrink || [];
+    const shrunk = sh.length ? `${median(sh.map((s) => s.faults_before))} to ${median(sh.map((s) => s.faults_after))}` : '-';
+    const steps = b.bug in mc ? `${mc[b.bug]} steps` : '-';
+    return `<tr><td>${esc(b.bug)}</td><td>${pct >= 1 ? pct.toFixed(1) : pct.toFixed(pct >= 0.01 ? 2 : 3)}% <span class="hint">(${fmtInt(b.failed)})</span></td><td>${esc(kinds)}${seed != null ? ` <button type="button" data-preset="${esc(b.bug)}:${seed}">seed ${seed}</button>` : ''}</td><td>${shrunk}</td><td>${steps}</td></tr>`;
   });
   for (const c of d.correct) {
-    rows.push(`<tr class="correct"><td>correct, ${esc(c.profile)}</td><td>${fmtInt(c.failed)} of ${fmtInt(c.runs)}</td><td>${c.failed ? 'failures' : 'no violation'}</td></tr>`);
+    rows.push(`<tr class="correct"><td>correct, ${esc(c.profile)}</td><td>${fmtInt(c.failed)} of ${fmtInt(c.runs)}</td><td>${c.failed ? 'failures' : 'no violation'}</td><td></td><td></td></tr>`);
   }
   $('#rates tbody').innerHTML = rows.join('');
 }

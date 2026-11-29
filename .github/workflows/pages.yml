@@ -28,6 +28,7 @@ jobs:
           cp target/wasm32-unknown-unknown/release/faultline_wasm.wasm web/faultline.wasm
           cp docs/results/sweep.json web/sweep.json 2>/dev/null || true
           cp docs/results/search.json web/search.json 2>/dev/null || true
+          cp docs/results/mc.json web/mc.json 2>/dev/null || true
           ls -la web
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -296,13 +296,17 @@ input[type="number"] { font-family: var(--mono); }
 .gallerywrap { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line); }
 .gallerywrap h2 { margin-bottom: 4px; }
 .gallery { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
-.gallery button { width: 100%; height: 100%; text-align: left; display: grid; gap: 6px; align-content: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: none; font: inherit; color: inherit; cursor: pointer; }
+.gallery button { width: 100%; height: 100%; text-align: left; white-space: normal; display: grid; gap: 6px; align-content: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: none; font: inherit; color: inherit; cursor: pointer; }
 .gallery button:hover { border-color: var(--ink2); }
 .gallery .gt { font-weight: 600; color: var(--ink); }
 .gallery .gs { color: var(--ink2); font-size: 13px; }
 .gallery .gm { color: var(--muted); font-size: 11.5px; }
 .gallery .gv { color: var(--ink2); }
 .gallery .gv.bad { color: var(--fault); }
+.aboutgrid.one { grid-template-columns: minmax(0, 1fr); }
+.aboutgrid.one p { max-width: 78ch; }
+.resultswrap { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line); }
+.resultswrap .hint { max-width: 78ch; }
 .aboutgrid.second { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line); }
 .mcbtns { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
 .mcbtns button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
@@ -311,7 +315,10 @@ input[type="number"] { font-family: var(--mono); }
 .rates b { font-weight: 600; color: var(--ink); }
 .rates { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
 .rates th { text-align: left; font-weight: 400; color: var(--muted); font-size: 11.5px; border-bottom: 1px solid var(--line); padding: 4px 0; }
-.rates td { padding: 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rates td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rates th { padding-right: 10px; }
+.ratescroll { overflow-x: auto; }
+.ratescroll .rates td:nth-child(4), .ratescroll .rates td:nth-child(5) { font-family: var(--mono); white-space: nowrap; }
 .rates td:first-child { font-family: var(--mono); font-size: 12px; }
 .rates td:nth-child(2) { font-family: var(--mono); }
 .rates button { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }

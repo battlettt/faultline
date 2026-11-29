@@ -263,6 +263,9 @@ quorum that can finish recovery: it stays safe and stops serving, where Raft rec
 
 - **Share links**: the whole scenario, packed with deflate into the URL fragment, replays the run
   exactly; the lab checks the fingerprint. The longest of 50 test scenarios is 1,071 characters.
+- **Results**: one row per planted bug, read from the workflows' JSON alone (no number typed by
+  hand): the random catch rate, the detector, a seed to load, the median shrink, and the model
+  checker's shortest trace where a bound reaches the bug.
 - **Gallery**: one shrunk failure per planted bug, each verified against its fingerprint on load.
 - **Why it broke**: for a failing run, a numbered story of at most 15 beats (the faults, every
   leader or primary change, the operations the checker names and the violation). Clicking a beat

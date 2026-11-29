@@ -49,17 +49,17 @@ from the JSON files the workflows already write.
   as in the Raft paper section 6; commit and elections need both majorities while joint.
 - [x] Planted bug `joint_single_majority` (counts only the new majority while joint). Pinned seed;
   model checker finds it on 3 to 4 nodes.
-- [ ] Profile `joint`; sweep; README; lab.
+- [x] Profile `joint`; sweep; README; lab.
 
 ### Phase 3: Coverage-guided search for VR
 
-- [ ] Coverage features for VR (status changes, view moves, recovery rounds, normal-view gaps).
+- [x] Coverage features for VR (status changes, view moves, recovery rounds, normal-view gaps).
 - [ ] `faultline hunt --protocol vr` against `vr_truncate_on_prepare` (1 in 20,000 at random):
   does guidance find it sooner? Publish the honest result in `search.json`.
 
 ### Phase 4: Report pages
 
-- [ ] The lab gains a "Results" view rendered from `sweep.json`, `mc.json` and `search.json`:
+- [x] The lab gains a "Results" view rendered from `sweep.json`, `mc.json` and `search.json`:
   one row per bug with its detector, rate, shrink sizes and a link to its gallery run.
 - [ ] README links to it; card if a figure changes.
 
