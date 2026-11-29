@@ -48,9 +48,9 @@ The two liveness bugs run the `liveness` profile: 10 seconds of faults, then an 
 tail (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
 `vr_view_change_needs_all` had 12,462 runs outside VR's model.
 
-**The correct build: 0 violations in 180,000 runs** (20,000 seeds on each of the mixed,
-membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness and VR
-liveness profiles), 0 unknown verdicts. Getting there
+**The correct build: 0 violations in 200,000 runs** (20,000 seeds on each of the mixed,
+membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
+liveness with PreVote and VR liveness profiles), 0 unknown verdicts. Getting there
 took one real fix: see "The sweep found a bug in my VR" below.
 
 Speed: about 5.9 million simulated events per second on one laptop core, 8 to 10 million per
@@ -172,6 +172,19 @@ The lab's Replay button does the same check in your browser.
   liveness check alone in 5,788 of 20,000 runs (28.9%); the bug also strands replicas in recovery
   during the faults, so 12,462 of its runs end excused. [`docs/liveness.md`](docs/liveness.md)
   covers the design, a mistake in the first version, and the limits.
+
+  How fast it comes back, measured from the settle to the first completion of an op called after
+  it (20,000 runs each, milliseconds):
+
+  | | p50 | p90 | p99 | max |
+  |---|---|---|---|---|
+  | Raft | 58.5 | 535.9 | 836.7 | 1,557.9 |
+  | Raft with PreVote | 54.1 | 527.2 | 730.3 | 1,505.1 |
+  | VR (18,798 in model) | 57.1 | 518.1 | 982.7 | 1,384.5 |
+
+  Every run inside the model came back well within the 3 second grace period. PreVote trims the
+  tail (p99 730 ms against 837 ms), consistent with a rejoining server no longer deposing a
+  working leader.
 
 ### Shrinker
 

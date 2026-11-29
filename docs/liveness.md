@@ -78,12 +78,35 @@ stateless by the settle, and those runs are excused too. `vr_view_change_needs_a
 that in 12,462 of its 20,000 runs. It is still caught 5,788 times, but the excuse hides some of its
 damage. The README says so.
 
+## How fast it comes back
+
+Passing says the cluster recovered within the grace period, not how fast. Since v7 every run
+reports `recovery_us`: the time from the settle to the first completion of an op called at or
+after it. An op called before the settle that happens to return just after it does not count,
+and a run in which nothing called after the settle completed has no recovery time rather than a
+time of zero. Over 20,000 runs each, in milliseconds:
+
+| | p50 | p90 | p99 | max |
+|---|---|---|---|---|
+| Raft | 58.5 | 535.9 | 836.7 | 1,557.9 |
+| Raft with PreVote | 54.1 | 527.2 | 730.3 | 1,505.1 |
+| VR (18,798 in model) | 57.1 | 518.1 | 982.7 | 1,384.5 |
+
+The jump from p50 to p90 most likely separates clusters whose leader survived the faults from
+those that first had to time out and elect a new one; I have not split the runs to confirm it. The slowest run of all three took 1.56 seconds,
+about half the grace period, so the 3 second grace is not hiding slow recoveries.
+
+The metric is deliberately simple, and that has a cost: it counts any completed op, including a
+read. With `commit_needs_all`, 14,338 runs record a recovery time but 11,769 still fail the check,
+because some ops complete before the stall that strands the rest. Recovery time says when the
+first answer came back, not that the cluster stayed up.
+
 ## What it does not check
 
 - Progress during the faults. A cluster that stalls under continuing faults but recovers once they
   stop passes.
-- How fast recovery is, beyond the fixed 3 second grace period. A protocol that needs longer would
-  be reported as stuck.
+- Recovery slower than the fixed 3 second grace period. A protocol that needs longer would be
+  reported as stuck; the measured times above are well inside it.
 - Raft and VR liveness are not measured under the same faults, because VR's runs use the gentler
   schedule above.
 
@@ -92,6 +115,7 @@ damage. The README says so.
 ```bash
 faultline sweep --seeds 0..2000 --profile liveness
 faultline sweep --seeds 0..2000 --profile liveness --protocol vr
+faultline sweep --seeds 0..2000 --profile liveness_prevote
 faultline sweep --seeds 0..2000 --bug commit_needs_all
 faultline shrink --seed 0 --bug commit_needs_all
 ```

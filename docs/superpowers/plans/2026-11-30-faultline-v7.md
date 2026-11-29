@@ -28,7 +28,7 @@ with and without PreVote and VR can be compared on recovery time; the lab marks 
 ### Phase 2: Comparison
 
 - [x] Profile `liveness_prevote`. Local 2,000 seeds each: Raft, Raft with PreVote, VR.
-- [ ] Actions 20,000 each; `docs/liveness.md` section "How fast it comes back"; README.
+- [x] Actions 20,000 each; `docs/liveness.md` section "How fast it comes back"; README.
 
 ### Phase 3: Lab
 
