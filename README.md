@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Sixteen bugs that real systems have shipped are planted behind switches. Turn one on, let the
+Seventeen bugs that real systems have shipped are planted behind switches. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -155,8 +155,12 @@ The lab's Replay button does the same check in your browser.
   and a crash only while fewer than f other replicas are down or within 2 s of restarting.
   Partitions and loss can still stretch a recovery past that, so 129 of 2,000 runs (6.5%) still
   end with a majority stateless; they count as outside VR's model, judged from the state at the
-  settle, so a recovery bug cannot hide behind the excuse. Correct VR recovers in all of the other
-  1,871 and completes 1,200,316 operations.
+  settle. A replica that could recover after the settle and does not is never excused, but a bug
+  that leaves more replicas stateless before the settle can be. Correct VR recovers in all of the
+  other 1,871 and completes 1,200,316 operations. `vr_view_change_needs_all`, VR's counterpart of
+  `commit_needs_all` (a new primary waits for every replica's DoViewChange), is caught by the
+  liveness check alone in 588 of 2,000 local runs (29.4%); the bug also strands replicas in
+  recovery during the faults, so 1,239 of its runs end excused.
 
 ### Shrinker
 

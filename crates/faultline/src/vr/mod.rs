@@ -389,7 +389,12 @@ impl VrReplica {
             return;
         }
         self.dvc.insert(from, (last_normal, log, commit));
-        if self.dvc.len() < self.f() + 1 || !self.dvc.contains_key(&self.id) {
+        let need = if self.cfg.bugs.has(Bug::VrViewChangeNeedsAll) {
+            self.members.len()
+        } else {
+            self.f() + 1
+        };
+        if self.dvc.len() < need || !self.dvc.contains_key(&self.id) {
             return;
         }
         // The log of the replica that was normal most recently, then the longest.

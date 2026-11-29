@@ -92,6 +92,9 @@ improvement can be named.
   Raft's nemesis, so VR liveness runs now use a nemesis inside VR's model (no leader crashes or
   rolling restarts; a crash only while fewer than f others are down or within 2 s of restarting):
   129 of 2,000 out of model, 0 failed. Fingerprints unchanged.
+- `vr_view_change_needs_all` (seed 1): a new VR primary waits for every DoViewChange. 588 of
+  2,000 locally, liveness only, 1,239 excused (the bug strands replicas before the settle);
+  shrinks 29 to 3 faults. Seventeen planted bugs.
 
 - Phase 2: model-checker levels wider than 20,000 states are rebuilt from the parent table
   (`Frontier`), not held: stale_snapshot 3.26 GB to 167 MB at the same speed; mc default 40M.
@@ -103,7 +106,7 @@ improvement can be named.
 - Pull mc 46263942824 (correct builds at 40M with the compact frontier): README text, honest
   limits, "15 million no longer fit" goes.
 - Dispatch the sweep for the liveness rows (Raft, VR, commit_needs_all at 20,000); README table
-  row; Build 02 card (16 of 16).
+  row; Build 02 card (17 of 17).
 - v5 Phase 3: joint consensus write-up (old binary repro: seeds 9, 14, 19 at 13.7%).
 
 ## Notes

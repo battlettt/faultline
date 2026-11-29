@@ -174,5 +174,16 @@
   "faults_before": 38,
   "fingerprint": "3c16aa7f4d903ba2",
   "s": "XU7LCsIwEPyXOedgBVH6K0VCbFYNzaOkibaW_rubFim4p9l5MTNu-TGgbtAG50ySnkgPUlmLq0BrDfnEciVwV9kW2MxQSeZCHrYT0OHtWak40hmvUWOglCxhYeYZovkEv0Uuv0hH09br1ChDv2pnAU8J9QwdQy_73qEu7XnHxa3JqmlfwKTxf-TCTUETfyeBSEpLxy_vWjFPpBGCRxJvPQq8QqJYzMsX"
+ },
+ {
+  "bug": "vr_view_change_needs_all",
+  "seed": 1,
+  "title": "VR: a view change that waits for everyone",
+  "story": "The new primary waits to hear from every replica before it takes over. One replica stays down after the faults end, so the view change never finishes and nothing is served again.",
+  "kind": "liveness",
+  "faults": 3,
+  "faults_before": 29,
+  "fingerprint": "f91828a3cd942d13",
+  "s": "XVBJbsMwDPwLzzp4S9H4K4YhKBYbC5FFQ4sT1_DfS8VoUlSnEcnhzHCDS7oGaDtYvFwM3uUwKndF6RB1kMpa6AUM1qCLPFYK-FLJZthtoKJMjOrzqarPlYCrpzTnVleKSjS96ApR98y_GaehhVn5aKIhB7t4sU9FUXw0jQBtwo2HInknkwurG1DDizt4FUb-OtIIbfVnQVkcjzfQ3bH6WzBgjBZh58pI3nyTOxifv4wbrkeqST0kZe_nmjUwQruB9jTLeZ6gzbvTG-dhjVatb30uGvevuB9uc0YBs6dIA1l2tXjO4VFpOT3DHJgd44MbgQ__tLRQRJ_J-w8"
  }
 ]

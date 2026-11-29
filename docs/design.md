@@ -175,6 +175,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `joint_single_majority` | while joint, only the new majority is counted | two leaders in one term, or split majority |
 | `vr_skip_recovery` | a restarted VR replica rejoins its old view without recovery | divergent apply; leader completeness in the model checker |
 | `commit_needs_all` | the leader commits only what every voter holds | liveness only |
+| `vr_view_change_needs_all` | a new VR primary waits for every replica's DoViewChange | liveness only |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
 
 ## Shrinking

@@ -38,6 +38,8 @@ const finds = [
     'A replica restarts with an empty log and rejoins without recovery. The next view change picks a log that is missing committed ops.'],
   ['commit_needs_all', 2, 'Safe, and stuck for good',
     'The leader waits for every voter before it commits. The faults end with one server still down, and from then on no write ever completes. Every safety check passes; only the liveness check fails.'],
+  ['vr_view_change_needs_all', 1, 'VR: a view change that waits for everyone',
+    'The new primary waits to hear from every replica before it takes over. One replica stays down after the faults end, so the view change never finishes and nothing is served again.'],
 ];
 const out = [];
 for (const [bug, seed, title, story] of finds) {

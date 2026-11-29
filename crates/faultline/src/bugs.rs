@@ -50,10 +50,13 @@ pub enum Bug {
     /// The leader commits only what every voter holds, not a majority. Every commit is still
     /// safe, but one server down stops all progress: a liveness bug, invisible to safety checks.
     CommitNeedsAll,
+    /// VR: a new primary waits for a DoViewChange from every replica, not f + 1. Safe, and stuck
+    /// whenever a view change starts with one replica down: VR's counterpart of `CommitNeedsAll`.
+    VrViewChangeNeedsAll,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 16] = [
+    pub const ALL: [Bug; 17] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -70,6 +73,7 @@ impl Bug {
         Bug::VrTruncateOnPrepare,
         Bug::JointSingleMajority,
         Bug::CommitNeedsAll,
+        Bug::VrViewChangeNeedsAll,
     ];
 
     pub fn name(self) -> &'static str {
@@ -90,6 +94,7 @@ impl Bug {
             Bug::VrSkipRecovery => "vr_skip_recovery",
             Bug::JointSingleMajority => "joint_single_majority",
             Bug::CommitNeedsAll => "commit_needs_all",
+            Bug::VrViewChangeNeedsAll => "vr_view_change_needs_all",
         }
     }
 

@@ -181,7 +181,7 @@
     <div>
       <h2>What this is</h2>
       <p>A Raft key-value store and a second protocol, Viewstamped Replication, written from scratch in Rust and run inside a deterministic simulator that owns the network, the disks and every clock. The nemesis partitions, drops, delays, duplicates and reorders messages, crashes nodes with or without their unsynced writes, and skews clocks. Afterwards a linearizability checker searches for any legal order of the observed history. Same seed, same run: the fingerprint above is a hash of every event, and the browser computes the same one as the native build.</p>
-      <p>Sixteen bugs are planted behind switches. Most are mistakes real systems have shipped; one is a bug the sweep found in Faultline's own VR. Turn one on, let the nemesis loose, and watch the checker catch it, then shrink the failure to a handful of faults.</p>
+      <p>Seventeen bugs are planted behind switches. Most are mistakes real systems have shipped; one is a bug the sweep found in Faultline's own VR. Turn one on, let the nemesis loose, and watch the checker catch it, then shrink the failure to a handful of faults.</p>
     </div>
   </div>
   <div class="resultswrap">

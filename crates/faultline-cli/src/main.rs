@@ -29,7 +29,7 @@ BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_rea
           lease_from_ack stale_snapshot no_dedup eager_config
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
           prevote_as_vote vr_truncate_on_prepare joint_single_majority
-          commit_needs_all";
+          commit_needs_all vr_view_change_needs_all";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()

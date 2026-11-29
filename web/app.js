@@ -48,13 +48,14 @@ const BUGS = {
   vr_truncate_on_prepare: 'Viewstamped Replication: Faultline\'s own bug, as first written. A replica that missed a view change cuts its log to its commit number and calls itself current. The next view change can then prefer that short log. The sweep found it once in 20,000 runs.',
   joint_single_majority: 'Joint consensus counted with one majority: while a change from C(old) to C(new) is in progress, the leader counts only the new majority. When the two sets share too little, a majority of the new set can commit what the old set never saw.',
   commit_needs_all: 'A liveness bug: the leader commits only what every voter holds, not a majority. Nothing it commits is ever wrong, so no safety check fires. But once one server stays down, nothing commits again and every write hangs. Only the liveness check, which heals the faults and then demands progress, sees it.',
+  vr_view_change_needs_all: 'A VR liveness bug: a new primary waits for a DoViewChange from every replica instead of a majority. Nothing it decides is wrong, but a view change that starts with one replica down never finishes, and the cluster stops serving.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
 // One seed per bug that the nemesis is known to catch; pinned by a regression test in the repo.
 const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
-  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2],
+  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1],
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
 const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety', leader_completeness: 'Leader completeness', liveness: 'Liveness' };

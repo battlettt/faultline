@@ -759,6 +759,10 @@ impl FaultProfile {
                 Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
                 Bug::PrevoteAsVote => p.prevote = true,
                 Bug::CommitNeedsAll => p.settle_us = LIVENESS_TAIL_US,
+                Bug::VrViewChangeNeedsAll => {
+                    p.settle_us = LIVENESS_TAIL_US;
+                    p.protocol = Protocol::Vr;
+                }
                 Bug::JointSingleMajority => {
                     p.membership = true;
                     p.joint = true;
