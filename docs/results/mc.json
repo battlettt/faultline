@@ -1,5 +1,5 @@
 {
- "commit": "2dc4152812ea285187c7a27c55c39a5b53ec6249",
+ "commit": "32319f10588659b3ea474c7658fe247c953f4c4a",
  "date": "2026-11-29",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
@@ -44,7 +44,7 @@
      ]
     }
    },
-   "seconds": 0.029821456
+   "seconds": 0.024422803
   },
   {
    "bug": "ack_before_fsync",
@@ -64,7 +64,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 96,
+   "peak_rss_mb": 98,
    "report": {
     "complete": true,
     "depth": 13,
@@ -91,7 +91,7 @@
      ]
     }
    },
-   "seconds": 0.553688961
+   "seconds": 0.452206882
   },
   {
    "bug": "commit_prior_term",
@@ -111,7 +111,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 543,
+   "peak_rss_mb": 558,
    "report": {
     "complete": true,
     "depth": 42,
@@ -167,7 +167,7 @@
      ]
     }
    },
-   "seconds": 9.63510998
+   "seconds": 8.210016465
   },
   {
    "bug": "stale_snapshot",
@@ -187,7 +187,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 3185,
+   "peak_rss_mb": 3261,
    "report": {
     "complete": true,
     "depth": 24,
@@ -225,7 +225,7 @@
      ]
     }
    },
-   "seconds": 35.810920046
+   "seconds": 30.092994147
   },
   {
    "bug": "prevote_as_vote",
@@ -268,7 +268,7 @@
      ]
     }
    },
-   "seconds": 0.006451205
+   "seconds": 0.00518039
   },
   {
    "bug": "vote_not_persisted",
@@ -289,7 +289,7 @@
     "proposals": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 206,
+   "peak_rss_mb": 210,
    "report": {
     "complete": true,
     "depth": 13,
@@ -316,7 +316,7 @@
      ]
     }
    },
-   "seconds": 1.487987319
+   "seconds": 1.222282999
   },
   {
    "bug": "vr_skip_recovery",
@@ -357,7 +357,7 @@
      ]
     }
    },
-   "seconds": 0.006236479
+   "seconds": 0.005090003
   },
   {
    "bug": "vr_truncate_on_prepare",
@@ -412,7 +412,58 @@
      ]
     }
    },
-   "seconds": 14.575739592
+   "seconds": 12.294981224
+  },
+  {
+   "bug": "joint_single_majority",
+   "config": {
+    "bugs": [
+     "joint_single_majority"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "joint": true,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 2000000,
+    "max_term": 2,
+    "nodes": 4,
+    "proposals": 1,
+    "reconfigs": 1,
+    "snapshot_threshold": 2,
+    "voters": 3
+   },
+   "peak_rss_mb": 13,
+   "report": {
+    "complete": true,
+    "depth": 14,
+    "pruned": 16619,
+    "states": 5527,
+    "transitions": 33098,
+    "violation": {
+     "detail": "n0 applied a different entry at index 2 than another node did",
+     "kind": "state_machine_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n1: Append t1 [1..1] commit 0",
+      "deliver n0 to n2: Append t1 [1..1] commit 0",
+      "deliver n1 to n0: Ack t1 match 1",
+      "deliver n2 to n0: Ack t1 match 1",
+      "n1 times out and campaigns for term 2",
+      "deliver n1 to n0: RequestVote t2 last 1@t1",
+      "deliver n1 to n2: RequestVote t2 last 1@t1",
+      "deliver n2 to n1: Vote t2 granted",
+      "deliver n1 to n2: Append t2 [2..2] commit 0",
+      "deliver n2 to n1: Ack t2 match 2",
+      "n0 proposes the voter set {n0}"
+     ]
+    }
+   },
+   "seconds": 0.055937974
   }
  ],
  "correct": [
@@ -432,7 +483,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 9096,
+   "peak_rss_mb": 9316,
    "report": {
     "complete": false,
     "depth": 21,
@@ -441,7 +492,7 @@
     "transitions": 32564108,
     "violation": null
    },
-   "seconds": 93.129112904
+   "seconds": 81.137650705
   },
   {
    "bug": null,
@@ -459,7 +510,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 5971,
+   "peak_rss_mb": 6141,
    "report": {
     "complete": false,
     "depth": 47,
@@ -468,7 +519,7 @@
     "transitions": 29530001,
     "violation": null
    },
-   "seconds": 142.346079565
+   "seconds": 128.007398269
   },
   {
    "bug": null,
@@ -486,7 +537,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 8153,
+   "peak_rss_mb": 8347,
    "report": {
     "complete": false,
     "depth": 26,
@@ -495,7 +546,7 @@
     "transitions": 33430798,
     "violation": null
    },
-   "seconds": 102.399432089
+   "seconds": 90.92931672899999
   },
   {
    "bug": null,
@@ -514,7 +565,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 9056,
+   "peak_rss_mb": 9281,
    "report": {
     "complete": false,
     "depth": 25,
@@ -523,7 +574,7 @@
     "transitions": 39859960,
     "violation": null
    },
-   "seconds": 114.439524706
+   "seconds": 99.836536069
   },
   {
    "bug": null,
@@ -551,7 +602,7 @@
     "transitions": 35035707,
     "violation": null
    },
-   "seconds": 112.292233555
+   "seconds": 105.317146769
   },
   {
    "bug": null,
@@ -579,7 +630,37 @@
     "transitions": 35810150,
     "violation": null
    },
-   "seconds": 75.869295709
+   "seconds": 77.884935904
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "joint": true,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 8000000,
+    "max_term": 2,
+    "nodes": 4,
+    "proposals": 1,
+    "reconfigs": 1,
+    "snapshot_threshold": 2,
+    "voters": 3
+   },
+   "peak_rss_mb": 800,
+   "report": {
+    "complete": true,
+    "depth": 64,
+    "pruned": 2461303,
+    "states": 2334207,
+    "transitions": 10374223,
+    "violation": null
+   },
+   "seconds": 51.286859453
   }
  ]
 }
