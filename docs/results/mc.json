@@ -1,6 +1,6 @@
 {
- "commit": "067499fca7f95f7e7b3e502ab40603b1ed133e97",
- "date": "2026-11-28",
+ "commit": "2dc4152812ea285187c7a27c55c39a5b53ec6249",
+ "date": "2026-11-29",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
   {
@@ -21,6 +21,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
+   "peak_rss_mb": 9,
    "report": {
     "complete": true,
     "depth": 9,
@@ -43,7 +44,7 @@
      ]
     }
    },
-   "seconds": 0.041156369
+   "seconds": 0.029821456
   },
   {
    "bug": "ack_before_fsync",
@@ -63,6 +64,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
+   "peak_rss_mb": 96,
    "report": {
     "complete": true,
     "depth": 13,
@@ -89,7 +91,7 @@
      ]
     }
    },
-   "seconds": 0.733370992
+   "seconds": 0.553688961
   },
   {
    "bug": "commit_prior_term",
@@ -109,6 +111,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
+   "peak_rss_mb": 543,
    "report": {
     "complete": true,
     "depth": 42,
@@ -164,7 +167,7 @@
      ]
     }
    },
-   "seconds": 11.291600885
+   "seconds": 9.63510998
   },
   {
    "bug": "stale_snapshot",
@@ -184,6 +187,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
+   "peak_rss_mb": 3185,
    "report": {
     "complete": true,
     "depth": 24,
@@ -221,7 +225,194 @@
      ]
     }
    },
-   "seconds": 41.611317204
+   "seconds": 35.810920046
+  },
+  {
+   "bug": "prevote_as_vote",
+   "config": {
+    "bugs": [
+     "prevote_as_vote"
+    ],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 2000000,
+    "max_term": 1,
+    "nodes": 3,
+    "prevote": true,
+    "proposals": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 3,
+   "report": {
+    "complete": true,
+    "depth": 8,
+    "pruned": 396,
+    "states": 682,
+    "transitions": 2017,
+    "violation": {
+     "detail": "n0 and n1 were both leader in term 1",
+     "kind": "election_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: PreVote t1 last 0@t0",
+      "deliver n0 to n2: PreVote t1 last 0@t0",
+      "deliver n1 to n0: PreVote t1 granted",
+      "deliver n2 to n0: PreVote t1 granted",
+      "n1 times out and campaigns for term 1",
+      "deliver n1 to n2: PreVote t1 last 0@t0",
+      "deliver n2 to n1: PreVote t1 granted"
+     ]
+    }
+   },
+   "seconds": 0.006451205
+  },
+  {
+   "bug": "vote_not_persisted",
+   "config": {
+    "bugs": [
+     "vote_not_persisted"
+    ],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 6,
+    "max_states": 2000000,
+    "max_term": 1,
+    "nodes": 3,
+    "prevote": true,
+    "proposals": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 206,
+   "report": {
+    "complete": true,
+    "depth": 13,
+    "pruned": 41855,
+    "states": 158081,
+    "transitions": 560677,
+    "violation": {
+     "detail": "n0 and n1 were both leader in term 1",
+     "kind": "election_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: PreVote t1 last 0@t0",
+      "deliver n1 to n0: PreVote t1 granted",
+      "n1 times out and campaigns for term 1",
+      "deliver n1 to n2: PreVote t1 last 0@t0",
+      "deliver n0 to n2: RequestVote t1 last 0@t0",
+      "deliver n2 to n0: Vote t1 granted",
+      "n2 loses power",
+      "n0 to n2 arrives at a crashed node: Append t1 [1..1] commit 0",
+      "deliver n2 to n1: PreVote t1 granted",
+      "n2 restarts from its disk",
+      "deliver n1 to n2: RequestVote t1 last 0@t0",
+      "deliver n2 to n1: Vote t1 granted"
+     ]
+    }
+   },
+   "seconds": 1.487987319
+  },
+  {
+   "bug": "vr_skip_recovery",
+   "config": {
+    "bugs": [
+     "vr_skip_recovery"
+    ],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 2000000,
+    "max_term": 1,
+    "nodes": 3,
+    "proposals": 2,
+    "protocol": "vr",
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 4,
+   "report": {
+    "complete": true,
+    "depth": 6,
+    "pruned": 1486,
+    "states": 1453,
+    "transitions": 4557,
+    "violation": {
+     "detail": "n1 leads view 1 without the entry at index 1, applied in view 0",
+     "kind": "leader_completeness",
+     "trace": [
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n1: Prepare v0 [1..1] commit 0",
+      "deliver n1 to n0: PrepareOk v0 op 1",
+      "n1 gives up on view 0 and starts a view change to view 1",
+      "n1 loses power",
+      "n1 restarts with nothing but its configuration"
+     ]
+    }
+   },
+   "seconds": 0.006236479
+  },
+  {
+   "bug": "vr_truncate_on_prepare",
+   "config": {
+    "bugs": [
+     "vr_truncate_on_prepare"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 255,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 2000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 2,
+    "protocol": "vr",
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 1559,
+   "report": {
+    "complete": true,
+    "depth": 20,
+    "pruned": 2794201,
+    "states": 1851478,
+    "transitions": 8103308,
+    "violation": {
+     "detail": "n2 leads view 2 without the entry at index 1, applied in view 0",
+     "kind": "leader_completeness",
+     "trace": [
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n1: Prepare v0 [1..1] commit 0",
+      "drop n0 to n2: Prepare v0 [1..1] commit 0",
+      "deliver n1 to n0: PrepareOk v0 op 1",
+      "n1 gives up on view 0 and starts a view change to view 1",
+      "drop n1 to n2: StartViewChange v1",
+      "deliver n1 to n0: StartViewChange v1",
+      "deliver n0 to n1: StartViewChange v1",
+      "deliver n0 to n1: DoViewChange v1 op 1 normal in v0 commit 1",
+      "drop n0 to n2: StartViewChange v1",
+      "drop n1 to n0: StartView v1 op 1 commit 1",
+      "drop n1 to n2: StartView v1 op 1 commit 1",
+      "n0 gives up on view 1 and starts a view change to view 2",
+      "drop n0 to n1: StartViewChange v2",
+      "a client sends put k=v2 to n1",
+      "deliver n1 to n0: Prepare v1 [2..2] commit 1",
+      "deliver n1 to n2: Prepare v1 [2..2] commit 1",
+      "deliver n0 to n2: StartViewChange v2",
+      "deliver n2 to n0: StartViewChange v2",
+      "deliver n0 to n2: DoViewChange v2 op 1 normal in v0 commit 1"
+     ]
+    }
+   },
+   "seconds": 14.575739592
   }
  ],
  "correct": [
@@ -235,21 +426,22 @@
     "duplicates": 0,
     "max_depth": 0,
     "max_msgs": 4,
-    "max_states": 5000000,
+    "max_states": 8000000,
     "max_term": 3,
     "nodes": 3,
     "proposals": 2,
     "snapshot_threshold": 2
    },
+   "peak_rss_mb": 9096,
    "report": {
     "complete": false,
-    "depth": 20,
-    "pruned": 6222112,
-    "states": 5000001,
-    "transitions": 20305917,
+    "depth": 21,
+    "pruned": 9798193,
+    "states": 8000001,
+    "transitions": 32564108,
     "violation": null
    },
-   "seconds": 66.184237172
+   "seconds": 93.129112904
   },
   {
    "bug": null,
@@ -261,21 +453,22 @@
     "duplicates": 0,
     "max_depth": 0,
     "max_msgs": 3,
-    "max_states": 5000000,
+    "max_states": 8000000,
     "max_term": 4,
     "nodes": 3,
     "proposals": 2,
     "snapshot_threshold": 2
    },
+   "peak_rss_mb": 5971,
    "report": {
     "complete": false,
-    "depth": 43,
-    "pruned": 6778875,
-    "states": 5000001,
-    "transitions": 18685044,
+    "depth": 47,
+    "pruned": 9622562,
+    "states": 8000001,
+    "transitions": 29530001,
     "violation": null
    },
-   "seconds": 85.81725399
+   "seconds": 142.346079565
   },
   {
    "bug": null,
@@ -287,21 +480,106 @@
     "duplicates": 0,
     "max_depth": 0,
     "max_msgs": 3,
-    "max_states": 5000000,
+    "max_states": 8000000,
     "max_term": 3,
     "nodes": 3,
     "proposals": 3,
     "snapshot_threshold": 2
    },
+   "peak_rss_mb": 8153,
    "report": {
     "complete": false,
-    "depth": 24,
-    "pruned": 7508316,
-    "states": 5000001,
-    "transitions": 21009067,
+    "depth": 26,
+    "pruned": 11786113,
+    "states": 8000001,
+    "transitions": 33430798,
     "violation": null
    },
-   "seconds": 68.471984506
+   "seconds": 102.399432089
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 8000000,
+    "max_term": 3,
+    "nodes": 3,
+    "prevote": true,
+    "proposals": 2,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 9056,
+   "report": {
+    "complete": false,
+    "depth": 25,
+    "pruned": 14989822,
+    "states": 8000001,
+    "transitions": 39859960,
+    "violation": null
+   },
+   "seconds": 114.439524706
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 8000000,
+    "max_term": 1,
+    "nodes": 3,
+    "proposals": 2,
+    "protocol": "vr",
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 6427,
+   "report": {
+    "complete": false,
+    "depth": 26,
+    "pruned": 8996407,
+    "states": 8000001,
+    "transitions": 35035707,
+    "violation": null
+   },
+   "seconds": 112.292233555
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 255,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 8000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 2,
+    "protocol": "vr",
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 6347,
+   "report": {
+    "complete": false,
+    "depth": 23,
+    "pruned": 10224349,
+    "states": 8000001,
+    "transitions": 35810150,
+    "violation": null
+   },
+   "seconds": 75.869295709
   }
  ]
 }
