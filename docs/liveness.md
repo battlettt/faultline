@@ -1,0 +1,97 @@
+# Checking that the cluster comes back
+
+Every check Faultline had before v5 was a safety check: two leaders in one term, two different
+entries at one index, a history no single copy of the data explains. A cluster that stops
+answering forever passes all of them. Nothing bad ever happens, because nothing happens.
+
+This note covers the liveness check added in v5: what it promises, how it is judged, one mistake
+in my first version, and where it stops being meaningful for VR.
+
+## What a consensus protocol actually promises
+
+Raft and VR cannot promise progress while the network is misbehaving; no asynchronous protocol
+can (the FLP result). What they promise is weaker and checkable: once the faults stop, with a
+majority of servers up and able to talk, the cluster elects a leader and serves requests again.
+
+So the check has two parts:
+
+1. **End the faults.** A `Settle` fault at the 10 second mark heals every partition, resets loss,
+   duplication, delay, stalls and clock drift, and restarts every crashed server, except up to a
+   minority that stays down on purpose. A protocol that needs every server to make progress
+   should fail here.
+2. **Demand progress.** After a 3 second grace period, every client operation called before the
+   last 1.5 seconds of the run (the client deadline) must complete. The run lasts 8 seconds past
+   the settle.
+
+A safety violation always wins: a run that is both unsafe and stuck reports the safety failure.
+
+## Two bugs that only this check can see
+
+- `commit_needs_all`: the Raft leader commits only what every voter holds, not a majority.
+  Everything it commits is correct. With one server down after the settle, nothing commits
+  again. Caught in 11,769 of 20,000 runs (58.8%), roughly the share of runs whose settle leaves
+  a server down, and every catch is a liveness failure. The shrinker reduces a run to one fault:
+  the settle itself.
+- `vr_view_change_needs_all`: a new VR primary waits for a DoViewChange from every replica, not a
+  majority. Caught in 5,788 of 20,000 runs (28.9%), all by the liveness check.
+
+The correct builds pass every run: Raft in 20,000 liveness runs (11,658,144 operations
+completed), VR in every run that was inside its model (more on that below).
+
+## The mistake: a window that was almost never open
+
+My first version had a 5 second tail. The grace period took 3 seconds of it, and an operation
+called in the last 1.5 seconds cannot be judged, because the client is still within its
+deadline. That left a 0.5 second window. If no client happened to call anything inside it, the
+check found nothing stuck and the run passed.
+
+What exposed it was a rule I added for a different reason: a settled run in which no client called
+anything after the grace period is `unknown`, not a pass, the same way the linearizability checker
+reports `unknown` when it runs out of budget. On the first local sweep with that rule,
+`commit_needs_all` came back with 235 unknown runs out of 2,000. A stuck cluster makes each client
+wait out its 1.5 second deadline per operation, so with a 0.5 second window many stuck runs had no
+call to judge. With an 8 second tail the window is 3.5 seconds and the catch rate went from 48.4%
+to 60.2% locally, with 1 unknown run left.
+
+The lesson is the same one the linearizability checker taught: the cases a check cannot decide
+need their own verdict, or they quietly turn into passes.
+
+## VR, and the limit of a fair excuse
+
+VR keeps nothing on disk. A restarted replica has to run recovery, which needs answers from a
+majority of replicas, including the current primary. If a majority has lost its state at the same
+time, nobody can answer, and VR cannot recover by design. That is not a bug in my VR; the paper's
+model allows at most f failed replicas at once.
+
+Under Raft's nemesis, which crashes servers several times a second, that limit is broken all the
+time: in a local sweep, 1,701 of 2,000 VR liveness runs (85%) had already lost a majority by the
+settle. A check that excuses 85% of its runs is not checking much. So VR liveness runs use a
+nemesis inside VR's model: no leader-targeted crashes or rolling restarts, and a crash only while
+fewer than f other replicas are down or within 2 seconds of restarting. Partitions and loss can
+still delay a recovery past that, so 1,202 of 20,000 runs (6.0%) still end with a majority
+stateless. Those count as outside VR's model.
+
+The excuse is judged from the state at the settle, not at the end of the run. A replica that could
+recover after the settle and does not is never excused. But the excuse has a limit I did not see at
+first: a bug that strands replicas in recovery during the faults also leaves more replicas
+stateless by the settle, and those runs are excused too. `vr_view_change_needs_all` does exactly
+that in 12,462 of its 20,000 runs. It is still caught 5,788 times, but the excuse hides some of its
+damage. The README says so.
+
+## What it does not check
+
+- Progress during the faults. A cluster that stalls under continuing faults but recovers once they
+  stop passes.
+- How fast recovery is, beyond the fixed 3 second grace period. A protocol that needs longer would
+  be reported as stuck.
+- Raft and VR liveness are not measured under the same faults, because VR's runs use the gentler
+  schedule above.
+
+## Reproduce
+
+```bash
+faultline sweep --seeds 0..2000 --profile liveness
+faultline sweep --seeds 0..2000 --profile liveness --protocol vr
+faultline sweep --seeds 0..2000 --bug commit_needs_all
+faultline shrink --seed 0 --bug commit_needs_all
+```

@@ -167,7 +167,8 @@ The lab's Replay button does the same check in your browser.
   other 18,798 and completes 12,040,362 operations. `vr_view_change_needs_all`, VR's counterpart
   of `commit_needs_all` (a new primary waits for every replica's DoViewChange), is caught by the
   liveness check alone in 5,788 of 20,000 runs (28.9%); the bug also strands replicas in recovery
-  during the faults, so 12,462 of its runs end excused.
+  during the faults, so 12,462 of its runs end excused. [`docs/liveness.md`](docs/liveness.md)
+  covers the design, a mistake in the first version, and the limits.
 
 ### Shrinker
 
