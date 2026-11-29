@@ -206,8 +206,13 @@ so adding a bound does not change the hashes of runs that do not use it.
 
 - A state is the replicas, the disks of crashed nodes, the messages in flight and the counters,
   encoded canonically and hashed to 128 bits. The visited set keeps only those hashes, plus one
-  parent pointer and action per state for rebuilding the trace; full states live only in the
-  frontier. 8 million states peak at about 9 GB, so the Actions runs stop there.
+  parent pointer and action per state for rebuilding the trace.
+- A full state costs about 2 KB, so holding two whole breadth-first levels took 9 GB at 8 million
+  states. Now only levels up to 20,000 states are held in full. The states of a wider level are
+  rebuilt as they are expanded, by replaying the parent table's actions from the last full level,
+  with a memo per level: ids in a level follow their parents' order, so consecutive states share
+  ancestors and a rebuild costs about one extra `apply`. Same results and speed; 3.26 GB became
+  167 MB on `stale_snapshot` (3.1 million states).
 - `Checkable` adds to `Replica` what the search needs: `encode` with node ids renamed through a
   permutation, a name-independent `signature` that orders the renamings tried, and `SYMMETRIC`.
   For Raft, node names carry no meaning, so the state is hashed under its canonical renaming and
