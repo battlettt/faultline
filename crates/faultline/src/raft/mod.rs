@@ -192,6 +192,7 @@ impl Node {
         if self.cfg.timeless {
             match self.role {
                 Role::Leader => self.need_round = true,
+                _ if self.config.contains(&self.id) && self.cfg.prevote => self.start_prevote(),
                 _ if self.config.contains(&self.id) => self.campaign(),
                 _ => {}
             }
@@ -502,9 +503,10 @@ impl Node {
         let cur = self.st.cur.term;
         // The same stickiness as a real vote: no pre-vote while a leader is known to be alive.
         let sticky = self.role == Role::Leader
-            || self
-                .last_leader_contact
-                .is_some_and(|t| self.now < t + self.cfg.election_min_us);
+            || (!self.cfg.timeless
+                && self
+                    .last_leader_contact
+                    .is_some_and(|t| self.now < t + self.cfg.election_min_us));
         let my_last_term = self.st.cur.log.last_term();
         let my_last_index = self.st.cur.log.last_index();
         let up_to_date =

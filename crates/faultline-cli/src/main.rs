@@ -502,6 +502,7 @@ fn cmd_mc(args: &[String]) {
         duplicates: num("--dups", base.duplicates as u64) as u8,
         max_msgs: num("--max-msgs", base.max_msgs as u64) as usize,
         max_states: num("--max-states", base.max_states),
+        prevote: args.iter().any(|a| a == "--prevote") || base.prevote,
         ..base
     };
     let bugs: Vec<Option<Bug>> = match arg(args, "--bug").as_deref() {

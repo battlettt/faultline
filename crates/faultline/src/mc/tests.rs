@@ -115,3 +115,34 @@ fn commit_prior_term_is_found_on_three_nodes() {
     let v = r.violation.expect("found");
     assert_eq!(v.kind, crate::check::ViolationKind::StateMachineSafety);
 }
+
+fn prevote_cfg(bug: Bug, max_msgs: usize) -> McConfig {
+    McConfig {
+        max_term: 1,
+        proposals: 0,
+        crashes: 1,
+        drops: 0,
+        duplicates: 0,
+        max_msgs,
+        bugs: BugSet::only(bug),
+        prevote: true,
+        ..McConfig::default()
+    }
+}
+
+#[test]
+fn prevote_taken_as_a_vote_gives_two_leaders() {
+    let r = check(&prevote_cfg(Bug::PrevoteAsVote, 4));
+    let v = r.violation.expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::ElectionSafety);
+}
+
+/// PreVote puts a round in front of every vote, so the lost-vote bug needs more messages in
+/// flight: none at 4 (the bound is fully explored), found at 6.
+#[test]
+fn prevote_pushes_the_lost_vote_bug_deeper() {
+    let r = check(&prevote_cfg(Bug::VoteNotPersisted, 4));
+    assert!(r.complete && r.violation.is_none());
+    let r = check(&prevote_cfg(Bug::VoteNotPersisted, 6));
+    assert!(r.violation.is_some());
+}

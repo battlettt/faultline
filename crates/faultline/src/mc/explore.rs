@@ -30,6 +30,9 @@ pub struct McConfig {
     /// Stop after this many actions (0: no limit).
     pub max_depth: u32,
     pub bugs: BugSet,
+    /// Nodes run a PreVote round before each election.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub prevote: bool,
 }
 
 impl Default for McConfig {
@@ -47,6 +50,7 @@ impl Default for McConfig {
             max_states: 2_000_000,
             max_depth: 0,
             bugs: BugSet::NONE,
+            prevote: false,
         }
     }
 }
@@ -57,6 +61,7 @@ impl McConfig {
             timeless: true,
             snapshot_threshold: self.snapshot_threshold,
             bugs: self.bugs,
+            prevote: self.prevote,
             ..RaftConfig::default()
         }
     }
