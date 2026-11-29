@@ -71,9 +71,27 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
         }
     }
 
+    // Liveness: the first op that never completed.
+    let live = v.kind == ViolationKind::Liveness;
+    if live {
+        if let Some(id) = v
+            .detail
+            .strip_prefix("op #")
+            .and_then(|r| r.split(',').next())
+            .and_then(|x| x.parse().ok())
+        {
+            ops.insert(id);
+        }
+    }
+    let settled = sc
+        .faults
+        .iter()
+        .find(|f| matches!(f.fault, crate::scenario::Fault::Settle { .. }))
+        .map(|f| f.at_us);
+
     // The story ends where the failure shows: at the violation, or for checker verdicts at the
-    // last return among the operations involved.
-    let end = if ops.is_empty() {
+    // last return among the operations involved. A liveness failure shows only at the end.
+    let end = if ops.is_empty() || live {
         v.at_us
     } else if txns {
         ops.iter()
@@ -90,6 +108,8 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
     };
     let mut beats = Vec::new();
     let mut views = rec.initial.clone();
+    // After the settle: elections started (a node turns candidate in a new term) and won.
+    let (mut started, mut won, mut terms) = (0u32, 0u32, (u64::MAX, 0u64));
     for (i, s) in rec.steps.iter().enumerate() {
         if s.t > end {
             break;
@@ -160,6 +180,16 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
         }
         for (n, view) in &s.nodes {
             let before = views[*n as usize];
+            if live && settled.is_some_and(|at| s.t >= at) {
+                let fresh = before[1] != view[1] || before[2] != view[2];
+                if view[1] == 1 && fresh {
+                    started += 1;
+                    terms = (terms.0.min(view[2] as u64), terms.1.max(view[2] as u64));
+                }
+                if view[1] == 2 && fresh {
+                    won += 1;
+                }
+            }
             // NodeView: [up, role, term, ...]; role 2 is leader.
             if view[1] == 2 && (before[1] != 2 || before[2] != view[2]) {
                 beats.push(Beat {
@@ -173,7 +203,9 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
         }
     }
     // Keep every operation beat, then the latest faults and leader changes that fit.
-    let room = (MAX_BEATS - 1).saturating_sub(beats.iter().filter(|b| is_op(b)).count());
+    // Slots kept for the closing beats: the violation, and for liveness the election summary.
+    let reserve = if live { 2 } else { 1 };
+    let room = (MAX_BEATS - reserve).saturating_sub(beats.iter().filter(|b| is_op(b)).count());
     let others: Vec<usize> = (0..beats.len()).filter(|&i| !is_op(&beats[i])).collect();
     let drop: BTreeSet<usize> = others[..others.len().saturating_sub(room)]
         .iter()
@@ -184,7 +216,27 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
         i += 1;
         !drop.contains(&(i - 1))
     });
-    beats.truncate(MAX_BEATS - 1);
+    beats.truncate(MAX_BEATS - reserve);
+    if live {
+        if let Some(at) = settled {
+            let text = match (started, won) {
+                (0, 0) => "After the faults ended, no node started an election".to_string(),
+                (_, 0) => format!(
+                    "After the faults ended: {started} candidacies across {term}s {} to {}, and no {leader} won",
+                    terms.0, terms.1
+                ),
+                _ => format!(
+                    "After the faults ended: {started} candidacies, {won} won; progress still stopped"
+                ),
+            };
+            beats.push(Beat {
+                t: end.max(at),
+                step: None,
+                kind: "leader",
+                text,
+            });
+        }
+    }
     beats.push(Beat {
         t: end,
         step: None,
@@ -217,6 +269,19 @@ mod tests {
     use super::*;
     use crate::bugs::Bug;
     use crate::scenario::FaultProfile;
+
+    /// A liveness story names the op that never completed and what the elections after the
+    /// settle came to.
+    #[test]
+    fn liveness_story_names_the_stuck_op_and_the_failed_elections() {
+        let sc = Scenario::random(3, &FaultProfile::for_bug(Some(Bug::FixedElectionTimeout)));
+        let beats = explain(&sc);
+        assert!(beats.len() <= MAX_BEATS);
+        assert_eq!(beats.last().unwrap().kind, "violation");
+        assert!(beats.iter().any(|b| b.kind == "call"), "{beats:#?}");
+        let summary = &beats[beats.len() - 2];
+        assert!(summary.text.contains("no leader won"), "{beats:#?}");
+    }
 
     #[test]
     fn stale_read_story_names_the_leaders_the_missed_write_and_the_read() {
