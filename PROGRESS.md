@@ -2,7 +2,7 @@
 
 Pause-safe log for the Faultline build. Read this first when resuming.
 
-Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, done), `docs/superpowers/plans/2026-11-29-faultline-v3.md` (v3, done), `docs/superpowers/plans/2026-11-29-faultline-v4.md` (v4, done), `docs/superpowers/plans/2026-11-29-faultline-v5.md` (v5, done), `docs/superpowers/plans/2026-11-30-faultline-v6.md` (v6, in progress). Design: `docs/design.md`.
+Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpowers/plans/2026-11-28-faultline-v2.md` (v2, done), `docs/superpowers/plans/2026-11-29-faultline-v3.md` (v3, done), `docs/superpowers/plans/2026-11-29-faultline-v4.md` (v4, done), `docs/superpowers/plans/2026-11-29-faultline-v5.md` (v5, done), `docs/superpowers/plans/2026-11-30-faultline-v6.md` (v6, done), `docs/superpowers/plans/2026-11-30-faultline-v7.md` (v7, in progress). Design: `docs/design.md`.
 
 ## Current phase
 
@@ -108,7 +108,8 @@ improvement can be named.
 
 ## Next step
 
-- v6 done (liveness write-up, timeline overlay, performance). Plan v7 and start it.
+- v7 Phase 2: wait for the Actions sweep (liveness_prevote added; correct build now ten profiles),
+  then `docs/liveness.md` "How fast it comes back" and README. Then Phase 3 (lab recovery tick).
 
 ## Notes
 

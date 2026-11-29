@@ -145,6 +145,10 @@ pub struct RunReport {
     /// Set when the scenario contains a fault outside Raft's model.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub out_of_model: Option<String>,
+    /// After a `Settle`: microseconds from the settle to the first completion of an op called at
+    /// or after it. `None` with no settle, or when no such op completed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery_us: Option<u64>,
     pub stats: Stats,
     pub history: History,
 }
@@ -561,9 +565,22 @@ impl<R: Replica> Sim<R> {
             lin: lin_report,
             elle: elle_report,
             out_of_model,
+            recovery_us: self.recovery_us(),
             stats,
             history: self.history.clone(),
         }
+    }
+
+    /// Time from the settle to the first completion of an op called at or after it.
+    fn recovery_us(&self) -> Option<u64> {
+        let settled = self.settled_at?;
+        let ops = self.history.ops.iter().map(|o| (o.call, o.ret));
+        let txns = self.history.txns.iter().map(|t| (t.call, t.ret));
+        ops.chain(txns)
+            .filter(|&(call, _)| call >= settled)
+            .filter_map(|(_, ret)| ret)
+            .min()
+            .map(|r| r - settled)
     }
 
     /// After a `Settle` and a grace period, every op a client called must complete. An op that

@@ -317,6 +317,48 @@ fn a_settle_that_keeps_a_majority_down_is_a_liveness_failure() {
     assert!(r.ops_completed > 0);
 }
 
+/// Recovery time counts only ops called at or after the settle, and is absent when nothing
+/// recovered or nothing settled.
+#[test]
+fn recovery_time_starts_at_the_settle() {
+    use crate::scenario::{Fault, TimedFault, LIVENESS_TAIL_US};
+    let mut s = Scenario::random(1, &FaultProfile::named("calm").unwrap());
+    s.nodes = 3;
+    s.voters = 3;
+    assert_eq!(run(&s).recovery_us, None, "no settle, no recovery time");
+    let settle = s.horizon_us;
+    s.faults = vec![TimedFault {
+        at_us: settle,
+        fault: Fault::Settle { down: vec![0] },
+    }];
+    s.horizon_us += LIVENESS_TAIL_US;
+    let r = run(&s);
+    let rec = r.recovery_us.expect("a minority down recovers");
+    let first = r
+        .history
+        .ops
+        .iter()
+        .filter(|o| o.call >= settle)
+        .filter_map(|o| o.ret)
+        .min()
+        .unwrap();
+    assert_eq!(rec, first - settle);
+    // An op called before the settle may return sooner; it does not count.
+    assert!(r.history.ops.iter().any(|o| o.call < settle));
+    s.faults[0].fault = Fault::Settle { down: vec![0, 1] };
+    assert_eq!(run(&s).recovery_us, None, "a majority down never recovers");
+}
+
+/// The liveness profile with PreVote on also recovers after every settle.
+#[test]
+fn prevote_liveness_recovers() {
+    let p = FaultProfile::named("liveness_prevote").unwrap();
+    for seed in 0..20 {
+        let r = run(&Scenario::random(seed, &p));
+        assert_eq!(r.verdict, Verdict::Pass, "seed {seed}: {:?}", r.violation);
+    }
+}
+
 /// The liveness profile on the correct build: every settle recovers, and every op called after
 /// the grace period completes.
 #[test]

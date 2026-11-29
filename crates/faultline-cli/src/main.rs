@@ -158,6 +158,8 @@ struct SeedResult {
     lost: usize,
     leaders: u64,
     out_of_model: bool,
+    settled: bool,
+    recovery_us: Option<u64>,
 }
 
 /// Run `seeds` in parallel; results come back ordered by seed.
@@ -186,6 +188,8 @@ fn par_run(lo: u64, hi: u64, p: &FaultProfile) -> (Vec<SeedResult>, f64) {
                     lost: r.ops_unknown,
                     leaders: r.stats.leaders_elected,
                     out_of_model: r.out_of_model.is_some(),
+                    settled: p.settle_us > 0,
+                    recovery_us: r.recovery_us,
                 };
                 out.lock().unwrap().push(res);
             });
@@ -240,6 +244,47 @@ struct Summary {
     wall_seconds: f64,
     events_per_second: u64,
     shrink: Vec<ShrinkSample>,
+    /// Liveness profiles only: time from the settle to the first completed op called after it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recovery_ms: Option<Recovery>,
+}
+
+#[derive(Serialize)]
+struct Recovery {
+    /// Runs that recovered, and runs (in the model) that never did.
+    measured: usize,
+    never: usize,
+    p50: f64,
+    p90: f64,
+    p99: f64,
+    max: f64,
+}
+
+fn recovery(res: &[SeedResult]) -> Option<Recovery> {
+    let settled: Vec<&SeedResult> = res
+        .iter()
+        .filter(|r| r.settled && !r.out_of_model)
+        .collect();
+    if settled.is_empty() {
+        return None;
+    }
+    let mut t: Vec<u64> = settled.iter().filter_map(|r| r.recovery_us).collect();
+    t.sort_unstable();
+    let pct = |q: f64| -> f64 {
+        if t.is_empty() {
+            return 0.0;
+        }
+        let i = ((q * t.len() as f64).ceil() as usize).clamp(1, t.len()) - 1;
+        (t[i] / 100) as f64 / 10.0
+    };
+    Some(Recovery {
+        measured: t.len(),
+        never: settled.len() - t.len(),
+        p50: pct(0.5),
+        p90: pct(0.9),
+        p99: pct(0.99),
+        max: pct(1.0),
+    })
 }
 
 fn summarise(
@@ -300,6 +345,7 @@ fn summarise(
         wall_seconds: secs,
         events_per_second: (events as f64 / secs.max(1e-9)) as u64,
         shrink: shrinks,
+        recovery_ms: recovery(&res),
     }
 }
 
@@ -328,6 +374,12 @@ fn cmd_sweep(args: &[String]) {
             s.unknown,
             s.events_per_second
         );
+        if let Some(r) = &s.recovery_ms {
+            eprintln!(
+                "{:<20} recovery after the settle: p50 {} ms  p90 {} ms  p99 {} ms  max {} ms  ({} measured, {} never)",
+                "", r.p50, r.p90, r.p99, r.max, r.measured, r.never
+            );
+        }
         out.push(s);
     }
     let json = serde_json::to_string_pretty(&out).unwrap();

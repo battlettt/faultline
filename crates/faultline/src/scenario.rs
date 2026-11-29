@@ -788,6 +788,10 @@ impl FaultProfile {
             }
             "lease" => p.read_mode = ReadMode::Lease,
             "liveness" => p.settle_us = LIVENESS_TAIL_US,
+            "liveness_prevote" => {
+                p.settle_us = LIVENESS_TAIL_US;
+                p.prevote = true;
+            }
             "calm" => {
                 p.partitions = false;
                 p.crashes = false;
