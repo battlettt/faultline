@@ -488,6 +488,14 @@ fn cmd_hunt(args: &[String]) {
     }
 }
 
+/// Peak resident memory of this process so far, in MB (Linux only; `None` elsewhere).
+fn peak_rss_mb() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
+    let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kb / 1024)
+}
+
 fn cmd_mc(args: &[String]) {
     use faultline::bugs::BugSet;
     use faultline::mc::{check, McConfig};
@@ -541,6 +549,7 @@ fn cmd_mc(args: &[String]) {
             "config": c,
             "report": r,
             "seconds": secs,
+            "peak_rss_mb": peak_rss_mb(),
         }));
     }
     let json = serde_json::to_string_pretty(&out).unwrap();

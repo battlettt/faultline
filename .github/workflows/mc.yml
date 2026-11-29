@@ -1,12 +1,13 @@
 name: model-check
 # Exhaustive search over interleavings of the real Raft node, at bounds too large for a laptop.
-# Results go to docs/results/mc.json. A 12M-state run starved the 16 GB runner (the BFS frontier holds whole states), so runs stop at 5M.
+# Results go to docs/results/mc.json, with each run's peak memory. In v2 a 12M-state run starved the
+# 16 GB runner; since states share unchanged nodes (v3) a state costs about half as much.
 on:
   workflow_dispatch:
     inputs:
       max_states:
         description: state limit per run
-        default: "5000000"
+        default: "15000000"
 
 permissions:
   contents: write
@@ -27,13 +28,16 @@ jobs:
           $F mc --bug ack_before_fsync   --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --out b2.json
           $F mc --bug commit_prior_term  --max-term 4 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --out b3.json
           $F mc --bug stale_snapshot     --max-term 3 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --max-states 6000000 --out b4.json
+          $F mc --bug prevote_as_vote    --prevote --max-term 1 --proposals 0 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --out b5.json
+          $F mc --bug vote_not_persisted --prevote --max-term 1 --proposals 0 --crashes 1 --drops 0 --dups 0 --max-msgs 6 --out b6.json
       - name: correct build at the same bounds
         run: |
           F="/usr/bin/time -v ./target/release/faultline"
-          S=${{ inputs.max_states || '5000000' }}
+          S=${{ inputs.max_states || '15000000' }}
           $F mc --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c1.json
           $F mc --max-term 4 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c2.json
           $F mc --max-term 3 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --max-states $S --out c3.json
+          $F mc --prevote --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c4.json
       - name: merge
         run: |
           python3 - <<'PY'
