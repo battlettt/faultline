@@ -178,11 +178,16 @@ failure in a trial, with a missed trial counted as 5,001.
 | `vote_not_persisted` | 9 / 10 / 10 / 10 of 10 | 1,517; coverage **513**, swarm 515 |
 | `eager_config` | 10 of 10 for all | 515; swarm **218** |
 | `stale_snapshot` | 10 / 9 / 10 / 10 of 10 | 665; no strategy beat random |
+| `vr_truncate_on_prepare` (VR) | 0 / **6** / 3 / **6** of 10 | missed by random in every trial; swarm 2,775 |
+| `joint_single_majority` | 10 of 10 for all | 63; swarm **45** |
 | the four common bugs | 10 of 10 for all | 1 to 6 runs; random is already enough |
 
 The honest reading: coverage guidance doubles how often the rarest bug is found within the budget
 and finds `vote_not_persisted` three times sooner, and swarm testing does the same for
-`eager_config`. It costs something on the common bugs: coverage mutates a few scenarios hard, so
+`eager_config`. On VR, where the bug the sweep found in my own code needs a rare view-change
+order, random seeds missed it in all 10 trials of 5,000 runs; swarm and coverage each caught it in
+6 (0.18 and 0.24 catches per 1,000 runs), with VR's own status, gap and lag bits in the coverage
+map. It costs something on the common bugs: coverage mutates a few scenarios hard, so
 it lands fewer total catches per 1,000 runs (424 against 858 for `no_dedup`). `stale_snapshot`
 did not move. For a bug that sits behind an exact message order, the model checker below is the
 better tool.

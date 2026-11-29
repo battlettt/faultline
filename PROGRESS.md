@@ -89,13 +89,18 @@ improvement can be named.
   `commit_needs_all` (seed 2): 967 of 2,000 locally, liveness only, shrinks 38 to 1 fault.
   Correct Raft 0 of 2,000; correct VR 0 of 2,000 with 732 out of model. Fingerprints unchanged.
 
+- Phase 2: model-checker levels wider than 20,000 states are rebuilt from the parent table
+  (`Frontier`), not held: stale_snapshot 3.26 GB to 167 MB at the same speed; mc default 40M.
+- v4 Phase 3 result (hunt, b766836): `vr_truncate_on_prepare` random 0 of 10 trials, swarm 6,
+  pct 3, coverage 6; README rows for it and `joint_single_majority`.
+
 ## Next step
 
-- Pull mc 46260266359 (b9 joint bug, c7 joint correct at 8M) and hunt 46260586062 (VR
-  strategies against `vr_truncate_on_prepare`); README "Smarter search" VR result.
+- Pull mc 46263942824 (correct builds at 40M with the compact frontier): README text, honest
+  limits, "15 million no longer fit" goes.
 - Dispatch the sweep for the liveness rows (Raft, VR, commit_needs_all at 20,000); README table
   row; Build 02 card (16 of 16).
-- v5 Phase 2: model-checker memory.
+- v5 Phase 3: joint consensus write-up (old binary repro: seeds 9, 14, 19 at 13.7%).
 
 ## Notes
 

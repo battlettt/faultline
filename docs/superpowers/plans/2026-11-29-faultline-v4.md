@@ -54,7 +54,7 @@ from the JSON files the workflows already write.
 ### Phase 3: Coverage-guided search for VR
 
 - [x] Coverage features for VR (status changes, view moves, recovery rounds, normal-view gaps).
-- [ ] `faultline hunt --protocol vr` against `vr_truncate_on_prepare` (1 in 20,000 at random):
+- [x] `faultline hunt --protocol vr` against `vr_truncate_on_prepare` (1 in 20,000 at random):
   does guidance find it sooner? Publish the honest result in `search.json`.
 
 ### Phase 4: Report pages
