@@ -29,4 +29,4 @@ instead of a random timeout in the range. Profile for the bug is `liveness`. The
 
 ### Phase 2: Results
 
-- [ ] Actions sweep (20,000); README row and liveness.md section; Build 02 card 18 of 18.
+- [x] Actions sweep (20,000); README row and liveness.md section; Build 02 card 18 of 18.

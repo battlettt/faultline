@@ -43,6 +43,7 @@ rest of the nemesis.
 | `joint_single_majority` | 248 / 20,000 (1.2%) | state machine safety, election safety | 62 | 35 to 5 |
 | `commit_needs_all` | 11,769 / 20,000 (58.8%) | liveness only | 0 | 52 to 1 |
 | `vr_view_change_needs_all` | 5,788 / 20,000 (28.9%) | liveness only (VR) | 1 | 29 to 3 |
+| `fixed_election_timeout` | 3,561 / 20,000 (17.8%) | liveness only | 3 | 37 to 1 |
 
 The two liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet
 tail (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -184,8 +185,13 @@ The lab's Replay button does the same check in your browser.
 
   Every run inside the model came back well within the 3 second grace period. A cluster that kept its
   leader answers in about 46 ms (p50); one that needs an election first takes about 470 ms.
-  PreVote trims the tail (p99 730 ms against 837 ms) by needing fewer elections: 468 of the first
-  2,000 runs elected a new leader after the settle with it, 640 without.
+  PreVote trims the tail (p99 730 ms against 837 ms) by needing fewer elections: 4,671 of 20,000
+  runs elected a new leader after the settle with it, 6,357 without.
+
+  `fixed_election_timeout` gives every server the same election timeout, so candidates time out
+  together and split the vote. It is caught in 3,561 of 20,000 runs (17.8%), each shrinking to the
+  settle alone. In the runs it passes, the cost is time: where a new leader was needed, recovery
+  took 629 ms at the median and 1,885 ms at p90, against 473 ms and 679 ms for the correct build.
 
 ### Shrinker
 
@@ -375,7 +381,7 @@ story, step by step with a link that replays it: [`docs/case-study.md`](docs/cas
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 180,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 200,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), no reads, and membership changes only as one joint

@@ -93,17 +93,17 @@ time of zero. Over 20,000 runs each, in milliseconds:
 | VR (18,798 in model) | 57.1 | 518.1 | 982.7 | 1,384.5 |
 
 The jump from p50 to p90 separates clusters whose leader survived the faults from those that
-first had to elect a new one. Splitting the first 2,000 seeds by whether a leader was elected
-after the settle:
+first had to elect a new one. Splitting the 20,000 runs by whether a leader was elected after the
+settle:
 
 | | kept its leader | p50 | p90 | new leader | p50 | p90 |
 |---|---|---|---|---|---|---|
-| Raft | 1,360 | 46.5 | 79.0 | 640 | 466.6 | 679.4 |
-| Raft with PreVote | 1,532 | 46.1 | 76.6 | 468 | 517.0 | 680.3 |
-| VR | 1,313 | 49.3 | 84.4 | 558 | 409.6 | 675.2 |
+| Raft | 13,643 | 46.0 | 78.8 | 6,357 | 472.6 | 678.9 |
+| Raft with PreVote | 15,329 | 46.2 | 80.2 | 4,671 | 517.3 | 679.1 |
+| VR | 13,460 | 47.8 | 84.9 | 5,338 | 413.3 | 699.7 |
 
-PreVote does not make an election faster. It makes one unnecessary more often: 468 runs needed
-a new leader instead of 640, because a server that restarts or rejoins can no longer depose the
+PreVote does not make an election faster. It makes one unnecessary more often: 4,671 runs needed
+a new leader instead of 6,357, because a server that restarts or rejoins can no longer depose the
 leader that survived. The slowest run of all three took 1.56 seconds,
 about half the grace period, so the 3 second grace is not hiding slow recoveries.
 
@@ -111,6 +111,27 @@ The metric is deliberately simple, and that has a cost: it counts any completed 
 read. With `commit_needs_all`, 14,338 runs record a recovery time but 11,769 still fail the check,
 because some ops complete before the stall that strands the rest. Recovery time says when the
 first answer came back, not that the cluster stayed up.
+
+## A bug that mostly costs time
+
+`fixed_election_timeout` makes every Raft server wait the top of the election range instead of a
+random timeout. Nothing unsafe follows. But once a leader is lost, the candidates time out at the
+same moment, each votes for itself, nobody wins, and they all try again together. Only message
+delays and faults break the tie. At seed 3 nothing ever breaks it: no leader is elected in 18
+seconds.
+
+The liveness check catches it in 3,561 of 20,000 runs (17.8%), and every catch shrinks to the
+settle alone. The other 82% pass, and that is where the recovery split earns its place. In runs
+that needed a new leader after the settle:
+
+| | runs | p50 | p90 |
+|---|---|---|---|
+| correct Raft | 6,357 | 472.6 | 678.9 |
+| `fixed_election_timeout` | 6,306 | 629.1 | 1,884.6 |
+
+The median rose by a third and p90 almost tripled, in runs that every pass/fail check calls
+fine. Randomized timeouts are what keeps Raft from split votes; the pass rate alone would say
+they matter in fewer than one run in five.
 
 ## What it does not check
 
@@ -129,4 +150,5 @@ faultline sweep --seeds 0..2000 --profile liveness --protocol vr
 faultline sweep --seeds 0..2000 --profile liveness_prevote
 faultline sweep --seeds 0..2000 --bug commit_needs_all
 faultline shrink --seed 0 --bug commit_needs_all
+faultline sweep --seeds 0..2000 --bug fixed_election_timeout
 ```
