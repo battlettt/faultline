@@ -1,5 +1,12 @@
 //! Breadth-first exploration with parent pointers, so the first violation found comes with a
 //! shortest trace.
+//!
+//! Memory: a state costs about 2 KB in full but only its 128-bit hash and a parent entry once
+//! visited. So only levels up to `FULL_LEVEL` states are held in full. The states of a wider level
+//! are rebuilt when they are expanded, by replaying the recorded actions from the last full level;
+//! ids within a level follow their parents' order, so a per-level memo of the last rebuilt state
+//! makes that about one extra `apply` per state. At 3.1 million states this cut peak memory from
+//! 3.3 GB to 0.17 GB at the same speed.
 
 use super::checkable::Checkable;
 use super::state::{permutations, Action, McState};
@@ -110,6 +117,8 @@ pub struct McReport {
     pub depth: u32,
     /// Every state within the bound was explored.
     pub complete: bool,
+    /// The most states held in full at once (the widest pair of adjacent levels).
+    pub widest: u64,
     pub violation: Option<McViolation>,
 }
 
@@ -142,6 +151,49 @@ pub fn check(cfg: &McConfig) -> McReport {
     }
 }
 
+/// A level wider than this is not kept in full: its states are rebuilt from the last full level
+/// by replaying the actions recorded in the parent table, which costs time but no memory.
+pub const FULL_LEVEL: usize = 20_000;
+
+/// The states the search can expand: the last level held in full, plus a memo per later level of
+/// the last state rebuilt there. A state id names one state, so a memo hit is always valid.
+struct Frontier<R: Checkable> {
+    base_start: u32,
+    base: Vec<McState<R>>,
+    memo: Vec<Option<(u32, McState<R>)>>,
+}
+
+impl<R: Checkable> Frontier<R> {
+    fn get(&mut self, id: u32, parents: &[(u32, Option<Action>)], cfg: &McConfig) -> &McState<R> {
+        let n = self.memo.len();
+        if n == 0 {
+            return &self.base[(id - self.base_start) as usize];
+        }
+        let mut want = vec![0u32; n];
+        let mut i = id;
+        for j in (0..n).rev() {
+            want[j] = i;
+            i = parents[i as usize].0;
+        }
+        let base_idx = (i - self.base_start) as usize;
+        for j in 0..n {
+            if matches!(&self.memo[j], Some((k, _)) if *k == want[j]) {
+                continue;
+            }
+            let a = parents[want[j] as usize]
+                .1
+                .expect("a rebuilt state has a parent");
+            let (before, after) = self.memo.split_at_mut(j);
+            let parent = match j {
+                0 => &self.base[base_idx],
+                _ => &before[j - 1].as_ref().expect("filled above").1,
+            };
+            after[0] = Some((want[j], parent.apply(a, cfg).0));
+        }
+        &self.memo[n - 1].as_ref().expect("filled above").1
+    }
+}
+
 fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
     let perms = if R::SYMMETRIC {
         permutations(cfg.nodes as usize)
@@ -152,22 +204,30 @@ fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
     let mut visited: HashSet<u128> = HashSet::new();
     visited.insert(init.key(&perms));
     let mut parents: Vec<(u32, Option<Action>)> = vec![(u32::MAX, None)];
-    let mut frontier: Vec<(u32, McState<R>)> = vec![(0, init)];
+    let mut fr = Frontier {
+        base_start: 0,
+        base: vec![init],
+        memo: Vec::new(),
+    };
+    let (mut lo, mut hi) = (0u32, 1u32);
     let mut rep = McReport {
         states: 1,
         transitions: 0,
         pruned: 0,
         depth: 0,
         complete: true,
+        widest: 1,
         violation: None,
     };
-    while !frontier.is_empty() {
+    while lo < hi {
         if cfg.max_depth > 0 && rep.depth >= cfg.max_depth {
             rep.complete = false;
             break;
         }
-        let mut next = Vec::new();
-        for (id, s) in &frontier {
+        let mut next: Option<Vec<McState<R>>> = Some(Vec::new());
+        let held = fr.base.len();
+        for id in lo..hi {
+            let s = fr.get(id, &parents, cfg);
             for a in s.actions(cfg) {
                 rep.transitions += 1;
                 let (t, v) = s.apply(a, cfg);
@@ -175,7 +235,7 @@ fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
                     rep.violation = Some(McViolation {
                         kind,
                         detail,
-                        trace: trace::<R>(cfg, &parents, *id, a),
+                        trace: trace::<R>(cfg, &parents, id, a),
                     });
                     rep.depth += 1;
                     rep.states = visited.len() as u64;
@@ -191,15 +251,31 @@ fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
                         rep.states = visited.len() as u64;
                         return rep;
                     }
-                    parents.push((*id, Some(a)));
-                    next.push(((parents.len() - 1) as u32, t));
+                    parents.push((id, Some(a)));
+                    if let Some(n) = &mut next {
+                        if n.len() < FULL_LEVEL {
+                            n.push(t);
+                            rep.widest = rep.widest.max((held + n.len()) as u64);
+                        } else {
+                            next = None;
+                        }
+                    }
                 }
             }
         }
-        if !next.is_empty() {
+        if parents.len() as u32 > hi {
             rep.depth += 1;
         }
-        frontier = next;
+        match next {
+            Some(n) => {
+                fr.base = n;
+                fr.base_start = hi;
+                fr.memo.clear();
+            }
+            None => fr.memo.push(None),
+        }
+        lo = hi;
+        hi = parents.len() as u32;
     }
     rep.states = visited.len() as u64;
     rep

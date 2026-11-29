@@ -199,9 +199,9 @@ flight):
 | Planted bug | Found | States | Time |
 |---|---|---|---|
 | `vote_not_persisted` | election safety, 9 steps | 4,531 | 0.04 s |
-| `ack_before_fsync` | state machine safety, 13 steps | 70,379 | 0.6 s |
-| `commit_prior_term` | state machine safety, 42 steps (Figure 8) | 726,692 | 9.6 s |
-| `stale_snapshot` | state machine safety, 24 steps | 3,112,790 | 35.8 s |
+| `ack_before_fsync` | state machine safety, 13 steps | 70,379 | 0.5 s |
+| `commit_prior_term` | state machine safety, 42 steps (Figure 8) | 726,692 | 8.2 s |
+| `stale_snapshot` | state machine safety, 24 steps | 3,112,790 | 30.1 s |
 | `prevote_as_vote` | election safety, 8 steps | 682 | 0.0 s |
 | `joint_single_majority` | state machine safety, 14 steps (4 nodes, 1 membership change) | 5,527 | 0.1 s |
 
@@ -210,8 +210,8 @@ time, with the shortest trace. The correct build at the same three bounds, and w
 violation in 8 million states each (93 to 142 s, 6 to 9 GB of peak memory), which is a bounded
 result, not a proof; 15 million states no longer fit the 16 GB runner. At term 2 with one proposal
 the search completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
-one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states, no
-violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
+one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states in 51 s,
+no violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
 complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks
 through why. The lab runs the same checker in the browser up to
 400,000 states.

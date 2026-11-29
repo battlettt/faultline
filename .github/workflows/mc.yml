@@ -1,13 +1,14 @@
 name: model-check
 # Exhaustive search over interleavings of the real Raft node and VR replica, at bounds too large
-# for a laptop. Results go to docs/results/mc.json, with each run's peak memory. A 15M-state Raft
-# run still exhausts the 16 GB runner (the job is cancelled about 3 minutes in), so the default is 8M.
+# for a laptop. Results go to docs/results/mc.json, with each run's peak memory. Levels wider than
+# 20,000 states are rebuilt from the parent table instead of being held, so memory is about the
+# visited set: 8M states needed 9 GB before that change and the default is now 40M.
 on:
   workflow_dispatch:
     inputs:
       max_states:
         description: state limit per run
-        default: "8000000"
+        default: "40000000"
 
 permissions:
   contents: write
@@ -36,7 +37,7 @@ jobs:
       - name: correct build at the same bounds
         run: |
           F="/usr/bin/time -v ./target/release/faultline"
-          S=${{ inputs.max_states || '8000000' }}
+          S=${{ inputs.max_states || '40000000' }}
           $F mc --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c1.json
           $F mc --max-term 4 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c2.json
           $F mc --max-term 3 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --max-states $S --out c3.json
