@@ -108,7 +108,9 @@ improvement can be named.
 
 ## Next step
 
-- v8 done (fixed_election_timeout 3,561 / 20,000; Actions 22019d3). Plan v9.
+- v8 done (fixed_election_timeout 3,561 / 20,000; Actions 22019d3), plus liveness stories in
+  `explain`, the gallery entry and a design.md refresh for v5 to v8. Next: plan v9 (candidates:
+  a progress check in the model checker; recovery histogram in the lab).
 
 ## Notes
 

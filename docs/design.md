@@ -151,7 +151,13 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 4. Liveness, after a `Settle` fault (the `liveness` profile): every op called from 3 s after the
    settle until a deadline before the horizon must complete. None called is `unknown`. A VR run in
    which fewer than a majority of replicas hold their state at the settle is outside VR's model
-   rather than a failure, since recovery needs a majority to answer.
+   rather than a failure, since recovery needs a majority to answer. VR liveness runs use a
+   nemesis inside VR's model: no leader crashes or rolling restarts, and a crash only while fewer
+   than f other replicas are down or within 2 s of restarting. The `liveness_prevote` profile is
+   the same check with PreVote on. Each settled run also reports `recovery_us` (settle to the
+   first completion of an op called at or after it; absent, never zero, when none completed) and
+   `elections_after_settle`, which `sweep` turns into percentiles split by kept leader and new
+   leader. See `docs/liveness.md`.
 5. Leader Completeness, in the model checker for VR: the leader of term `t` must hold every entry
    some node applied in a term before `t`. It fires at the view change that installs a short log,
    many steps before two replicas apply different ops.
@@ -176,6 +182,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `vr_skip_recovery` | a restarted VR replica rejoins its old view without recovery | divergent apply; leader completeness in the model checker |
 | `commit_needs_all` | the leader commits only what every voter holds | liveness only |
 | `vr_view_change_needs_all` | a new VR primary waits for every replica's DoViewChange | liveness only |
+| `fixed_election_timeout` | every server waits the top of the election range, not a random timeout | liveness only; slower recovery in the runs that pass |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
 
 ## Shrinking
@@ -183,6 +190,11 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 A scenario is `(seed, cluster size, bug, read mode, workload, fault schedule, horizon)`. The
 shrinker runs ddmin over the fault list, then halves the horizon, client count and op budget while
 the same violation class reproduces. It reports faults, events and ops before and after.
+
+`explain` turns a failing run into at most a dozen beats: the faults, leader changes and the
+operations the checker names, ending at the violation. For liveness the named operation is the
+first one that never completed, and a closing beat says what the elections after the settle came
+to (candidacies, terms, and whether any leader won).
 
 ## Search
 
@@ -222,6 +234,15 @@ so adding a bound does not change the hashes of runs that do not use it.
 - `--drops 255` lets any message drop without counting drops in the state, which is what puts
   `vr_truncate_on_prepare` within reach (20 steps, 1,851,478 states).
 
+## Performance
+
+Profiled in v6 on the mixed profile. Three changes, none of which changes event order
+(the golden fingerprints are the gate): clock conversions use i64 below 2^40 microseconds of
+elapsed time and skip the drift math at zero drift; the linearizability search keeps the deepest
+prefix as op indices and replays its states only when it reports a violation, and reads no longer
+clone the state; quorum counts sort in a stack buffer for up to 16 voters. Side by side with v5:
+about 7% more simulated events per second and about 30% more checked scenarios per second.
+
 ## Web lab
 
 Static site in `web/`, WASM built with `cargo build --target wasm32-unknown-unknown`, hand-written
@@ -229,4 +250,6 @@ JS glue (JSON in, JSON out through linear memory, no wasm-bindgen). A visitor pi
 a bug, clicks links and nodes to inject faults, runs, scrubs the timeline message by message, sees
 the history per key with the checker's verdict, and shrinks a failure. It also switches any scenario
 to the other protocol, runs the model checker in the browser up to 400,000 states, and shows a
-results table joined from the latest sweep and model-checker runs.
+results table joined from the latest sweep and model-checker runs, including recovery times for
+the liveness profiles. After a settle the timeline shades the grace period and the checked window
+and marks the moment the cluster came back.
