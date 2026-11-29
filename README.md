@@ -41,9 +41,16 @@ rest of the nemesis.
 | `prevote_as_vote` | 6,068 / 20,000 (30.3%) | election safety | 2 | 43 to 2 |
 | `vr_truncate_on_prepare` | 1 / 20,000 (0.005%) | state machine safety (VR) | 9112 | 30 to 8 |
 | `joint_single_majority` | 248 / 20,000 (1.2%) | state machine safety, election safety | 62 | 35 to 5 |
+| `commit_needs_all` | 11,769 / 20,000 (58.8%) | liveness only | 0 | 52 to 1 |
+| `vr_view_change_needs_all` | 5,788 / 20,000 (28.9%) | liveness only (VR) | 1 | 29 to 3 |
 
-**The correct build: 0 violations in 140,000 runs** (20,000 seeds on each of the mixed,
-membership change, joint consensus, lease-read, transaction, VR and PreVote profiles), 0 unknown verdicts. Getting there
+The two liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet
+tail (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
+`vr_view_change_needs_all` had 12,462 runs outside VR's model.
+
+**The correct build: 0 violations in 180,000 runs** (20,000 seeds on each of the mixed,
+membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness and VR
+liveness profiles), 0 unknown verdicts. Getting there
 took one real fix: see "The sweep found a bug in my VR" below.
 
 Speed: about 5.6 million simulated events per second on one laptop core, 8 to 10 million per
@@ -143,24 +150,24 @@ The lab's Replay button does the same check in your browser.
   operation must complete; a run where no client asked for anything in that window is `unknown`,
   not a pass. The planted bug `commit_needs_all` makes the leader wait for every voter before it
   commits: nothing it commits is ever wrong, so every safety check passes, but one server down
-  stops every write. Only the liveness check catches it, in 1,204 of 2,000 local runs (60.2%,
-  about the share of runs whose settle leaves a server down), and it shrinks to a single fault,
-  the settle itself.
+  stops every write. Only the liveness check catches it, in 11,769 of 20,000 runs (58.8%, about
+  the share of runs whose settle leaves a server down), and it shrinks to a single fault, the
+  settle itself.
 
-  On the same 2,000 liveness schedules, correct Raft recovers every time and completes 1,164,389
+  On 20,000 liveness schedules, correct Raft recovers every time and completes 11,658,144
   operations. VR keeps nothing on disk, so its model allows at most f replicas without state at
-  a time; under Raft's nemesis, which crashes servers far more often, 1,701 of 2,000 VR runs (85%)
+  a time; under Raft's nemesis, which crashes servers far more often, 1,701 of 2,000 local VR runs (85%)
   had already lost a majority by the settle and could not recover by design. So for VR the
   liveness profile uses a nemesis that respects VR's model: no leader crashes or rolling restarts,
   and a crash only while fewer than f other replicas are down or within 2 s of restarting.
-  Partitions and loss can still stretch a recovery past that, so 129 of 2,000 runs (6.5%) still
+  Partitions and loss can still stretch a recovery past that, so 1,202 of 20,000 runs (6.0%) still
   end with a majority stateless; they count as outside VR's model, judged from the state at the
   settle. A replica that could recover after the settle and does not is never excused, but a bug
   that leaves more replicas stateless before the settle can be. Correct VR recovers in all of the
-  other 1,871 and completes 1,200,316 operations. `vr_view_change_needs_all`, VR's counterpart of
-  `commit_needs_all` (a new primary waits for every replica's DoViewChange), is caught by the
-  liveness check alone in 588 of 2,000 local runs (29.4%); the bug also strands replicas in
-  recovery during the faults, so 1,239 of its runs end excused.
+  other 18,798 and completes 12,040,362 operations. `vr_view_change_needs_all`, VR's counterpart
+  of `commit_needs_all` (a new primary waits for every replica's DoViewChange), is caught by the
+  liveness check alone in 5,788 of 20,000 runs (28.9%); the bug also strands replicas in recovery
+  during the faults, so 12,462 of its runs end excused.
 
 ### Shrinker
 
@@ -217,17 +224,20 @@ flight):
 |---|---|---|---|
 | `vote_not_persisted` | election safety, 9 steps | 4,531 | 0.04 s |
 | `ack_before_fsync` | state machine safety, 13 steps | 70,379 | 0.5 s |
-| `commit_prior_term` | state machine safety, 42 steps (Figure 8) | 726,692 | 8.2 s |
-| `stale_snapshot` | state machine safety, 24 steps | 3,112,790 | 30.1 s |
+| `commit_prior_term` | state machine safety, 42 steps (Figure 8) | 726,692 | 7.3 s |
+| `stale_snapshot` | state machine safety, 24 steps | 3,112,790 | 23.3 s |
 | `prevote_as_vote` | election safety, 8 steps | 682 | 0.0 s |
 | `joint_single_majority` | state machine safety, 14 steps (4 nodes, 1 membership change) | 5,527 | 0.1 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
-time, with the shortest trace. The correct build at the same three bounds, and with PreVote: no
-violation in 8 million states each (93 to 142 s, 6 to 9 GB of peak memory), which is a bounded
-result, not a proof; 15 million states no longer fit the 16 GB runner. At term 2 with one proposal
-the search completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
-one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states in 51 s,
+time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,
+no crashes and up to 3 messages the search completes, 16,451,245 states in 204 s, no violation.
+The other two bounds, and the first with PreVote, show no violation in 40 million states each
+(278 to 377 s), which is a bounded result, not a proof. Peak memory is under 2 GB: only search
+levels up to 20,000 states are held in full, and wider ones are rebuilt from the parent table as
+they are expanded (8 million states used to take 9 GB). At term 2 with one proposal the search
+completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
+one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states in 35 s,
 no violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
 complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks
 through why. The lab runs the same checker in the browser up to
@@ -250,8 +260,9 @@ checker finds it every time, with a 20-step trace: a backup learns of view 1 fro
 its log to a commit number that lags, and its empty log wins the view change to view 2. It needs
 lost messages, so that bound lets any message drop (`--drops 255`) and does not count drops in the
 state. The correct VR build at one view, one proposal and up to 4 messages: 22,052 states, no
-violation, complete. At the two larger VR bounds the correct build shows no violation in 8 million
-states each (76 and 112 s on Actions).
+violation, complete. At view 1 with two proposals, one crash and up to 4 messages it completes
+too: 18,094,421 states in 152 s, no violation. The largest VR bound shows no violation in 40
+million states (285 s on Actions).
 
 ### Transactions and an Elle-style checker
 
@@ -346,13 +357,12 @@ story, step by step with a link that replays it: [`docs/case-study.md`](docs/cas
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 140,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 180,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), no reads, and membership changes only as one joint
-  change on four nodes. VR's state space
-  grows fast without symmetry: its correct build completes only at small bounds. A clean result
-  without "complete" means nothing was found in that many states.
+  change on four nodes. VR's state space grows fast without symmetry. A clean result without
+  "complete" means nothing was found in that many states.
 - **Real time is the client's view.** The real-time edges use call and return times as the clients
   saw them, which in the simulator are exact; a real deployment would need clock bounds.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;

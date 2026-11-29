@@ -82,6 +82,11 @@ improvement can be named.
 
 ## Done in v5
 
+- Actions (77221ad sweep, 09c91d7 mc): correct build 0 in 180,000 across nine profiles;
+  `commit_needs_all` 11,769 of 20,000, `vr_view_change_needs_all` 5,788. Model checker with the
+  compact frontier: Raft c2 complete at 16,451,245 states, VR c5 complete at 18,094,421, the rest
+  clean to 40M, peak under 2 GB.
+
 - Phase 1 (part): `Fault::Settle { down }` (heal, reset network and drift, restart all but a
   minority, crash that minority); `ViolationKind::Liveness`; profile `liveness` (10 s of faults,
   settle, 8 s tail; ops called 3 s after the settle must complete; none called is `unknown`). The
@@ -103,19 +108,8 @@ improvement can be named.
 
 ## Next step
 
-Paused 2026-11-29 at 4d746ce (pushed, CI green). Resume here:
-
-1. Pull the results of sweep run 46264721519 (dispatched at 77221ad; includes the liveness and
-   liveness-vr correct-build rows and the two liveness bugs) and model-check run 46263942824
-   (correct builds at 40M states with the compact frontier). If either failed or was cancelled,
-   redispatch it: `gh workflow run sweep.yml`, `gh workflow run mc.yml`.
-2. README: Results table rows for `commit_needs_all` and `vr_view_change_needs_all` (note their
-   runs are 18 s, not 10 s); correct-build total and profile count (now nine sweeps including
-   liveness and liveness-vr); model-checker paragraph and honest limits (drop "15 million states
-   no longer fit"; give the 40M results and peak memory).
-3. Build 02 card on battlettt.github.io: 17 of 17 planted bugs, the new correct-build total;
-   check desktop, mobile, dark; impeccable detect stays at 64.
-4. Then v5 Phase 3 remainder (lab check of the liveness rows in the Results table) and plan v6.
+- Build 02 card (17 of 17, 0 in 180,000, mc complete at 16.5M); lab Results table check.
+- Plan v6.
 
 ## Notes
 
