@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=14', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=15', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -59,6 +59,8 @@ const PRESETS = [
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
 const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety', leader_completeness: 'Leader completeness', liveness: 'Liveness' };
+// Must match SETTLE_GRACE_US and client::DEADLINE_US in the simulator.
+const SETTLE_GRACE_US = 3_000_000, CLIENT_DEADLINE_US = 1_500_000;
 const DISK = { clean: 'process only', lose_unsynced: 'power loss', torn_unsynced: 'torn write', wipe: 'disk wiped' };
 const ROLE = ['follower', 'candidate', 'leader'];
 
@@ -627,6 +629,19 @@ function buildSeis(W, H, dpr, left, right, top, bottom) {
       g.lineTo(left + k * bucket, yc + dy);
     }
     g.stroke();
+  }
+  // Liveness: after a settle, a grace period, then the window in which every op must complete.
+  const settle = S.scenario.faults.find((f) => f.kind === 'settle');
+  if (settle) {
+    const g0 = settle.at_us, g1 = g0 + SETTLE_GRACE_US, g2 = Math.max(g1, horizon() - CLIENT_DEADLINE_US);
+    g.font = '9.5px "Geist Mono", monospace'; g.textAlign = 'left';
+    g.fillStyle = c.muted; g.globalAlpha = 0.08;
+    g.fillRect(x(g0), top - 2, x(g1) - x(g0), H - bottom - top + 2);
+    g.globalAlpha = 0.16;
+    g.fillRect(x(g1), top - 2, x(g2) - x(g1), H - bottom - top + 2);
+    g.globalAlpha = 1;
+    if (x(g1) - x(g0) > 40) g.fillText('grace', x(g0) + 6, top - 4);
+    if (x(g2) - x(g1) > 80) g.fillText('must progress', x(g1) + 4, top - 4);
   }
   // Faults
   g.strokeStyle = c.fault; g.fillStyle = c.fault; g.lineWidth = 1;

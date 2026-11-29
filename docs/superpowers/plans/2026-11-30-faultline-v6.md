@@ -27,7 +27,7 @@ fingerprint.
 
 ### Phase 2: Lab
 
-- [ ] Timeline: mark the settle and shade the grace period and the checked window.
+- [x] Timeline: mark the settle and shade the grace period and the checked window.
 - [x] Results table: liveness rows labelled by protocol (done in 66f4490).
 
 ### Phase 3: Performance
