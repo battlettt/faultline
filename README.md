@@ -10,7 +10,7 @@ shrinker. A second protocol, Viewstamped Replication, runs under the same simula
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Fourteen bugs that real systems have shipped are planted behind switches. Turn one on, let the
+Fifteen bugs that real systems have shipped are planted behind switches. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -74,7 +74,7 @@ web/                    the lab: vanilla JS, SVG and canvas, core in a Web Worke
 ### Raft
 
 Leader election with CheckQuorum and leader stickiness, log replication with conflict hints,
-snapshots and log compaction, single-server membership changes, and a KV state machine with client
+snapshots and log compaction, membership changes (single-server, or joint consensus), and a KV state machine with client
 sessions for exactly-once writes. Linearizable reads two ways, chosen per scenario:
 
 - **ReadIndex** (default): the leader records its commit index, confirms leadership with a round of
@@ -90,6 +90,17 @@ completes 4,978,561 client operations against 4,799,027. The gain is modest beca
 stickiness already ignores most disruptive candidates; PreVote closes the rest, where a rejoining
 node's higher term reaches the leader in a reply. `prevote_as_vote` plants the obvious shortcut,
 taking office on pre-votes alone; pre-votes are not exclusive, so two nodes win one term.
+
+**Joint consensus** (Raft paper, section 6) is a second switch. A change to any new voter set goes
+through C(old,new), where every election and commit needs a majority of the old set and a majority
+of the new one, and then C(new), which the leader appends once C(old,new) commits. One helper
+computes every quorum (commit index, votes, pre-votes, CheckQuorum, read rounds) as the lower of
+the two majorities' values, so single-server changes run exactly as before and every golden
+fingerprint holds. The `joint` profile swaps up to two voters for spares in one change.
+`joint_single_majority` counts only the new majority while joint. The first version of my own
+code failed 13.5% of correct `joint` runs: followers refreshed their configuration only for plain
+config entries, so a follower never noticed it was in joint consensus and won elections with the
+old majority alone. A one-line pattern fixed it; 2,000 local runs now pass.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
@@ -173,14 +184,20 @@ flight):
 | Planted bug | Found | States | Time |
 |---|---|---|---|
 | `vote_not_persisted` | election safety, 9 steps | 4,531 | 0.04 s |
-| `ack_before_fsync` | state machine safety, 13 steps | 70,379 | 0.7 s |
-| `commit_prior_term` | state machine safety, 42 steps (Figure 8) | 726,692 | 11.3 s |
-| `stale_snapshot` | state machine safety, 24 steps | 3,112,790 | 41.6 s |
+| `ack_before_fsync` | state machine safety, 13 steps | 70,379 | 0.6 s |
+| `commit_prior_term` | state machine safety, 42 steps (Figure 8) | 726,692 | 9.6 s |
+| `stale_snapshot` | state machine safety, 24 steps | 3,112,790 | 35.8 s |
+| `prevote_as_vote` | election safety, 8 steps | 682 | 0.0 s |
+| `joint_single_majority` | state machine safety, 14 steps (4 nodes, 1 membership change) | 5,527 | 0.1 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
-time, with the shortest trace. The correct build at the same three bounds: no violation in 5 million
-states each (66 to 86 s), which is a bounded result, not a proof. At term 2 with one proposal the
-search completes: 1,436,035 states, no violation. The lab runs the same checker in the browser up to
+time, with the shortest trace. The correct build at the same three bounds, and with PreVote: no
+violation in 8 million states each (93 to 142 s, 6 to 9 GB of peak memory), which is a bounded
+result, not a proof; 15 million states no longer fit the 16 GB runner. At term 2 with one proposal
+the search completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
+one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states, no
+violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
+complete search), found in 13 steps at 6. The lab runs the same checker in the browser up to
 400,000 states.
 
 The checker is generic over a `Checkable` trait, so VR gets the same search (`--protocol vr`). VR
@@ -200,7 +217,8 @@ checker finds it every time, with a 20-step trace: a backup learns of view 1 fro
 its log to a commit number that lags, and its empty log wins the view change to view 2. It needs
 lost messages, so that bound lets any message drop (`--drops 255`) and does not count drops in the
 state. The correct VR build at one view, one proposal and up to 4 messages: 22,052 states, no
-violation, complete.
+violation, complete. At the two larger VR bounds the correct build shows no violation in 8 million
+states each (76 and 112 s on Actions).
 
 ### Transactions and an Elle-style checker
 
@@ -288,7 +306,8 @@ story, step by step with a link that replays it: [`docs/case-study.md`](docs/cas
 - **PreVote is optional and off by default**, so the v1 fingerprints still hold. Without it a
   partitioned node that rejoins with a higher term can depose a healthy leader (availability, not
   safety).
-- **Single-server membership changes only**, no joint consensus.
+- **Joint consensus is off by default**, so v1 fingerprints still hold; with it off, only
+  single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
 - **The checker can say unknown.** The budget keeps the browser responsive. None of the 120,000

@@ -54,10 +54,28 @@ pub enum Output<M = Msg> {
     },
 }
 
+/// The voters (old and new together while joint) and the joint (old, new) pair, if any.
+type Membership = (Vec<NodeId>, Option<(Vec<NodeId>, Vec<NodeId>)>);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigChange {
     Add(NodeId),
     Remove(NodeId),
+    /// Any new voter set, as a bitmask of node ids. Needs joint consensus (`RaftConfig::joint`).
+    Replace(u64),
+}
+
+impl ConfigChange {
+    pub fn members(mask: u64) -> Vec<NodeId> {
+        (0..64)
+            .filter(|i| mask >> i & 1 == 1)
+            .map(|i| i as NodeId)
+            .collect()
+    }
+
+    pub fn mask(ids: &[NodeId]) -> u64 {
+        ids.iter().fold(0, |m, &i| m | 1 << i)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -89,7 +107,10 @@ pub struct Node {
     pub commit: Index,
     pub applied: Index,
     pub kv: Kv,
+    /// The voters: during joint consensus, old and new together.
     pub config: Vec<NodeId>,
+    /// During joint consensus: (old, new). Majorities are then needed in both.
+    pub joint: Option<(Vec<NodeId>, Vec<NodeId>)>,
     config_index: Index,
     now: u64,
     election_deadline: u64,
@@ -132,6 +153,7 @@ impl Node {
             applied: snap.index,
             kv: snap.kv.clone(),
             config: Vec::new(),
+            joint: None,
             config_index: 0,
             now,
             election_deadline: 0,
@@ -347,24 +369,53 @@ impl Node {
         self.election_deadline = self.now + t;
     }
 
-    fn quorum(&self) -> usize {
-        self.config.len() / 2 + 1
+    /// The highest value that a majority holds, given each voter's value: the k-th largest over
+    /// the voters, with k a majority. During joint consensus, the lower of the two majorities'
+    /// values, so a commit or a win needs both. A yes/no count is the same with values 1 and 0.
+    fn quorum_value(&self, value: impl Fn(NodeId) -> u64) -> u64 {
+        let q = |set: &[NodeId]| -> u64 {
+            let mut v: Vec<u64> = set.iter().map(|&n| value(n)).collect();
+            v.sort_unstable_by(|a, b| b.cmp(a));
+            v.get(set.len() / 2).copied().unwrap_or(0)
+        };
+        match &self.joint {
+            Some((_, new)) if self.bug(Bug::JointSingleMajority) => q(new),
+            Some((old, new)) => q(old).min(q(new)),
+            None => q(&self.config),
+        }
+    }
+
+    fn has_quorum(&self, yes: impl Fn(NodeId) -> bool) -> bool {
+        self.quorum_value(|n| yes(n) as u64) >= 1
     }
 
     // ----- membership -----------------------------------------------------------------------
 
-    fn config_at(&self, i: Index) -> Vec<NodeId> {
+    /// The voters (old and new together while joint) and the joint pair, if any.
+    fn membership(data: &EntryData) -> Option<Membership> {
+        match data {
+            EntryData::Config(c) => Some((c.clone(), None)),
+            EntryData::Joint(old, new) => {
+                let mut all = old.clone();
+                all.extend(new.iter().filter(|n| !old.contains(n)));
+                all.sort_unstable();
+                Some((all, Some((old.clone(), new.clone()))))
+            }
+            _ => None,
+        }
+    }
+
+    fn config_at(&self, i: Index) -> Membership {
         let log = &self.st.cur.log;
         let mut k = i.min(log.last_index());
         while k > log.snap_index {
-            if let Some(e) = log.entry(k) {
-                if let EntryData::Config(c) = &e.data {
-                    return c.clone();
-                }
+            if let Some(m) = log.entry(k).and_then(|e| Self::membership(&e.data)) {
+                return m;
             }
             k -= 1;
         }
-        self.st.cur.snapshot.config.clone()
+        let s = &self.st.cur.snapshot;
+        (s.config.clone(), s.joint.clone())
     }
 
     /// The effective config is the latest one in the log, committed or not.
@@ -372,18 +423,17 @@ impl Node {
         let log = &self.st.cur.log;
         let mut found = None;
         for (k, e) in log.entries.iter().enumerate().rev() {
-            if let EntryData::Config(c) = &e.data {
-                found = Some((c.clone(), log.snap_index + 1 + k as Index));
+            if let Some(m) = Self::membership(&e.data) {
+                found = Some((m, log.snap_index + 1 + k as Index));
                 break;
             }
         }
-        let (config, idx) = found.unwrap_or_else(|| {
-            (
-                self.st.cur.snapshot.config.clone(),
-                self.st.cur.snapshot.index,
-            )
+        let ((config, joint), idx) = found.unwrap_or_else(|| {
+            let s = &self.st.cur.snapshot;
+            ((s.config.clone(), s.joint.clone()), s.index)
         });
         self.config = config;
+        self.joint = joint;
         self.config_index = idx;
         if self.role == Role::Leader {
             let last = self.st.cur.log.last_index();
@@ -414,11 +464,14 @@ impl Node {
             if self.commit < self.term_start {
                 return Err("leader has not committed in its term yet");
             }
-            if self.config_index > self.commit {
+            if self.config_index > self.commit || self.joint.is_some() {
                 return Err("another membership change is in flight");
             }
         }
-        let mut next = self.config.clone();
+        let mut next = match &self.joint {
+            Some((_, new)) => new.clone(),
+            None => self.config.clone(),
+        };
         match change {
             ConfigChange::Add(n) => {
                 if next.contains(&n) {
@@ -436,8 +489,27 @@ impl Node {
                 }
                 next.retain(|&m| m != n);
             }
+            ConfigChange::Replace(mask) => {
+                if !self.cfg.joint {
+                    return Err("replacing several servers needs joint consensus");
+                }
+                let set = ConfigChange::members(mask);
+                if set.is_empty() || set == next {
+                    return Err("not a change");
+                }
+                next = set;
+            }
         }
-        let idx = self.append_local(EntryData::Config(next));
+        let data = if self.cfg.joint {
+            let old = match &self.joint {
+                Some((_, new)) => new.clone(),
+                None => self.config.clone(),
+            };
+            EntryData::Joint(old, next)
+        } else {
+            EntryData::Config(next)
+        };
+        let idx = self.append_local(data);
         self.refresh_config();
         self.broadcast(false);
         self.maybe_commit();
@@ -474,7 +546,8 @@ impl Node {
     fn start_prevote(&mut self) {
         self.pre_votes = Some(vec![self.id]);
         self.reset_election();
-        if 1 >= self.quorum() {
+        let me = self.id;
+        if self.has_quorum(|n| n == me) {
             self.won_prevote();
             return;
         }
@@ -522,7 +595,6 @@ impl Node {
             self.become_follower(term, None);
             return;
         }
-        let quorum = self.quorum();
         let in_config = self.config.contains(&from);
         let Some(pv) = self.pre_votes.as_mut() else {
             return;
@@ -533,8 +605,8 @@ impl Node {
         if !pv.contains(&from) {
             pv.push(from);
         }
-        let config = &self.config;
-        if pv.iter().filter(|v| config.contains(v)).count() >= quorum {
+        let pv = pv.clone();
+        if self.has_quorum(|n| pv.contains(&n)) {
             self.won_prevote();
         }
     }
@@ -562,7 +634,8 @@ impl Node {
         self.votes = vec![self.id];
         self.st.sync();
         self.reset_election();
-        if self.votes.len() >= self.quorum() {
+        let me = self.id;
+        if self.has_quorum(|n| n == me) {
             self.become_leader();
             return;
         }
@@ -646,12 +719,7 @@ impl Node {
         if self.config.contains(&from) && !self.votes.contains(&from) {
             self.votes.push(from);
         }
-        let count = self
-            .votes
-            .iter()
-            .filter(|v| self.config.contains(v))
-            .count();
-        if count >= self.quorum() {
+        if self.has_quorum(|n| self.votes.contains(&n)) {
             self.become_leader();
         }
     }
@@ -681,15 +749,14 @@ impl Node {
     fn check_quorum(&mut self) {
         let window = self.cfg.election_min_us;
         let now = self.now;
-        let mut alive = self
-            .progress
-            .iter()
-            .filter(|(n, p)| self.config.contains(n) && now.saturating_sub(p.last_ack) < window)
-            .count();
-        if self.config.contains(&self.id) {
-            alive += 1;
-        }
-        if alive < self.quorum() && !self.bug(Bug::LeaseFromAck) {
+        let alive = self.has_quorum(|n| {
+            n == self.id
+                || self
+                    .progress
+                    .get(&n)
+                    .is_some_and(|p| now.saturating_sub(p.last_ack) < window)
+        });
+        if !alive && !self.bug(Bug::LeaseFromAck) {
             let term = self.st.cur.term;
             self.become_follower(term, None);
             self.reset_election();
@@ -832,7 +899,7 @@ impl Node {
                 }
                 None => {}
             }
-            if matches!(e.data, EntryData::Config(_)) {
+            if matches!(e.data, EntryData::Config(_) | EntryData::Joint(..)) {
                 config_touched = true;
             }
             self.st.cur.log.push(e);
@@ -939,19 +1006,13 @@ impl Node {
             return;
         }
         let last = self.st.cur.log.last_index();
-        let mut matched: Vec<Index> = self
-            .config
-            .iter()
-            .map(|n| {
-                if *n == self.id {
-                    last
-                } else {
-                    self.progress.get(n).map_or(0, |p| p.matched)
-                }
-            })
-            .collect();
-        matched.sort_unstable_by(|a, b| b.cmp(a));
-        let n = matched[self.quorum() - 1];
+        let n = self.quorum_value(|n| {
+            if n == self.id {
+                last
+            } else {
+                self.progress.get(&n).map_or(0, |p| p.matched)
+            }
+        });
         if n > self.commit {
             let ok_term = self.st.cur.log.term_at(n) == Some(self.st.cur.term);
             if ok_term || self.bug(Bug::CommitPriorTerm) {
@@ -1040,12 +1101,13 @@ impl Node {
         let Some(term) = log.term_at(index) else {
             return;
         };
-        let config = self.config_at(index);
+        let (config, joint) = self.config_at(index);
         let snap = Rc::new(Snapshot {
             index,
             term,
             kv: self.kv.clone(),
             config,
+            joint,
         });
         self.st.cur.log.compact_to(index, term);
         self.st.cur.snapshot = snap;
@@ -1080,6 +1142,15 @@ impl Node {
                 term: e.term,
                 digest: e.digest(),
             });
+        }
+        if self.role == Role::Leader && self.config_index <= self.commit {
+            if let Some((_, new)) = self.joint.clone() {
+                // C(old,new) is committed: now move to C(new).
+                self.append_local(EntryData::Config(new));
+                self.refresh_config();
+                self.broadcast(false);
+                self.maybe_commit();
+            }
         }
         if self.role == Role::Leader
             && !self.config.contains(&self.id)
@@ -1230,22 +1301,13 @@ impl Node {
 
     /// The highest round acknowledged by a quorum (the leader counts itself for every round).
     fn quorum_round(&self) -> u64 {
-        let mut rounds: Vec<u64> = self
-            .config
-            .iter()
-            .map(|n| {
-                if *n == self.id {
-                    u64::MAX
-                } else {
-                    self.progress.get(n).map_or(0, |p| p.acked_round)
-                }
-            })
-            .collect();
-        if rounds.is_empty() {
-            return 0;
-        }
-        rounds.sort_unstable_by(|a, b| b.cmp(a));
-        rounds[self.quorum() - 1]
+        self.quorum_value(|n| {
+            if n == self.id {
+                u64::MAX
+            } else {
+                self.progress.get(&n).map_or(0, |p| p.acked_round)
+            }
+        })
     }
 
     fn update_lease(&mut self) {
@@ -1352,6 +1414,11 @@ pub(crate) fn put_snapshot(out: &mut Vec<u8>, perm: &[NodeId], s: &Snapshot) {
     put(out, s.term);
     put_kv(out, &s.kv);
     put_ids(out, perm, &s.config);
+    if let Some((old, new)) = &s.joint {
+        out.push(0xFD);
+        put_ids(out, perm, old);
+        put_ids(out, perm, new);
+    }
 }
 
 impl Node {
@@ -1368,6 +1435,12 @@ impl Node {
         put(out, self.commit);
         put(out, self.applied);
         put_ids(out, perm, &self.config);
+        // Only while joint, so states without joint consensus hash as before.
+        if let Some((old, new)) = &self.joint {
+            out.push(0xFD);
+            put_ids(out, perm, old);
+            put_ids(out, perm, new);
+        }
         put(out, self.config_index);
         put(out, self.term_start);
         // Only while a PreVote round is open, so states without PreVote hash as before.

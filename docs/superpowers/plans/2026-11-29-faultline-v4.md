@@ -41,13 +41,13 @@ from the JSON files the workflows already write.
 - [x] Raft counts unchanged (the v3 pinned test). VR: `vr_skip_recovery` and
   `vr_truncate_on_prepare` found with shortest traces; the correct VR build fully explored at a
   small bound.
-- [ ] mc workflow runs the VR bound; README table, lab panel protocol switch.
+- [x] mc workflow runs the VR bound; README table, lab panel protocol switch.
 
 ### Phase 2: Joint consensus
 
-- [ ] `RaftConfig.joint` (off by default): membership changes go through C(old,new) then C(new),
+- [x] `RaftConfig.joint` (off by default): membership changes go through C(old,new) then C(new),
   as in the Raft paper section 6; commit and elections need both majorities while joint.
-- [ ] Planted bug `joint_single_majority` (counts only the new majority while joint). Pinned seed;
+- [x] Planted bug `joint_single_majority` (counts only the new majority while joint). Pinned seed;
   model checker finds it on 3 to 4 nodes.
 - [ ] Profile `joint`; sweep; README; lab.
 

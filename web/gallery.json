@@ -143,6 +143,17 @@
   "s": "dZHdjoMgEIXfZa65ABT_XsUYQ3W2JbVgEJt2m777Drpx7SbeDcw5Mx-HF5zm8wRVDXffBj_bTgdsnW1Hj6P2CA2DbjBoA4kSBl96HmJZv0CHdqZKyFRKyRlcje2hgh4H_QQGN_1Y-pIXZaHobOyq55y_2WaXXCQiyxmcvZvHOLnmTDSslixhadNsc4kmmGCchb07L2RRqk1kJjfEBwyoe_QfylImeZ4dYkYsfkiZiJRLWWzuC-phPz1JRUbvZNCb6Ur9jgAsbPLO6-lCR-t6JJS9MeNKKHGcXlJyVRxzFbnK4t5fu8cpUE67VRTgxXnz7Va_4kpmSwz4jOPWTS4GX9L3WgxQvaD3bmzH8QYVRdLPf3UUL4j_M_u8fK_74z4Go3fBdW4gvLsnMk9_094WvLUmdHxQY0KkN5RCSAZ3F9BH__sH"
  },
  {
+  "bug": "joint_single_majority",
+  "seed": 62,
+  "title": "Two configurations that never overlapped",
+  "story": "During a change of several servers at once, the leader counts only the new majority. The old servers never saw the change and elect a leader of their own.",
+  "kind": "election_safety",
+  "faults": 5,
+  "faults_before": 25,
+  "fingerprint": "e3ced7073e938572",
+  "s": "XZDNbsMgEITfZc8csMH1z6tYESJh45BisDBUSSO_e5e0StLcFmZm9c3eYJ-nFYYRzsH6pFbrJ4dq1ucQbbrCjsHBWfSJPILBUWdXxvEGOqlMUyX7TrYkTTHkpUgjZ_WOjRUTTO4o_2m9gQEWHZNNNnjY2DPd866v-4fphNq96rXoRCPlQ7drcDqhcqgNxn_Otuo7zh_OiIfgj3bKEYHBjPMeY6HjrCKsl6Bo615I8YZA3Ce6wHfwf6amlhVx3K8EQ4oZKYHX0oHW64sKpXxDD49kuIGJYVHLMsNAUCY_52I26PT19wKcF-rZ-rfPjTYFg2UpozbaqJme92Y0EyteqNiKSNAfNYOvkO4NxfYD"
+ },
+ {
   "bug": "vr_skip_recovery",
   "seed": 0,
   "title": "VR: a forgetful replica decides a view change",

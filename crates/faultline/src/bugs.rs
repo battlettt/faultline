@@ -44,10 +44,13 @@ pub enum Bug {
     /// Faultline's own VR bug, as first written: a replica that learns of a view from a Prepare
     /// cuts its log to its commit number and counts itself normal in that view at once.
     VrTruncateOnPrepare,
+    /// During joint consensus the leader counts only the new configuration's majority, for
+    /// commits and elections, as if the change had already finished.
+    JointSingleMajority,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 14] = [
+    pub const ALL: [Bug; 15] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -62,6 +65,7 @@ impl Bug {
         Bug::VrSkipRecovery,
         Bug::PrevoteAsVote,
         Bug::VrTruncateOnPrepare,
+        Bug::JointSingleMajority,
     ];
 
     pub fn name(self) -> &'static str {
@@ -80,6 +84,7 @@ impl Bug {
             Bug::PrevoteAsVote => "prevote_as_vote",
             Bug::VrTruncateOnPrepare => "vr_truncate_on_prepare",
             Bug::VrSkipRecovery => "vr_skip_recovery",
+            Bug::JointSingleMajority => "joint_single_majority",
         }
     }
 

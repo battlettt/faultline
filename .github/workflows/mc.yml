@@ -32,6 +32,7 @@ jobs:
           $F mc --bug vote_not_persisted --prevote --max-term 1 --proposals 0 --crashes 1 --drops 0 --dups 0 --max-msgs 6 --out b6.json
           $F mc --protocol vr --bug vr_skip_recovery       --max-term 1 --proposals 2 --crashes 1 --drops 0   --dups 0 --max-msgs 4 --out b7.json
           $F mc --protocol vr --bug vr_truncate_on_prepare --max-term 2 --proposals 2 --crashes 0 --drops 255 --dups 0 --max-msgs 3 --out b8.json
+          $F mc --bug joint_single_majority --joint --nodes 4 --voters 3 --reconfigs 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --out b9.json
       - name: correct build at the same bounds
         run: |
           F="/usr/bin/time -v ./target/release/faultline"
@@ -42,6 +43,7 @@ jobs:
           $F mc --prevote --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c4.json
           $F mc --protocol vr --max-term 1 --proposals 2 --crashes 1 --drops 0   --dups 0 --max-msgs 4 --max-states $S --out c5.json
           $F mc --protocol vr --max-term 2 --proposals 2 --crashes 0 --drops 255 --dups 0 --max-msgs 3 --max-states $S --out c6.json
+          $F mc --joint --nodes 4 --voters 3 --reconfigs 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c7.json
       - name: merge
         run: |
           python3 - <<'PY'

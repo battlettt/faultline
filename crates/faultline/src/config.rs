@@ -37,6 +37,9 @@ pub struct RaftConfig {
     /// Run a PreVote round before every election, so a node that cannot win does not raise
     /// its term and depose a healthy leader.
     pub prevote: bool,
+    /// Membership changes go through joint consensus C(old,new), then C(new) (Raft paper,
+    /// section 6), which also allows replacing several servers in one change.
+    pub joint: bool,
 }
 
 impl Default for RaftConfig {
@@ -52,6 +55,7 @@ impl Default for RaftConfig {
             bugs: BugSet::NONE,
             timeless: false,
             prevote: false,
+            joint: false,
         }
     }
 }

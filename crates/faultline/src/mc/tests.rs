@@ -285,3 +285,36 @@ fn a_vr_leader_completeness_failure_goes_on_to_diverge() {
     assert_eq!(seen.first(), Some(&ViolationKind::LeaderCompleteness));
     assert_eq!(seen.last(), Some(&ViolationKind::StateMachineSafety));
 }
+
+fn joint(bug: Option<Bug>) -> McConfig {
+    McConfig {
+        joint: true,
+        reconfigs: 1,
+        max_term: 2,
+        proposals: 0,
+        crashes: 0,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 3,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    }
+}
+
+/// A leader that counts only the new majority during joint consensus: a stale term-1 leader
+/// proposes {n0}, counts itself as that majority, and commits over the term-2 leader's entry.
+#[test]
+fn joint_single_majority_is_found_on_three_nodes() {
+    let v = check(&joint(Some(Bug::JointSingleMajority)))
+        .violation
+        .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::StateMachineSafety);
+    assert_eq!(v.trace.len(), 14);
+}
+
+#[test]
+fn joint_consensus_is_safe_within_a_small_bound() {
+    let r = check(&joint(None));
+    assert!(r.violation.is_none() && r.complete, "{:?}", r.violation);
+    assert_eq!(r.states, 107_551);
+}

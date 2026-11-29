@@ -208,14 +208,19 @@ fn entry_text(e: &faultline::raft::log::Entry) -> String {
     match &e.data {
         EntryData::Noop => "no-op".to_string(),
         EntryData::Cmd(c) => describe_op(&c.op),
-        EntryData::Config(v) => format!(
-            "config {{{}}}",
-            v.iter()
-                .map(|m| format!("n{m}"))
-                .collect::<Vec<_>>()
-                .join(",")
-        ),
+        EntryData::Config(v) => format!("config {}", ids(v)),
+        EntryData::Joint(old, new) => format!("joint config {} and {}", ids(old), ids(new)),
     }
+}
+
+fn ids(v: &[u8]) -> String {
+    format!(
+        "{{{}}}",
+        v.iter()
+            .map(|m| format!("n{m}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    )
 }
 
 impl Inspect for Node {

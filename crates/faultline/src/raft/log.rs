@@ -9,6 +9,9 @@ pub enum EntryData {
     Cmd(Command),
     /// The full voter set after a single-server change.
     Config(Vec<NodeId>),
+    /// Joint consensus C(old,new): until C(new) follows, elections and commits need a majority
+    /// of `old` and a majority of `new` (`RaftConfig::joint`).
+    Joint(Vec<NodeId>, Vec<NodeId>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -88,6 +91,13 @@ impl Entry {
                     h.u8(*n);
                 }
             }
+            EntryData::Joint(old, new) => {
+                h.u8(3);
+                h.u8(old.len() as u8);
+                for n in old.iter().chain(new) {
+                    h.u8(*n);
+                }
+            }
         }
         h.finish()
     }
@@ -98,7 +108,10 @@ pub struct Snapshot {
     pub index: Index,
     pub term: Term,
     pub kv: Kv,
+    /// The voters at `index` (during joint consensus, old and new together).
     pub config: Vec<NodeId>,
+    /// Set when `index` falls inside joint consensus: (old, new).
+    pub joint: Option<(Vec<NodeId>, Vec<NodeId>)>,
 }
 
 /// The log after the last snapshot. Index `snap_index` is the snapshot's last included entry;

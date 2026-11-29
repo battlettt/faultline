@@ -22,6 +22,8 @@ pub enum Action {
     Crash(NodeId),
     Restart(NodeId),
     Propose(NodeId),
+    /// The leader proposes this voter set (a bitmask of node ids).
+    Reconfigure(NodeId, u8),
 }
 
 /// How much of each bounded action has been used on the path to this state.
@@ -31,6 +33,7 @@ pub const UNLIMITED: u8 = u8::MAX;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Used {
     pub proposals: u8,
+    pub reconfigs: u8,
     pub crashes: u8,
     pub drops: u8,
     pub dups: u8,
@@ -132,7 +135,10 @@ impl<R: Checkable> McState<R> {
     pub fn initial(cfg: &McConfig) -> McState<R> {
         let n = cfg.nodes as usize;
         let rc = cfg.raft();
-        let voters = identity(n);
+        let voters: Vec<NodeId> = match cfg.voters {
+            0 => identity(n),
+            v => identity(v as usize),
+        };
         let mut s = McState {
             nodes: (0..n)
                 .map(|i| {
@@ -211,6 +217,10 @@ impl<R: Checkable> McState<R> {
             self.used.drops,
             self.used.dups,
         ]);
+        // Only once used, so states without membership changes hash as before.
+        if self.used.reconfigs > 0 {
+            out.push(self.used.reconfigs);
+        }
         out
     }
 
@@ -266,6 +276,12 @@ impl<R: Checkable> McState<R> {
                     }
                     if n.role() == Role::Leader && self.used.proposals < cfg.proposals {
                         v.push(Action::Propose(id));
+                    }
+                    if n.role() == Role::Leader && self.used.reconfigs < cfg.reconfigs {
+                        let all = (1u16 << self.nodes.len()) - 1;
+                        for mask in 1..=all {
+                            v.push(Action::Reconfigure(id, mask as u8));
+                        }
                     }
                 }
                 None => v.push(Action::Restart(id)),
@@ -389,6 +405,13 @@ impl<R: Checkable> McState<R> {
                 s.nodes[i as usize] = Some(Rc::new(node));
                 s.step(i as usize, |_| {})
             }
+            Action::Reconfigure(i, mask) => {
+                s.used.reconfigs += 1;
+                let change = crate::raft::ConfigChange::Replace(mask as u64);
+                s.step(i as usize, |n| {
+                    let _ = n.propose_config(0, change);
+                })
+            }
             Action::Propose(i) => {
                 s.used.proposals += 1;
                 let seq = s.used.proposals as u64;
@@ -443,6 +466,13 @@ impl<R: Checkable> McState<R> {
             Action::Restart(i) => R::describe_restart(i),
             Action::Propose(i) => {
                 format!("a client sends put k=v{} to n{i}", self.used.proposals + 1)
+            }
+            Action::Reconfigure(i, mask) => {
+                let set: Vec<String> = crate::raft::ConfigChange::members(mask as u64)
+                    .iter()
+                    .map(|m| format!("n{m}"))
+                    .collect();
+                format!("n{i} proposes the voter set {{{}}}", set.join(","))
             }
         }
     }

@@ -1221,6 +1221,17 @@ impl<R: Replica> Sim<R> {
                     );
                 }
             }
+            Fault::Reconfigure { members } => {
+                if members.iter().all(|&m| (m as usize) < self.n) {
+                    self.push(
+                        self.now,
+                        Ev::Admin {
+                            change: ConfigChange::Replace(ConfigChange::mask(&members)),
+                            tries: 0,
+                        },
+                    );
+                }
+            }
             Fault::RemoveServer { node } => {
                 if (node as usize) < self.n {
                     self.push(
@@ -1247,6 +1258,14 @@ impl<R: Replica> Sim<R> {
         let what = match change {
             ConfigChange::Add(n) => format!("add n{n}"),
             ConfigChange::Remove(n) => format!("remove n{n}"),
+            ConfigChange::Replace(m) => format!(
+                "reconfigure to {{{}}}",
+                ConfigChange::members(m)
+                    .iter()
+                    .map(|n| format!("n{n}"))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
         };
         match result {
             Ok(idx) => {
@@ -1260,7 +1279,9 @@ impl<R: Replica> Sim<R> {
                 if e == "already a member"
                     || e == "membership changes are not supported"
                     || e == "not a member"
-                    || e == "cannot remove the last member" => {}
+                    || e == "cannot remove the last member"
+                    || e == "not a change"
+                    || e == "replacing several servers needs joint consensus" => {}
             Err(_) => {
                 if tries < 60 {
                     self.push(

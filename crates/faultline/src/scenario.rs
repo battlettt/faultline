@@ -54,6 +54,10 @@ pub enum Fault {
     RemoveServer {
         node: NodeId,
     },
+    /// Replace the voter set in one change (joint consensus).
+    Reconfigure {
+        members: Vec<NodeId>,
+    },
     /// Cut off whichever node is leader with the highest term when this fires.
     IsolateLeader,
     /// Crash whichever node is leader with the highest term when this fires.
@@ -110,6 +114,14 @@ impl Fault {
             Fault::Drift { node, ppm } => format!("n{node} clock drift {ppm} ppm"),
             Fault::AddServer { node } => format!("add server n{node}"),
             Fault::RemoveServer { node } => format!("remove server n{node}"),
+            Fault::Reconfigure { members } => format!(
+                "reconfigure to {{{}}}",
+                members
+                    .iter()
+                    .map(|m| format!("n{m}"))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
             Fault::IsolateLeader => "isolate the leader".into(),
             Fault::CrashLeader { disk } => format!("crash the leader ({disk:?})"),
             Fault::RestartAll => "restart crashed nodes".into(),
@@ -179,6 +191,9 @@ pub struct Scenario {
     /// Raft runs PreVote before elections. Left out of the JSON when off.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub prevote: bool,
+    /// Raft changes membership through joint consensus. Left out of the JSON when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub joint: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -253,6 +268,7 @@ impl Default for Scenario {
             workload: Workload::Register,
             protocol: Protocol::Raft,
             prevote: false,
+            joint: false,
         }
     }
 }
@@ -263,6 +279,7 @@ impl Scenario {
             read_mode: self.read_mode,
             bugs: self.bugs,
             prevote: self.prevote,
+            joint: self.joint,
             ..RaftConfig::default()
         }
     }
@@ -307,6 +324,7 @@ impl Scenario {
             workload: profile.workload,
             protocol: profile.protocol,
             prevote: profile.prevote,
+            joint: profile.joint,
             ..Scenario::default()
         };
         let horizon = s.horizon_us;
@@ -464,6 +482,24 @@ impl Scenario {
                         at += gap;
                     }
                 }
+                Kind::Membership if profile.joint => {
+                    // Joint consensus: swap up to two voters for spares in one change, which a
+                    // single-server change cannot do safely.
+                    let spare: Vec<NodeId> = (0..nodes).filter(|n| !members.contains(n)).collect();
+                    let k = rng.range(1, spare.len().min(2) as u64 + 1) as usize;
+                    let mut next = members.clone();
+                    for s in spare.iter().take(k) {
+                        let out = *rng.pick(&next).unwrap();
+                        next.retain(|&m| m != out);
+                        next.push(*s);
+                    }
+                    next.sort_unstable();
+                    members = next.clone();
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::Reconfigure { members: next },
+                    });
+                }
                 Kind::Membership => {
                     let spare: Vec<NodeId> = (0..nodes).filter(|n| !members.contains(n)).collect();
                     let add = !spare.is_empty() && (members.len() <= 3 || rng.chance_ppm(500_000));
@@ -560,6 +596,8 @@ pub struct FaultProfile {
     pub workload: Workload,
     pub protocol: Protocol,
     pub prevote: bool,
+    /// Membership changes through joint consensus, several servers at a time.
+    pub joint: bool,
 }
 
 impl Default for FaultProfile {
@@ -588,6 +626,7 @@ impl Default for FaultProfile {
             workload: Workload::Register,
             protocol: Protocol::Raft,
             prevote: false,
+            joint: false,
         }
     }
 }
@@ -659,6 +698,10 @@ impl FaultProfile {
                 }
                 Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
                 Bug::PrevoteAsVote => p.prevote = true,
+                Bug::JointSingleMajority => {
+                    p.membership = true;
+                    p.joint = true;
+                }
                 _ => {}
             }
         }
@@ -674,6 +717,10 @@ impl FaultProfile {
             "txn" => p.workload = Workload::ListAppend,
             "vr" => p.protocol = Protocol::Vr,
             "prevote" => p.prevote = true,
+            "joint" => {
+                p.membership = true;
+                p.joint = true;
+            }
             "lease" => p.read_mode = ReadMode::Lease,
             "calm" => {
                 p.partitions = false;

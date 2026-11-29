@@ -39,6 +39,19 @@ pub struct McConfig {
     pub prevote: bool,
     #[serde(skip_serializing_if = "Protocol::is_raft")]
     pub protocol: Protocol,
+    /// The first `voters` nodes start as the configuration; the rest are spares (0: all).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub voters: u8,
+    /// Membership changes a leader may propose: any new voter set.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub reconfigs: u8,
+    /// Membership changes go through joint consensus.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub joint: bool,
+}
+
+fn is_zero(v: &u8) -> bool {
+    *v == 0
 }
 
 impl Default for McConfig {
@@ -58,6 +71,9 @@ impl Default for McConfig {
             bugs: BugSet::NONE,
             prevote: false,
             protocol: Protocol::Raft,
+            voters: 0,
+            reconfigs: 0,
+            joint: false,
         }
     }
 }
@@ -69,6 +85,7 @@ impl McConfig {
             snapshot_threshold: self.snapshot_threshold,
             bugs: self.bugs,
             prevote: self.prevote,
+            joint: self.joint,
             ..RaftConfig::default()
         }
     }

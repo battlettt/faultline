@@ -6,8 +6,8 @@ Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpo
 
 ## Current phase
 
-v4 Phase 1 (VR in the model checker): code, tests, lab buttons done; waiting on the mc workflow
-for the VR correct-build bound and the Raft 8M runs. v3 and v2 are done. Standing rule: keep going after v3 too; never stop at "done" while an
+v4 Phase 2 (joint consensus): code, tests, profile, lab, mc action done; waiting on the
+20,000-seed sweep with the `joint` profile and the mc run. Phase 1 done. v3 and v2 are done. Standing rule: keep going after v3 too; never stop at "done" while an
 improvement can be named.
 
 ## Done
@@ -66,11 +66,19 @@ improvement can be named.
   states, unlimited drops) where random search catches it 1 in 20,000. Correct VR complete at
   view 1, 1 proposal: 22,052 states. Lab: two VR buttons.
 
+- Phase 1 results (Actions, 2dc4152): Raft and VR correct builds clean to 8M states (6 to 9 GB);
+  15M does not fit the runner. Build 02 card updated (0 in 120,000, 14 of 14, 20 steps).
+- Phase 2: `RaftConfig.joint`, `EntryData::Joint`, `ConfigChange::Replace(mask)`, one
+  `quorum_value` helper for every majority; `joint` profile (swap up to two voters at once);
+  `joint_single_majority` (seed 62; 36 of 2,000 locally); mc `--joint --voters --reconfigs`
+  finds it in 14 steps; correct joint complete at 2,334,207 states (4 nodes). My first version
+  failed 13.5% of correct runs (followers ignored Joint entries when refreshing config).
+
 ## Next step
 
-- Pull `docs/results/mc.json` (8M Raft runs, VR runs b7, b8, c5, c6) and fill the README VR
-  correct-build line and model-checker times; Build 02 card (v3 + VR model checking).
-- Then v4 Phase 2 (joint consensus).
+- Pull the sweep (joint profile, joint_single_majority row) and mc results; README row and
+  correct-build total (140,000); Build 02 card if figures change (15 of 15).
+- Then v4 Phase 3 (coverage-guided search for VR).
 
 ## Notes
 

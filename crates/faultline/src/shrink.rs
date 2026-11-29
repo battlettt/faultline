@@ -215,6 +215,7 @@ fn fault_mentions(f: &TimedFault, node: u8) -> bool {
         | Drift { node: n, .. }
         | AddServer { node: n }
         | RemoveServer { node: n } => *n == node,
+        Reconfigure { members } => members.contains(&node),
         _ => false,
     }
 }

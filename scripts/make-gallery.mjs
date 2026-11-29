@@ -32,6 +32,8 @@ const finds = [
     'Two nodes each win a pre-vote round for the same term and take office without a real vote. Nothing stopped a voter from saying yes to both.'],
   ['vr_truncate_on_prepare', 9112, 'The bug the sweep found in Faultline\'s own VR',
     'A replica misses a view change, cuts its log to what it knows is committed and calls itself current. The next view change trusts that short log and drops an op another replica already applied.'],
+  ['joint_single_majority', 62, 'Two configurations that never overlapped',
+    'During a change of several servers at once, the leader counts only the new majority. The old servers never saw the change and elect a leader of their own.'],
   ['vr_skip_recovery', 0, 'VR: a forgetful replica decides a view change',
     'A replica restarts with an empty log and rejoins without recovery. The next view change picks a log that is missing committed ops.'],
 ];

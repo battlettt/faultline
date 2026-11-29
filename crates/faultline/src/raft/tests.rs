@@ -25,7 +25,10 @@ impl Cluster {
     }
 
     fn with(n: u8, cfg: RaftConfig) -> Cluster {
-        let voters: Vec<NodeId> = (0..n).collect();
+        Cluster::with_voters(n, (0..n).collect(), cfg)
+    }
+
+    fn with_voters(n: u8, voters: Vec<NodeId>, cfg: RaftConfig) -> Cluster {
         let nodes = (0..n)
             .map(|i| {
                 Node::new(
@@ -346,4 +349,80 @@ fn prevote_keeps_a_rejoining_node_from_deposing_the_leader() {
             assert!(c.nodes[l].term() > term);
         }
     }
+}
+
+/// Joint consensus: with the old majority cut off, acks from the new majority alone must not
+/// commit C(old,new). With `joint_single_majority` they do.
+fn joint_commit_with_only_the_new_majority(bugs: crate::bugs::BugSet) -> (Index, Index) {
+    let cfg = RaftConfig {
+        joint: true,
+        bugs,
+        ..RaftConfig::default()
+    };
+    let mut c = Cluster::with_voters(5, vec![0, 1, 2], cfg);
+    let l = c.elect();
+    c.put(l, 1, "a");
+    let old_others: Vec<NodeId> = [0, 1, 2].into_iter().filter(|&n| n != l as u8).collect();
+    let new = ConfigChange::mask(&[l as u8, 3, 4]);
+    c.cut = old_others;
+    let idx = c.nodes[l]
+        .propose_config(c.now, ConfigChange::Replace(new))
+        .unwrap();
+    c.collect(l);
+    c.deliver_all();
+    for _ in 0..3 {
+        c.fire(l);
+    }
+    (idx, c.nodes[l].commit)
+}
+
+#[test]
+fn joint_consensus_needs_the_old_majority_too() {
+    let (idx, commit) = joint_commit_with_only_the_new_majority(crate::bugs::BugSet::NONE);
+    assert!(commit < idx, "committed {commit} >= joint entry {idx}");
+    let bug = crate::bugs::BugSet::only(crate::bugs::Bug::JointSingleMajority);
+    let (idx, commit) = joint_commit_with_only_the_new_majority(bug);
+    assert!(commit >= idx, "the bug should commit the joint entry");
+}
+
+#[test]
+fn replacing_several_servers_needs_joint_consensus() {
+    let mut c = Cluster::new(3);
+    let l = c.elect();
+    c.put(l, 1, "a");
+    let r = c.nodes[l].propose_config(c.now, ConfigChange::Replace(0b11));
+    assert_eq!(r, Err("replacing several servers needs joint consensus"));
+}
+
+#[test]
+fn a_joint_change_finishes_in_the_new_config() {
+    let cfg = RaftConfig {
+        joint: true,
+        ..RaftConfig::default()
+    };
+    let mut c = Cluster::with_voters(5, vec![0, 1, 2], cfg);
+    let l = c.elect();
+    c.put(l, 1, "a");
+    c.nodes[l]
+        .propose_config(
+            c.now,
+            ConfigChange::Replace(ConfigChange::mask(&[l as u8, 3, 4])),
+        )
+        .unwrap();
+    c.collect(l);
+    c.deliver_all();
+    for _ in 0..4 {
+        c.fire(l);
+    }
+    for n in &c.nodes {
+        if [l as u8, 3, 4].contains(&n.id) {
+            assert_eq!(n.joint, None);
+            assert_eq!(n.config, {
+                let mut v = vec![l as u8, 3, 4];
+                v.sort_unstable();
+                v
+            });
+        }
+    }
+    assert!(c.conflict.is_none());
 }

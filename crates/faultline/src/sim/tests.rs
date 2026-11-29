@@ -99,6 +99,7 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::TxnFollowerRead, 0),
         (Bug::PrevoteAsVote, 2),
         (Bug::VrTruncateOnPrepare, 9112),
+        (Bug::JointSingleMajority, 62),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

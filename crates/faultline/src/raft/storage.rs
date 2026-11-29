@@ -51,6 +51,7 @@ impl Storage {
                 term: 0,
                 kv: Default::default(),
                 config,
+                joint: None,
             }),
         };
         Storage {

@@ -29,7 +29,7 @@ jobs:
           SEEDS: ${{ inputs.seeds || '20000' }}
       - name: correct build
         run: |
-          for p in mixed membership lease txn vr prevote; do
+          for p in mixed membership joint lease txn vr prevote; do
             ./target/release/faultline sweep --seeds 0..${SEEDS} --profile $p --out correct-$p.json
           done
         env:
@@ -39,7 +39,7 @@ jobs:
           python3 - <<'PY'
           import json, os, platform, datetime
           bugs = json.load(open("bugs.json"))
-          correct = [json.load(open(f"correct-{p}.json"))[0] for p in ("mixed", "membership", "lease", "txn", "vr", "prevote")]
+          correct = [json.load(open(f"correct-{p}.json"))[0] for p in ("mixed", "membership", "joint", "lease", "txn", "vr", "prevote")]
           out = {
               "commit": os.environ["GITHUB_SHA"],
               "date": datetime.datetime.utcnow().strftime("%Y-%m-%d"),
