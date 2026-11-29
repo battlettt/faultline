@@ -73,12 +73,18 @@ improvement can be named.
   `joint_single_majority` (seed 62; 36 of 2,000 locally); mc `--joint --voters --reconfigs`
   finds it in 14 steps; correct joint complete at 2,334,207 states (4 nodes). My first version
   failed 13.5% of correct runs (followers ignored Joint entries when refreshing config).
+- Sweep (0cf89eb): `joint_single_majority` 248 of 20,000 (1.2%), seed 62, shrinks 35 to 5;
+  correct build 0 in 140,000 across seven profiles (joint added).
+- Phase 5: `docs/design.md` refreshed for v2 to v4 (Replica trait, VR, Elle, PreVote, joint
+  consensus, search, model checker); `docs/prevote.md` (what PreVote changes and what it does
+  not; `vote_not_persisted` with PreVote: complete and clean at 4 messages, 86,001 states;
+  14 steps at 5; 13 steps at 6).
 
 ## Next step
 
-- Pull the sweep (joint profile, joint_single_majority row) and mc results; README row and
-  correct-build total (140,000); Build 02 card if figures change (15 of 15).
-- Then v4 Phase 3 (coverage-guided search for VR).
+- Pull mc 46260266359 (b9 joint bug, c7 joint correct at 8M) and hunt 46260586062 (VR
+  strategies against `vr_truncate_on_prepare`); README "Smarter search" VR result.
+- Then plan v5.
 
 ## Notes
 
@@ -90,8 +96,8 @@ improvement can be named.
 ## Known issues
 
 - `faultline run --scenario FILE` replays a scenario or a shrink output; `--events` prints it.
-- No PreVote: a partitioned node that rejoins with a higher term deposes a healthy leader
-  (liveness only).
+- PreVote is off by default (v1 fingerprints). Without it a partitioned node that rejoins with a
+  higher term deposes a healthy leader (liveness only).
 - Local runs: keep sweeps under ~5,000 seeds (8 GB laptop). Big sweeps go to Actions.
 - Model checker memory: a 15M-state Raft run still kills the 16 GB Actions runner (twice, about 3
   minutes in: "The operation was canceled"). Workflow default is now 8M. A smaller frontier

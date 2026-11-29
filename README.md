@@ -35,14 +35,15 @@ rest of the nemesis.
 | `vote_not_persisted` | 15 / 20,000 (0.07%) | election safety | 1064 | 43 to 22 |
 | `commit_prior_term` | 1 / 20,000 (0.01%) | state machine safety | 2179 | 42 to 22 |
 | `txn_read_at_receipt` | 19,999 / 20,000 (100%) | isolation (Elle) | 0 | 49 to 0 |
-| `txn_split_apply` | 8,778 / 20,000 (43.9%) | isolation (Elle) | 3 | 39 to 5 |
+| `txn_split_apply` | 8,840 / 20,000 (44.2%) | isolation (Elle) | 3 | 39 to 5 |
 | `vr_skip_recovery` | 18,670 / 20,000 (93.4%) | state machine safety (VR) | 0 | 49 to 3 |
 | `txn_follower_read` | 19,997 / 20,000 (100%) | strict serializability | 0 | 49 to 0 |
 | `prevote_as_vote` | 6,068 / 20,000 (30.3%) | election safety | 2 | 43 to 2 |
 | `vr_truncate_on_prepare` | 1 / 20,000 (0.005%) | state machine safety (VR) | 9112 | 30 to 8 |
+| `joint_single_majority` | 248 / 20,000 (1.2%) | state machine safety, election safety | 62 | 35 to 5 |
 
-**The correct build: 0 violations in 120,000 runs** (20,000 seeds on each of the mixed,
-membership change, lease-read, transaction, VR and PreVote profiles), 0 unknown verdicts. Getting there
+**The correct build: 0 violations in 140,000 runs** (20,000 seeds on each of the mixed,
+membership change, joint consensus, lease-read, transaction, VR and PreVote profiles), 0 unknown verdicts. Getting there
 took one real fix: see "The sweep found a bug in my VR" below.
 
 Speed: about 5.6 million simulated events per second on one laptop core, 8 to 10 million per
@@ -197,7 +198,8 @@ result, not a proof; 15 million states no longer fit the 16 GB runner. At term 2
 the search completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
 one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states, no
 violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
-complete search), found in 13 steps at 6. The lab runs the same checker in the browser up to
+complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks
+through why. The lab runs the same checker in the browser up to
 400,000 states.
 
 The checker is generic over a `Checkable` trait, so VR gets the same search (`--protocol vr`). VR
@@ -313,7 +315,7 @@ story, step by step with a link that replays it: [`docs/case-study.md`](docs/cas
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 120,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 140,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), no reads and no membership changes. VR's state space
@@ -344,4 +346,4 @@ cp target/wasm32-unknown-unknown/release/faultline_wasm.wasm web/faultline.wasm
 python3 -m http.server -d web 8000
 ```
 
-Design notes: [`docs/design.md`](docs/design.md). Build log: [`PROGRESS.md`](PROGRESS.md).
+Design notes: [`docs/design.md`](docs/design.md). PreVote write-up: [`docs/prevote.md`](docs/prevote.md). Build log: [`PROGRESS.md`](PROGRESS.md).

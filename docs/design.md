@@ -1,8 +1,9 @@
 # Faultline design
 
 Faultline breaks a replicated key-value store on purpose and proves whether it stayed correct.
-Everything below is written from scratch: the Raft implementation, the deterministic simulator,
-the linearizability checker and the shrinker. The only runtime dependencies are `serde` and
+Everything below is written from scratch: the Raft and Viewstamped Replication implementations,
+the deterministic simulator, the linearizability and transaction checkers, the shrinker, the
+search strategies and the model checker. The only runtime dependencies are `serde` and
 `serde_json` for the scenario and report formats.
 
 ## Goals
@@ -20,6 +21,14 @@ the linearizability checker and the shrinker. The only runtime dependencies are 
    catch rate per bug, and the correct build must survive every seed.
 5. A shrinker that delta-debugs a failing scenario to a minimal fault schedule and workload.
 6. A web lab on GitHub Pages running the same core compiled to WASM.
+
+Added after v1:
+
+7. A second protocol, Viewstamped Replication, under the same simulator and checkers (v3).
+8. Transactions with an Elle-style isolation checker, up to strict serializability (v2, v3).
+9. Search that beats random seeds on rare bugs: swarm, PCT-style stalls and a coverage-guided
+   fuzzer (v2), and a breadth-first model checker that runs the real node code (v3, v4).
+10. PreVote and joint consensus as switches, each with a planted bug and a model-checker bound (v4).
 
 ## Determinism rules
 
@@ -53,7 +62,13 @@ acknowledging a snapshot). Leaders sync their own log before counting themselves
 
 - Election: randomized timeouts, CheckQuorum (a leader that has not heard from a majority within
   an election timeout steps down) and leader stickiness (a follower that heard from a live leader
-  within the minimum election timeout ignores vote requests). No PreVote (documented limit).
+  within the minimum election timeout ignores vote requests).
+- PreVote (thesis §9.6), a switch: a node whose election timer fires first asks for pre-votes at
+  `term + 1` without raising its own term. A voter grants one only if `term + 1` is above its own
+  term, it is not itself leader, it has not heard from a live leader within the minimum election
+  timeout, and the candidate's log is at least as up to date.
+  Pre-votes are not recorded and not exclusive; only a majority of them lets the node start a real
+  election. See [prevote.md](prevote.md) for what this changes and what it does not.
 - Replication: AppendEntries with conflict hints (`conflict_term`, `conflict_index`) for fast
   back-off. Commit only by counting entries of the current term (Raft §5.4.2).
 - Snapshots: each node compacts once `applied - snapshot_index >= 64`. The snapshot holds the KV
@@ -62,6 +77,16 @@ acknowledging a snapshot). Leaders sync their own log before counting themselves
 - Membership: single-server add/remove (thesis §4.1). A config takes effect when appended. The
   leader proposes a change only after committing an entry of its own term and only with no other
   change uncommitted. A removed leader steps down once the config that removes it commits.
+- Joint consensus (paper §6), a switch. `ConfigChange::Replace(mask)` names any new voter set. The
+  leader appends `Joint(old, new)`; from then on every quorum (commit index, votes, pre-votes,
+  CheckQuorum, read rounds) needs a majority of `old` and a majority of `new`. Once the joint entry
+  commits, the leader appends `Config(new)` from `apply()`. A follower recomputes its membership
+  from the last config entry of either kind in its log (or its snapshot's), so it knows it is in
+  joint consensus before it ever votes. One helper, `quorum_value(f)`, returns the largest value a
+  majority has reached (the k-th largest with k a majority) and, while joint, the lower of the two
+  sets' values; `has_quorum` is built on it. Without joint consensus it reduces to the old code,
+  which is why every golden fingerprint held. Replacing more than one voter without the switch is
+  rejected ("replacing several servers needs joint consensus").
 - Reads: `ReadIndex` (record commit index, confirm leadership with a heartbeat round, wait for
   apply) or `Lease` (serve locally while the lease holds; lease starts at the time the heartbeat
   round was *sent*, shortened by the drift bound).
@@ -71,13 +96,35 @@ acknowledging a snapshot). Leaders sync their own log before counting themselves
 Keys and values are strings. Ops: `Put`, `Append`, `Get`. Client sessions keep the last
 `(seq, response)` per client, so a retried command is applied at most once.
 
+## The Replica trait
+
+Since v3 the simulator, the search and the model checker are generic over `Replica`: a pure state
+machine with an associated message type and disk type. The simulator calls `boot`, `tick`,
+`handle_message`, `handle_client`, `propose_config` and `crash` (which returns what the disk keeps
+under a `DiskMode`), and drains `take_outbox`. The checkers read only `role`, `term`, `commit`,
+`applied`, `members`, `leader` and the applied entries, so Election Safety and State Machine Safety
+mean the same thing for both protocols (VR's view plays the term). `coverage_extra` lets a protocol
+add its own bits to the fuzzer's coverage map. Raft's `Node` and VR's `VrReplica` are the two
+implementations.
+
+## Viewstamped Replication
+
+Follows "Viewstamped Replication Revisited" (Liskov and Cowling, 2012). The primary of view `v` is
+`members[v % n]`. Normal operation is Prepare and PrepareOk with the commit number piggybacked; a
+view change is StartViewChange, DoViewChange (carrying the log and the last view in which the
+replica was normal) and StartView, where the new primary takes the log with the highest
+`(last_normal, op)`. Nothing is written to disk: a restarted replica holds only its configuration
+and runs recovery (Recovery with a fresh nonce, RecoveryResponse from a majority including the
+primary) before it may take part. Requests, replies and the client table are shared with Raft, so
+the same clients and linearizability checker run unchanged.
+
 ## Simulator
 
 `World` owns nodes, storages, the network, clients, the event queue and the trace. Fault schedule
 entries (`TimedFault { at, fault }`):
 `Partition(groups)`, `Heal`, `Isolate(node)`, `Crash(node, DiskMode)`, `Restart(node)`,
 `SetDrop(ppm)`, `SetDuplicate(ppm)`, `SetDelay(min_us, max_us)`, `Drift(node, ppm)`,
-`AddServer(node)`, `RemoveServer(node)`.
+`AddServer(node)`, `RemoveServer(node)`, `Reconfigure(members)` (a joint change to any voter set).
 
 Disk modes on crash: `Clean` (process kill, page cache survives), `LoseUnsynced`,
 `TornUnsynced` (a random prefix of unsynced log appends survives) and `Wipe` (total amnesia;
@@ -95,6 +142,14 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
    `(128-bit Zobrist hash of the linearized set, interned state)` cache. Budgeted so the browser stays responsive; an exhausted
    budget is reported as `unknown`, never as a pass. On failure it reports the deepest partial
    linearization for the visualizer.
+3. Transactions (list-append, after Elle): the longest read of each key fixes its append order,
+   which yields write-write, write-read and read-write edges. Tarjan's SCCs find cycles, named
+   G0, G1c, G-single or G2; G1a, G1b, lost updates and incompatible orders are reported directly.
+   If the graph is acyclic, real-time edges (transitively reduced) are added, and a cycle that
+   needs one is a `strict_serializability` violation.
+4. Leader Completeness, in the model checker for VR: the leader of term `t` must hold every entry
+   some node applied in a term before `t`. It fires at the view change that installs a short log,
+   many steps before two replicas apply different ops.
 
 ## Planted bugs
 
@@ -108,6 +163,13 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `stale_snapshot` | follower installs a snapshot older than its commit index | state rollback |
 | `no_dedup` | state machine re-applies retried commands | duplicated append |
 | `eager_config` | membership change proposed before committing an entry of the current term, and several may be in flight | split majority |
+| `txn_read_at_receipt` | leader evaluates a transaction's reads when it arrives, not when it applies | isolation cycle |
+| `txn_split_apply` | each append of a transaction is logged as its own entry | isolation cycle |
+| `txn_follower_read` | any node answers a read-only transaction from its applied state | strict serializability only |
+| `prevote_as_vote` | with PreVote, winning a pre-vote round takes office at once | two leaders in one term |
+| `joint_single_majority` | while joint, only the new majority is counted | two leaders in one term, or split majority |
+| `vr_skip_recovery` | a restarted VR replica rejoins its old view without recovery | divergent apply; leader completeness in the model checker |
+| `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
 
 ## Shrinking
 
@@ -115,9 +177,44 @@ A scenario is `(seed, cluster size, bug, read mode, workload, fault schedule, ho
 shrinker runs ddmin over the fault list, then halves the horizon, client count and op budget while
 the same violation class reproduces. It reports faults, events and ops before and after.
 
+## Search
+
+`faultline hunt` runs a strategy for a fixed budget of runs and reports the first catch and the
+catch rate, judged with the protocol's own replica type.
+
+- swarm: each run draws a subset of fault kinds and a density.
+- pct: one to three stalls that hold one node's outgoing messages for a while.
+- coverage: a 65,536-bit map of abstract transitions (role, term and commit moves, unsynced
+  entries, split networks, and the protocol's `coverage_extra`). Scenarios that light new bits join
+  a corpus; new scenarios are mutations of rarely hit corpus entries: insert a burst of faults,
+  remove or move one, reseed the timings, or splice two schedules.
+
+## Model checker
+
+`faultline mc` explores a small cluster breadth first. It runs the real replica code in a timeless
+mode: timers never fire on their own, and every timeout, delivery, drop, duplicate, crash, restart,
+proposal and membership change is an explicit action. Bounds cap the term, messages in flight,
+proposals, crashes, drops and reconfigurations; a count only enters the state while it is in use,
+so adding a bound does not change the hashes of runs that do not use it.
+
+- A state is the replicas, the disks of crashed nodes, the messages in flight and the counters,
+  encoded canonically and hashed to 128 bits. The visited set keeps only those hashes, plus one
+  parent pointer and action per state for rebuilding the trace; full states live only in the
+  frontier. 8 million states peak at about 9 GB, so the Actions runs stop there.
+- `Checkable` adds to `Replica` what the search needs: `encode` with node ids renamed through a
+  permutation, a name-independent `signature` that orders the renamings tried, and `SYMMETRIC`.
+  For Raft, node names carry no meaning, so the state is hashed under its canonical renaming and
+  symmetric states merge. For VR the primary is chosen by position, so only the identity is used.
+- Because the search is breadth first, the first violation found comes with a shortest trace, which
+  the CLI and the lab print step by step.
+- `--drops 255` lets any message drop without counting drops in the state, which is what puts
+  `vr_truncate_on_prepare` within reach (20 steps, 1,851,478 states).
+
 ## Web lab
 
 Static site in `web/`, WASM built with `cargo build --target wasm32-unknown-unknown`, hand-written
 JS glue (JSON in, JSON out through linear memory, no wasm-bindgen). A visitor picks a seed, toggles
 a bug, clicks links and nodes to inject faults, runs, scrubs the timeline message by message, sees
-the history per key with the checker's verdict, and shrinks a failure.
+the history per key with the checker's verdict, and shrinks a failure. It also switches any scenario
+to the other protocol, runs the model checker in the browser up to 400,000 states, and shows a
+results table joined from the latest sweep and model-checker runs.

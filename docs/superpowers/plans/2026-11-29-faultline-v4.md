@@ -65,6 +65,6 @@ from the JSON files the workflows already write.
 
 ### Phase 5: Writing
 
-- [ ] `docs/design.md` refreshed for v2 to v4 (generic simulator, Elle, PreVote, the model
+- [x] `docs/design.md` refreshed for v2 to v4 (generic simulator, Elle, PreVote, the model
   checker's sharing) and a second write-up: what PreVote changes and what it does not, with the
   model-checker result that it pushes `vote_not_persisted` deeper.
