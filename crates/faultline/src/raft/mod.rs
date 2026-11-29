@@ -366,6 +366,11 @@ impl Node {
         let t = self
             .rng
             .range(self.cfg.election_min_us, self.cfg.election_max_us);
+        let t = if self.bug(Bug::FixedElectionTimeout) {
+            self.cfg.election_max_us
+        } else {
+            t
+        };
         self.election_deadline = self.now + t;
     }
 

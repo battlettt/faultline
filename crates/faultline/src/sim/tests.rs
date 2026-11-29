@@ -102,6 +102,7 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::JointSingleMajority, 62),
         (Bug::CommitNeedsAll, 2),
         (Bug::VrViewChangeNeedsAll, 1),
+        (Bug::FixedElectionTimeout, 3),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

@@ -53,10 +53,13 @@ pub enum Bug {
     /// VR: a new primary waits for a DoViewChange from every replica, not f + 1. Safe, and stuck
     /// whenever a view change starts with one replica down: VR's counterpart of `CommitNeedsAll`.
     VrViewChangeNeedsAll,
+    /// Every server waits the same election timeout instead of a random one in a range. After
+    /// a leader is lost, candidates time out together and split the vote, term after term.
+    FixedElectionTimeout,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 17] = [
+    pub const ALL: [Bug; 18] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -74,6 +77,7 @@ impl Bug {
         Bug::JointSingleMajority,
         Bug::CommitNeedsAll,
         Bug::VrViewChangeNeedsAll,
+        Bug::FixedElectionTimeout,
     ];
 
     pub fn name(self) -> &'static str {
@@ -95,6 +99,7 @@ impl Bug {
             Bug::JointSingleMajority => "joint_single_majority",
             Bug::CommitNeedsAll => "commit_needs_all",
             Bug::VrViewChangeNeedsAll => "vr_view_change_needs_all",
+            Bug::FixedElectionTimeout => "fixed_election_timeout",
         }
     }
 
