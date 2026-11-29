@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=18', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=19', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1131,6 +1131,18 @@ async function loadSweep() {
     rows.push(`<tr class="correct"><td>correct, ${esc(name)}</td><td>${fmtInt(c.failed)} of ${fmtInt(c.runs)}</td><td>${verdict}${back}</td><td></td><td></td></tr>`);
   }
   $('#rates tbody').innerHTML = rows.join('');
+  // Recovery histograms for the liveness profiles of the correct build.
+  const recs = d.correct.filter((c) => c.recovery_ms && c.recovery_ms.bins_ms);
+  $('#recovery').hidden = !recs.length;
+  $('#recgrid').innerHTML = recs.map((c) => {
+    const r = c.recovery_ms, edges = r.bin_edges_ms, max = Math.max(...r.bins_ms, 1);
+    const label = (i) => i === 0 ? `<${edges[0]}` : i === edges.length ? `${edges[i - 1]}+` : `${edges[i - 1]}`;
+    const name = c.protocol === 'vr' && c.profile !== 'vr' ? `${c.profile} (VR)` : c.profile;
+    const bars = r.bins_ms.map((n, i) => `<span style="height:${(100 * n / max).toFixed(1)}%" title="${label(i)} ms: ${fmtInt(n)} runs"></span>`).join('');
+    // Label every other edge so the axis stays readable at phone width.
+    const axis = r.bins_ms.map((_, i) => `<span>${i % 2 === 1 ? edges[i - 1] : ''}</span>`).join('');
+    return `<figure class="recrow" role="img" aria-label="${esc(name)}: median ${r.p50} ms, p99 ${r.p99} ms over ${fmtInt(r.measured)} runs"><figcaption>${esc(name)}<span>p50 ${r.p50} ms, p99 ${r.p99} ms</span></figcaption><div class="recbars">${bars}</div><div class="recaxis">${axis}</div><div class="recunit">ms, log scale</div></figure>`;
+  }).join('');
 }
 
 

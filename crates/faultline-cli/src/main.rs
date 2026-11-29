@@ -263,7 +263,13 @@ struct Recovery {
     /// Recovered runs split by whether a new leader was elected after the settle.
     kept_leader: Split,
     new_leader: Split,
+    /// Recovered runs per bin; bin i covers [EDGES[i-1], EDGES[i]) ms, the last is open-ended.
+    bins_ms: [u64; RECOVERY_EDGES_MS.len() + 1],
+    bin_edges_ms: [u64; RECOVERY_EDGES_MS.len()],
 }
+
+/// Log-spaced: the recovery times are bimodal (about 50 ms and about 500 ms).
+const RECOVERY_EDGES_MS: [u64; 8] = [25, 50, 100, 200, 400, 800, 1600, 3200];
 
 #[derive(Serialize)]
 struct Split {
@@ -310,6 +316,14 @@ fn recovery(res: &[SeedResult]) -> Option<Recovery> {
         p90: pct(0.9),
         p99: pct(0.99),
         max: pct(1.0),
+        bins_ms: {
+            let mut b = [0u64; RECOVERY_EDGES_MS.len() + 1];
+            for &us in &t {
+                b[RECOVERY_EDGES_MS.partition_point(|&e| e * 1000 <= us)] += 1;
+            }
+            b
+        },
+        bin_edges_ms: RECOVERY_EDGES_MS,
         kept_leader: split(sorted(&|r| !r.elected_after)),
         new_leader: split(sorted(&|r| r.elected_after)),
     })
