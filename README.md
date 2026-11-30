@@ -40,7 +40,7 @@ rest of the nemesis.
 | `txn_follower_read` | 19,997 / 20,000 (100%) | strict serializability | 0 | 49 to 0 |
 | `prevote_as_vote` | 6,068 / 20,000 (30.3%) | election safety | 2 | 43 to 2 |
 | `vr_truncate_on_prepare` | 1 / 20,000 (0.005%) | state machine safety (VR) | 9112 | 30 to 8 |
-| `joint_single_majority` | 239 / 20,000 (1.2%) | state machine safety, election safety | 62 | 35 to 5 |
+| `joint_single_majority` | 241 / 20,000 (1.2%) | state machine safety, election safety | 62 | 35 to 5 |
 | `commit_needs_all` | 11,769 / 20,000 (58.8%) | liveness only | 0 | 52 to 1 |
 | `vr_view_change_needs_all` | 16,954 / 20,000 (84.8%) | liveness only (VR) | 1 | 29 to 3 |
 | `fixed_election_timeout` | 3,561 / 20,000 (17.8%) | liveness only | 3 | 37 to 1 |
@@ -189,9 +189,12 @@ The lab's Replay button does the same check in your browser.
   | Raft | 58.5 | 535.9 | 836.7 | 1,557.9 |
   | Raft with PreVote | 54.1 | 527.2 | 730.3 | 1,505.1 |
   | VR (18,798 in model) | 57.1 | 518.1 | 982.7 | 1,384.5 |
-  | Raft, joint consensus, aimed | 63.8 | 531.6 | 845.6 | 3,301.3 |
+  | Raft, joint consensus, aimed | 63.6 | 533.3 | 844.1 | 4,738.2 |
 
-  Every run inside the model came back well within the 3 second grace period. A cluster that kept its
+  Every run inside the model came back well within the 3 second grace period, except one: joint
+  consensus seed 6393, where a server still inside a stale joint configuration kept starting
+  elections for 4.7 s. It is a member in its own eyes, so only PreVote stops it, and it still
+  recovered before any op called after the grace period could time out. A cluster that kept its
   leader answers in about 46 ms (p50); one that needs an election first takes about 470 ms.
   PreVote trims the tail (p99 730 ms against 837 ms) by needing fewer elections: 4,671 of 20,000
   runs elected a new leader after the settle with it, 6,357 without.
