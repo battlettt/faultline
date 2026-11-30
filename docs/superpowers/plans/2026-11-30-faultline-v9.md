@@ -25,4 +25,4 @@ correct-build replay is also short at the settle. Correct builds never replay.
 - [x] `correct_build_is_short`; test `a_bug_that_strands_vr_replicas_is_not_excused` (seed 3).
   Local 2,000: `vr_view_change_needs_all` 1,692 caught (84.6%), 135 excused (was 588 and 1,239);
   correct VR 0 failed, 129 excused (unchanged).
-- [ ] Actions sweep; README row and liveness paragraph; Build 02 card unchanged (counts only).
+- [x] Actions sweep (2773f17: 16,954 / 20,000, 1,296 excused); README row and liveness paragraph; Build 02 card unchanged (counts only).

@@ -33,7 +33,8 @@ A safety violation always wins: a run that is both unsafe and stuck reports the 
   a server down, and every catch is a liveness failure. The shrinker reduces a run to one fault:
   the settle itself.
 - `vr_view_change_needs_all`: a new VR primary waits for a DoViewChange from every replica, not a
-  majority. Caught in 5,788 of 20,000 runs (28.9%), all by the liveness check.
+  majority. Caught in 16,954 of 20,000 runs (84.8%), all by the liveness check (5,788 before the
+  fix to the excuse rule described below).
 
 The correct builds pass every run: Raft in 20,000 liveness runs (11,658,144 operations
 completed), VR in every run that was inside its model (more on that below).
@@ -82,8 +83,9 @@ the build? When a run with a planted bug reaches the settle short of state, the 
 the same scenario with the bug switched off. Only if the correct build is also short at the settle
 is the run excused; otherwise the stall is the bug's. On 2,000 local seeds, the bug went from 588
 catches and 1,239 excused runs to 1,692 catches (84.6%) and 135 excused, close to the 129 the
-correct build excuses on its own. Correct builds are unaffected, since they are their own
-counterfactual.
+correct build excuses on its own. Over 20,000 seeds in Actions: 16,954 caught (84.8%) and 1,296
+excused, against 1,202 for the correct build. Correct builds are unaffected, since they are their
+own counterfactual.
 
 ## How fast it comes back
 

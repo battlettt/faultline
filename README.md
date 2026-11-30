@@ -42,12 +42,12 @@ rest of the nemesis.
 | `vr_truncate_on_prepare` | 1 / 20,000 (0.005%) | state machine safety (VR) | 9112 | 30 to 8 |
 | `joint_single_majority` | 248 / 20,000 (1.2%) | state machine safety, election safety | 62 | 35 to 5 |
 | `commit_needs_all` | 11,769 / 20,000 (58.8%) | liveness only | 0 | 52 to 1 |
-| `vr_view_change_needs_all` | 5,788 / 20,000 (28.9%) | liveness only (VR) | 1 | 29 to 3 |
+| `vr_view_change_needs_all` | 16,954 / 20,000 (84.8%) | liveness only (VR) | 1 | 29 to 3 |
 | `fixed_election_timeout` | 3,561 / 20,000 (17.8%) | liveness only | 3 | 37 to 1 |
 
-The two liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet
-tail (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
-`vr_view_change_needs_all` had 12,462 runs outside VR's model.
+The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
+(see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
+`vr_view_change_needs_all` had 1,296 runs outside VR's model, against 1,202 for the correct build.
 
 **The correct build: 0 violations in 200,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
@@ -166,12 +166,13 @@ The lab's Replay button does the same check in your browser.
   and a crash only while fewer than f other replicas are down or within 2 s of restarting.
   Partitions and loss can still stretch a recovery past that, so 1,202 of 20,000 runs (6.0%) still
   end with a majority stateless; they count as outside VR's model, judged from the state at the
-  settle. A replica that could recover after the settle and does not is never excused, but a bug
-  that leaves more replicas stateless before the settle can be. Correct VR recovers in all of the
+  settle. A replica that could recover after the settle and does not is never excused, and a run
+  with a planted bug is excused only if the correct build, replayed on the same faults, would also
+  reach the settle short of state. Correct VR recovers in all of the
   other 18,798 and completes 12,040,362 operations. `vr_view_change_needs_all`, VR's counterpart
   of `commit_needs_all` (a new primary waits for every replica's DoViewChange), is caught by the
-  liveness check alone in 5,788 of 20,000 runs (28.9%); the bug also strands replicas in recovery
-  during the faults, so 12,462 of its runs end excused. [`docs/liveness.md`](docs/liveness.md)
+  liveness check alone in 16,954 of 20,000 runs (84.8%). Before the replay rule the bug's own
+  stranded replicas got 12,462 of its runs excused, and it was caught in only 5,788. [`docs/liveness.md`](docs/liveness.md)
   covers the design, a mistake in the first version, and the limits.
 
   How fast it comes back, measured from the settle to the first completion of an op called after
