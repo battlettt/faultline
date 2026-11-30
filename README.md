@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Eighteen bugs that real systems have shipped are planted behind switches. Turn one on, let the
+Nineteen bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -40,19 +40,25 @@ rest of the nemesis.
 | `txn_follower_read` | 19,997 / 20,000 (100%) | strict serializability | 0 | 49 to 0 |
 | `prevote_as_vote` | 6,068 / 20,000 (30.3%) | election safety | 2 | 43 to 2 |
 | `vr_truncate_on_prepare` | 1 / 20,000 (0.005%) | state machine safety (VR) | 9112 | 30 to 8 |
-| `joint_single_majority` | 248 / 20,000 (1.2%) | state machine safety, election safety | 62 | 35 to 5 |
+| `joint_single_majority` | 239 / 20,000 (1.2%) | state machine safety, election safety | 62 | 35 to 5 |
 | `commit_needs_all` | 11,769 / 20,000 (58.8%) | liveness only | 0 | 52 to 1 |
 | `vr_view_change_needs_all` | 16,954 / 20,000 (84.8%) | liveness only (VR) | 1 | 29 to 3 |
 | `fixed_election_timeout` | 3,561 / 20,000 (17.8%) | liveness only | 3 | 37 to 1 |
+| `removed_never_campaigns` | 0 / 20,000 | liveness only | 8589938917 (a hunt) | 32 to 16 (one shrink) |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
 `vr_view_change_needs_all` had 1,296 runs outside VR's model, against 1,202 for the correct build.
+`removed_never_campaigns` was a real bug in Faultline's Raft, found by the model checker (see
+"Progress probe" below); random seeds miss it, a random hunt caught it once in 15,000 runs, and
+the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 200,000 runs** (20,000 seeds on each of the mixed,
+**The correct build: 0 violations in 220,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
-liveness with PreVote and VR liveness profiles), 0 unknown verdicts. Getting there
-took one real fix: see "The sweep found a bug in my VR" below.
+liveness with PreVote, joint consensus liveness and VR liveness profiles), 0 unknown verdicts.
+Getting there took real fixes: the VR bug in "The sweep found a bug in my VR" below, and in v11 a
+Raft membership liveness bug and a client that circled between removed servers (both in
+[`docs/liveness.md`](docs/liveness.md)).
 
 Speed: about 5.9 million simulated events per second on one laptop core, 8 to 10 million per
 second across the 4 Actions cores including checking. Profiling in v6 removed 128-bit clock math,
@@ -183,6 +189,7 @@ The lab's Replay button does the same check in your browser.
   | Raft | 58.5 | 535.9 | 836.7 | 1,557.9 |
   | Raft with PreVote | 54.1 | 527.2 | 730.3 | 1,505.1 |
   | VR (18,798 in model) | 57.1 | 518.1 | 982.7 | 1,384.5 |
+  | Raft, joint consensus | 64.3 | 521.0 | 807.1 | 1,644.9 |
 
   Every run inside the model came back well within the 3 second grace period. A cluster that kept its
   leader answers in about 46 ms (p50); one that needs an election first takes about 470 ms.
@@ -253,6 +260,7 @@ flight):
 | `stale_snapshot` | state machine safety, 24 steps | 3,112,790 | 23.3 s |
 | `prevote_as_vote` | election safety, 8 steps | 682 | 0.0 s |
 | `joint_single_majority` | state machine safety, 14 steps (4 nodes, 1 membership change) | 5,527 | 0.1 s |
+| `removed_never_campaigns` | liveness (progress probe), 13 steps (1 membership change) | 17,044 | 0.2 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,
@@ -302,9 +310,12 @@ the probe on every state completes: 18,094,421 states in 229 s, and from every o
 cluster progresses once the faults stop. Raft with the probe shows no violation in 40 million
 states (456 s). Locally, four more bounds (with a drop, PreVote, or a duplicate) are clean to
 1,000,000 probed states each, and with the probe on, every safety bug above is still found by
-the same trace at the same state count. The probe is not offered with membership changes: a removed
-server that keeps campaigning can hold up a fixed schedule, a known Raft hazard the probe cannot
-tell from a bug. `fixed_election_timeout` is out of its reach by design, since timeouts in the
+the same trace at the same state count. With joint consensus (one membership change, terms up to 3, one
+proposal, one crash) the probe is clean to 40 million states (461 s). That bound is where the probe
+found a real bug in the correct build: a leader that removes itself and is deposed before C(new)
+spreads never campaigned again, and its longer log kept its vote from the only other live voter.
+The fix follows the Raft dissertation (section 4.2.2): a server outside its newest configuration
+campaigns until that configuration commits. The old behaviour is now `removed_never_campaigns`. `fixed_election_timeout` is out of its reach by design, since timeouts in the
 model checker are choices, not clocks.
 
 ### Transactions and an Elle-style checker
@@ -387,6 +398,15 @@ replica in that position keeps its old log until the primary sends its whole log
 correct-build runs pass, with the same throughput, and seed 9112 is a regression test. The whole
 story, step by step with a link that replays it: [`docs/case-study.md`](docs/case-study.md).
 
+**The model checker found a bug in my Raft.** In v10 the progress probe flagged a stuck cluster
+under joint consensus, and I wrote it off as removed servers disrupting elections and switched
+the probe off for membership changes. Turned back on in v11, the trace showed a real bug: a
+leader that removes itself, deposed before C(new) spreads, never campaigned again, and its
+longer log kept its vote from the only other live voter. Seeds 0 to 40,000 never hit it; the
+model checker needs 13 steps. Fixing it exposed a second problem, in the harness this time:
+clients circling between removed servers that kept hinting a dead leader.
+[`docs/liveness.md`](docs/liveness.md) has both.
+
 ## Honest limits
 
 - **Rare bugs are rare.** `commit_prior_term`, `vote_not_persisted`, `stale_snapshot` and
@@ -400,7 +420,7 @@ story, step by step with a link that replays it: [`docs/case-study.md`](docs/cas
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 200,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 220,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), no reads, and membership changes only as one joint

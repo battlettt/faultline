@@ -118,7 +118,8 @@ improvement can be named.
 - v11 done (31318ec): the probe with membership changes found a real Raft liveness bug (a
   removed leader never campaigned); fixed, kept as planted bug 19 `removed_never_campaigns`
   (mc 13 steps; seeds 0..40,000 never; hunt random 1 in 15,000, pinned 8589938917). `joint_liveness` profile; removed servers give no
-  client hint (client livelock). Actions sweep and mc dispatched on 31318ec. Settle excuse now covers a majority kept down (mutated
+  client hint (client livelock). Actions (31318ec): correct build 0 in 220,000 (eleven profiles); removed_never_campaigns 0 /
+  20,000 seeds; mc b12 13 steps, c10 joint probe clean to 40M (461 s). Settle excuse now covers a majority kept down (mutated
   schedules from coverage search). Next: v12 from the plan's candidates.
 
 ## Notes
