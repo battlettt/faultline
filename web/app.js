@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=19', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=20', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1154,11 +1154,13 @@ const MC = {
   ack_before_fsync: { label: 'ack_before_fsync', bug: 'ack_before_fsync', config: { max_term: 3, proposals: 2, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4 } },
   vr_correct: { label: 'the correct VR build', config: { protocol: 'vr', max_term: 1, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 4 } },
   vr_skip_recovery: { label: 'vr_skip_recovery', bug: 'vr_skip_recovery', config: { protocol: 'vr', max_term: 1, proposals: 2, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4 } },
+  commit_needs_all: { label: 'commit_needs_all', bug: 'commit_needs_all', config: { max_term: 2, proposals: 1, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4, progress: 200 } },
 };
 
 function mcBound(c) {
   const what = c.protocol === 'vr' ? 'Viewstamped Replication, views' : 'terms';
-  return `3 nodes, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight`;
+  const probe = c.progress ? `, and from every state a ${c.progress}-step check that the cluster still progresses once the faults stop` : '';
+  return `3 nodes, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight${probe}`;
 }
 
 async function runMc(key) {
@@ -1176,7 +1178,7 @@ async function runMc(key) {
     const head = `${fmtInt(r.states)} distinct states, ${fmtInt(r.transitions)} transitions, ${secs} s. Bound: ${mcBound(m.config)}.`;
     if (r.violation) {
       const v = r.violation;
-      $('#mcnote').textContent = `${KIND_NAMES[v.kind] || v.kind} broken in ${v.trace.length} steps, the shortest path to it. ${v.detail}. ${head}`;
+      $('#mcnote').textContent = `${KIND_NAMES[v.kind] || v.kind} broken in ${v.trace.length} step${v.trace.length === 1 ? '' : 's'}, the shortest path to it. ${v.detail}. ${head}`;
       $('#mctrace').innerHTML = v.trace.map((t) => `<li>${esc(t)}</li>`).join('');
       $('#mctrace').hidden = false;
     } else {

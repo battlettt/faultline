@@ -542,7 +542,7 @@ impl<R: Checkable> McState<R> {
             .map(|i| format!("n{i}"))
             .collect();
         Some(format!(
-            "with the faults over{}, {} steps of fair scheduling ({elections} timeouts without a leader, {leaders} leaders proposing) applied nothing new",
+            "With the faults over{}, {} steps of fair scheduling ({elections} timeouts without a leader, {leaders} leaders proposing) applied nothing new",
             if down.is_empty() {
                 String::new()
             } else {

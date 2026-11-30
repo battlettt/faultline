@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5.2.5/600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/500.css">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2318181b'/%3E%3Cpath d='M3 18h6l3-9 4 15 3-11 2 5h8' fill='none' stroke='%23ff5a3c' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -204,6 +204,7 @@
         <button type="button" class="ghost small" data-mc="ack_before_fsync">ack_before_fsync</button>
         <button type="button" class="ghost small" data-mc="vr_correct">Correct VR</button>
         <button type="button" class="ghost small" data-mc="vr_skip_recovery">vr_skip_recovery</button>
+        <button type="button" class="ghost small" data-mc="commit_needs_all">commit_needs_all (liveness)</button>
       </div>
       <p class="hint" id="mcnote">Pick one. Each finishes in about a second.</p>
       <ol class="mctrace mono" id="mctrace" hidden></ol>
@@ -222,6 +223,6 @@
   <p class="foot">No server. Everything on this page runs in your browser from one WebAssembly file. <a href="https://github.com/battlettt/faultline">Read the code and the limits.</a></p>
 </section>
 
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 </body>
 </html>
