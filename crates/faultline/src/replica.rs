@@ -59,6 +59,10 @@ pub trait Replica: Sized {
     fn last_index(&self) -> Index;
     fn snap_index(&self) -> Index;
     fn members(&self) -> &[NodeId];
+    /// The voter sets that each need a majority: one set, or old and new during joint consensus.
+    fn quorum_sets(&self) -> Vec<Vec<NodeId>> {
+        vec![self.members().to_vec()]
+    }
     fn voted_for(&self) -> Option<NodeId>;
     fn leader(&self) -> Option<NodeId>;
     /// Holds entries a power loss would take away.
@@ -138,6 +142,12 @@ impl Replica for Node {
     }
     fn members(&self) -> &[NodeId] {
         &self.config
+    }
+    fn quorum_sets(&self) -> Vec<Vec<NodeId>> {
+        match &self.joint {
+            Some((old, new)) => vec![old.clone(), new.clone()],
+            None => vec![self.config.clone()],
+        }
     }
     fn voted_for(&self) -> Option<NodeId> {
         Node::voted_for(self)

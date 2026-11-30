@@ -55,6 +55,17 @@ pub struct McConfig {
     /// Membership changes go through joint consensus.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub joint: bool,
+    /// Progress probe (0: off): from every new state, stop the faults and run a fixed fair
+    /// schedule for at most this many steps; if nothing new is applied, that is a liveness
+    /// violation. Nodes that are down stay down, as long as a majority is up. Not combined with
+    /// `reconfigs`: a removed server that keeps campaigning can hold up a fixed schedule, which
+    /// is a known Raft hazard rather than a bug, and the probe cannot tell the two apart.
+    #[serde(skip_serializing_if = "is_zero_u16")]
+    pub progress: u16,
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
 }
 
 fn is_zero(v: &u8) -> bool {
@@ -81,6 +92,7 @@ impl Default for McConfig {
             voters: 0,
             reconfigs: 0,
             joint: false,
+            progress: 0,
         }
     }
 }
@@ -195,6 +207,10 @@ impl<R: Checkable> Frontier<R> {
 }
 
 fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
+    assert!(
+        cfg.progress == 0 || cfg.reconfigs == 0,
+        "the progress probe does not support membership changes"
+    );
     let perms = if R::SYMMETRIC {
         permutations(cfg.nodes as usize)
     } else {
@@ -246,6 +262,18 @@ fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
                     continue;
                 }
                 if visited.insert(t.key(&perms)) {
+                    if cfg.progress > 0 {
+                        if let Some(detail) = t.stuck(cfg) {
+                            rep.violation = Some(McViolation {
+                                kind: ViolationKind::Liveness,
+                                detail,
+                                trace: trace::<R>(cfg, &parents, id, a),
+                            });
+                            rep.depth += 1;
+                            rep.states = visited.len() as u64;
+                            return rep;
+                        }
+                    }
                     if visited.len() as u64 > cfg.max_states {
                         rep.complete = false;
                         rep.states = visited.len() as u64;

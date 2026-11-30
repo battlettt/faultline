@@ -429,6 +429,129 @@ impl<R: Checkable> McState<R> {
         (s, v)
     }
 
+    /// Some configuration an up node knows has no majority up (or every node is down): no
+    /// protocol can make progress, so the probe does not ask it to.
+    fn short_of_majority(&self) -> bool {
+        let up = |i: &NodeId| self.nodes.get(*i as usize).is_some_and(|x| x.is_some());
+        self.nodes.iter().all(|x| x.is_none())
+            || self.nodes.iter().flatten().any(|x| {
+                x.quorum_sets()
+                    .iter()
+                    .any(|set| set.iter().filter(|i| up(i)).count() * 2 <= set.len())
+            })
+    }
+
+    /// The progress probe: with the faults over, does the cluster apply something new? Runs a
+    /// fixed fair schedule from this state: deliver every message in flight; with no leader, let
+    /// the up nodes time out in turn; a new leader proposes once and then sends heartbeats.
+    /// Returns why not, or `None` when something new was applied within `cfg.progress` steps or
+    /// a majority is down (no protocol can progress then).
+    pub fn stuck(&self, cfg: &McConfig) -> Option<String> {
+        let n = self.nodes.len();
+        if self.short_of_majority() {
+            return None;
+        }
+        let before = self.applied.len();
+        let mut s = self.clone();
+        let mut proposed: Option<(NodeId, Term)> = None;
+        let mut turn = 0usize;
+        let mut campaigned: Option<(usize, Term)> = None;
+        let mut idle = 0u32;
+        let (mut leaders, mut elections) = (0u32, 0u32);
+        for _ in 0..cfg.progress {
+            if s.applied.len() > before {
+                return None;
+            }
+            let a = if !s.net.is_empty() {
+                Action::Deliver(0)
+            } else {
+                let leader = (0..n)
+                    .filter_map(|i| {
+                        s.nodes[i]
+                            .as_ref()
+                            .filter(|x| x.role() == Role::Leader)
+                            .map(|x| (x.term(), i as NodeId))
+                    })
+                    .max();
+                match leader {
+                    Some((t, l)) if proposed != Some((l, t)) => {
+                        proposed = Some((l, t));
+                        leaders += 1;
+                        Action::Propose(l)
+                    }
+                    // Heartbeats, and every third idle step a timeout elsewhere: a node stuck
+                    // in a view change or behind a stale leader must get its turn too.
+                    Some((_, l)) => {
+                        idle += 1;
+                        let others: Vec<usize> = (0..n)
+                            .filter(|&j| j != l as usize && s.nodes[j].is_some())
+                            .collect();
+                        if idle.is_multiple_of(3) && !others.is_empty() {
+                            let j = others[(idle / 3) as usize % others.len()];
+                            Action::Timeout(j as NodeId)
+                        } else {
+                            Action::Timeout(l)
+                        }
+                    }
+                    None => {
+                        // One candidate at a time, like randomized timeouts would give: it keeps
+                        // timing out until it campaigns in a term above every other node's, so
+                        // nobody has voted in it yet. Once such a campaign has played out with no
+                        // leader, the turn passes on.
+                        let mut i = turn % n;
+                        let done = s.nodes[i]
+                            .as_ref()
+                            .is_some_and(|x| campaigned == Some((i, x.term())));
+                        if s.nodes[i].is_none() || done {
+                            turn += 1;
+                            while s.nodes[turn % n].is_none() {
+                                turn += 1;
+                            }
+                            i = turn % n;
+                        }
+                        elections += 1;
+                        Action::Timeout(i as NodeId)
+                    }
+                }
+            };
+            let before_term = match a {
+                Action::Timeout(i) => s.nodes[i as usize].as_ref().map_or(0, |x| x.term()),
+                _ => 0,
+            };
+            s = s.apply(a, cfg).0;
+            if let Action::Timeout(i) = a {
+                let i = i as usize;
+                let t = s.nodes[i].as_ref().map_or(0, |x| x.term());
+                let top_other = (0..n)
+                    .filter(|&j| j != i)
+                    .filter_map(|j| s.nodes[j].as_ref().map(|x| x.term()))
+                    .max()
+                    .unwrap_or(0);
+                // A node that cannot campaign (removed from the configuration) also passes
+                // the turn on.
+                campaigned = (t > top_other || t == before_term).then_some((i, t));
+            }
+        }
+        // A configuration that arrived during the probe (a message already in flight) may have
+        // no majority up either; that is outside the model too.
+        if s.short_of_majority() {
+            return None;
+        }
+        let down: Vec<String> = (0..n)
+            .filter(|&i| self.nodes[i].is_none())
+            .map(|i| format!("n{i}"))
+            .collect();
+        Some(format!(
+            "with the faults over{}, {} steps of fair scheduling ({elections} timeouts without a leader, {leaders} leaders proposing) applied nothing new",
+            if down.is_empty() {
+                String::new()
+            } else {
+                format!(" and {} down", down.join(", "))
+            },
+            cfg.progress
+        ))
+    }
+
     /// Plain-words description of `a` taken from this state.
     pub fn describe(&self, a: Action) -> String {
         match a {

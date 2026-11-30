@@ -289,6 +289,21 @@ violation, complete. At view 1 with two proposals, one crash and up to 4 message
 too: 18,094,421 states in 152 s, no violation. The largest VR bound shows no violation in 40
 million states (285 s on Actions).
 
+**Progress probe.** Safety checking cannot see a cluster that stops. With `--progress K`, the
+model checker also asks, of every state it reaches: if the faults stopped here, with the nodes
+that are down staying down, would the cluster apply something new? It runs a fixed fair schedule
+for up to K steps (deliver everything in flight, one candidate at a time until a leader appears,
+the leader proposes, heartbeats, and now and then a timeout elsewhere) and reports a liveness
+violation if nothing new is applied. States where some configuration has no majority up are
+skipped, since no protocol can progress there. Both liveness bugs are found in one step, the
+crash that leaves a majority up but not everyone: `commit_needs_all` and
+`vr_view_change_needs_all`. The correct builds show no violation in 1,000,000 probed states each,
+for Raft with a drop, Raft with PreVote, Raft with two proposals and a duplicate, and VR with a
+drop (14 to 16 s each, locally). The probe is not offered with membership changes: a removed
+server that keeps campaigning can hold up a fixed schedule, a known Raft hazard the probe cannot
+tell from a bug. `fixed_election_timeout` is out of its reach by design, since timeouts in the
+model checker are choices, not clocks.
+
 ### Transactions and an Elle-style checker
 
 A list-append workload: each transaction reads and appends to a few keys atomically. The checker

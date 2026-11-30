@@ -22,6 +22,7 @@ USAGE:
   faultline mc     [--protocol raft|vr] [--bug B|none|all] [--nodes N] [--max-term T]
                    [--proposals P] [--crashes C] [--drops D] [--dups U] [--max-msgs M]
                    [--prevote] [--joint] [--voters V] [--reconfigs R] [--max-states S] [--out FILE]   (--drops 255: any message may be lost)
+                   [--progress K]   (from every state, stop the faults; K fair steps must apply something new)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
 PROFILES: mixed (default), membership, joint, lease, txn, vr, prevote, liveness, calm, out_of_model
@@ -620,6 +621,7 @@ fn cmd_mc(args: &[String]) {
         voters: num("--voters", base.voters as u64) as u8,
         reconfigs: num("--reconfigs", base.reconfigs as u64) as u8,
         joint: args.iter().any(|a| a == "--joint") || base.joint,
+        progress: num("--progress", base.progress as u64) as u16,
         protocol: arg(args, "--protocol").map_or(base.protocol, |p| {
             faultline::scenario::Protocol::from_name(&p)
                 .unwrap_or_else(|| panic!("unknown protocol {p}"))

@@ -231,6 +231,12 @@ so adding a bound does not change the hashes of runs that do not use it.
   symmetric states merge. For VR the primary is chosen by position, so only the identity is used.
 - Because the search is breadth first, the first violation found comes with a shortest trace, which
   the CLI and the lab print step by step.
+- `--progress K` adds a liveness probe to every new state: stop the faults, keep down nodes down,
+  and run a fixed fair schedule for up to K steps (deliver all messages; with no leader, one
+  candidate at a time until its campaign term tops every other node's; the leader proposes once,
+  then heartbeats, with every third idle step a timeout elsewhere). Nothing newly applied is a
+  `liveness` violation with the shortest trace to that state. States where some configuration an
+  up node knows has no majority up are skipped. Not combined with `--reconfigs`.
 - `--drops 255` lets any message drop without counting drops in the state, which is what puts
   `vr_truncate_on_prepare` within reach (20 steps, 1,851,478 states).
 

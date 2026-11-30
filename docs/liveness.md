@@ -142,6 +142,22 @@ The median rose by a third and p90 almost tripled, in runs that every pass/fail 
 fine. Randomized timeouts are what keeps Raft from split votes; the pass rate alone would say
 they matter in fewer than one run in five.
 
+## In the model checker
+
+The liveness check above needs a random schedule to wander into the bad case. `faultline mc
+--progress K` asks for every state the model checker reaches: if the faults stopped here, would
+the cluster apply something new within K steps of a fixed fair schedule? Both `commit_needs_all`
+and `vr_view_change_needs_all` fail it after a single crash, which is the shortest possible trace.
+Getting the schedule fair took three tries, each found as a false alarm on a correct build:
+
+- Two candidates timing out in lockstep split the vote forever, the same failure as
+  `fixed_election_timeout`. Now one candidate at a time keeps timing out until it campaigns in a
+  term above everyone else's.
+- A VR backup stuck in a view change never got to time out again while the old primary sent
+  heartbeats. Now every third idle step times out a node other than the leader.
+- With joint consensus, a removed server kept campaigning and blocked the schedule. That is a
+  known Raft hazard rather than a bug, so the probe is not offered with membership changes.
+
 ## What it does not check
 
 - Progress during the faults. A cluster that stalls under continuing faults but recovers once they

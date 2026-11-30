@@ -318,3 +318,52 @@ fn joint_consensus_is_safe_within_a_small_bound() {
     assert!(r.violation.is_none() && r.complete, "{:?}", r.violation);
     assert_eq!(r.states, 107_551);
 }
+
+fn probed(protocol: crate::scenario::Protocol, bug: Option<Bug>) -> McReport {
+    let mut cfg = McConfig {
+        max_term: if protocol == crate::scenario::Protocol::Vr {
+            1
+        } else {
+            2
+        },
+        proposals: 1,
+        crashes: 1,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 4,
+        max_states: 60_000,
+        progress: 200,
+        protocol,
+        ..McConfig::default()
+    };
+    if let Some(b) = bug {
+        cfg.bugs = BugSet::only(b);
+    }
+    check(&cfg)
+}
+
+/// The progress probe never fires on a correct build: with the faults over and a majority up,
+/// both protocols apply something new from every explored state.
+#[test]
+fn the_progress_probe_is_quiet_on_correct_builds() {
+    use crate::scenario::Protocol;
+    for p in [Protocol::Raft, Protocol::Vr] {
+        let r = probed(p, None);
+        assert!(r.violation.is_none(), "{p:?}: {:?}", r.violation);
+        assert!(r.states > 50_000, "{p:?}: {}", r.states);
+    }
+}
+
+/// Both liveness bugs are stuck one step in: a crash leaves a majority up but not everyone.
+#[test]
+fn the_progress_probe_finds_the_liveness_bugs_in_one_step() {
+    use crate::scenario::Protocol;
+    for (p, b) in [
+        (Protocol::Raft, Bug::CommitNeedsAll),
+        (Protocol::Vr, Bug::VrViewChangeNeedsAll),
+    ] {
+        let v = probed(p, Some(b)).violation.expect("stuck");
+        assert_eq!(v.kind, crate::check::ViolationKind::Liveness);
+        assert_eq!(v.trace.len(), 1, "{b:?}: {:?}", v.trace);
+    }
+}
