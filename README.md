@@ -44,14 +44,14 @@ rest of the nemesis.
 | `commit_needs_all` | 11,769 / 20,000 (58.8%) | liveness only | 0 | 52 to 1 |
 | `vr_view_change_needs_all` | 16,954 / 20,000 (84.8%) | liveness only (VR) | 1 | 29 to 3 |
 | `fixed_election_timeout` | 3,561 / 20,000 (17.8%) | liveness only | 3 | 37 to 1 |
-| `removed_never_campaigns` | 0 / 20,000 | liveness only | 8589938917 (a hunt) | 32 to 16 (one shrink) |
+| `removed_never_campaigns` | pending (aimed nemesis) | liveness only | 3 | 45 to 24 (one shrink) |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
 `vr_view_change_needs_all` had 1,296 runs outside VR's model, against 1,202 for the correct build.
 `removed_never_campaigns` was a real bug in Faultline's Raft, found by the model checker (see
-"Progress probe" below); random seeds miss it, a random hunt caught it once in 15,000 runs, and
-the model checker finds it in 13 steps.
+"Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
+(remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
 **The correct build: 0 violations in 220,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
@@ -315,7 +315,10 @@ proposal, one crash) the probe is clean to 40 million states (461 s). That bound
 found a real bug in the correct build: a leader that removes itself and is deposed before C(new)
 spreads never campaigned again, and its longer log kept its vote from the only other live voter.
 The fix follows the Raft dissertation (section 4.2.2): a server outside its newest configuration
-campaigns until that configuration commits. The old behaviour is now `removed_never_campaigns`. `fixed_election_timeout` is out of its reach by design, since timeouts in the
+campaigns until that configuration commits. The old behaviour is now `removed_never_campaigns`.
+Locally, four more membership bounds are clean: single-server changes at 4 nodes complete at
+1,031,389 states; joint consensus with PreVote, with two changes, and at 4 nodes each clean to
+2,000,000. `fixed_election_timeout` is out of its reach by design, since timeouts in the
 model checker are choices, not clocks.
 
 ### Transactions and an Elle-style checker

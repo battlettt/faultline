@@ -183,8 +183,11 @@ The old behaviour is planted bug 19, `removed_never_campaigns`. The model checke
 steps at a bound small enough for the lab. Random schedules struggle: seeds 0 to 40,000 of the
 `for_bug` profile never catch it, because it needs the leader deposed in the short window between
 appending C(new) and sending it, and a voter kept down after the settle. A `hunt` found one at
-run 4,326 of a trial, which is now its pinned seed (8589938917, shrinks 32 to 16 faults);
-coverage-guided search reaches it faster.
+run 4,326 of a trial, and coverage-guided search reaches it faster. So the nemesis learned a new
+move: with `aim_membership` (on for this bug and for `joint_liveness`), half of the membership
+faults make the leader propose a configuration without itself, a spare in its place, and then
+isolate it 1 to 40 ms later, inside the window where only the old leader holds C(new). That
+catches it about 3 times in 10,000 runs; seed 3 is pinned and shrinks 45 to 24 faults.
 
 Coverage-guided search also turned up runs that "failed" on the correct build. Its mutations
 splice schedules from clusters of different sizes, so a settle could keep two of three servers

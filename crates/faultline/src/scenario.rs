@@ -60,6 +60,12 @@ pub enum Fault {
     },
     /// Cut off whichever node is leader with the highest term when this fires.
     IsolateLeader,
+    /// The leader proposes a configuration without itself: with joint consensus the other
+    /// voters plus a spare in its place, otherwise a single-server removal
+    /// (only from four or more voters). The nemesis that aims at membership follows it with
+    /// `IsolateLeader` a few milliseconds later, inside the window where only the old leader
+    /// holds C(new).
+    RemoveLeader,
     /// Crash whichever node is leader with the highest term when this fires.
     CrashLeader {
         disk: DiskMode,
@@ -129,6 +135,7 @@ impl Fault {
                     .join(",")
             ),
             Fault::IsolateLeader => "isolate the leader".into(),
+            Fault::RemoveLeader => "the leader proposes a config without itself".into(),
             Fault::CrashLeader { disk } => format!("crash the leader ({disk:?})"),
             Fault::RestartAll => "restart crashed nodes".into(),
             Fault::Settle { down } => {
@@ -518,6 +525,17 @@ impl Scenario {
                         at += gap;
                     }
                 }
+                // Drawn only when aiming, so other profiles draw exactly what they always drew.
+                Kind::Membership if profile.aim_membership && rng.chance_ppm(500_000) => {
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::RemoveLeader,
+                    });
+                    faults.push(TimedFault {
+                        at_us: t + rng.range(1_000, 40_001),
+                        fault: Fault::IsolateLeader,
+                    });
+                }
                 Kind::Membership if profile.joint => {
                     // Joint consensus: swap up to two voters for spares in one change, which a
                     // single-server change cannot do safely.
@@ -657,6 +675,9 @@ pub struct FaultProfile {
     /// After the horizon, a `Settle` fault keeps up to a minority down, then this much quiet time
     /// in which the cluster must make progress. Zero: no settle, no liveness check.
     pub settle_us: u64,
+    /// Half of the membership faults remove the current leader and isolate it a few
+    /// milliseconds later (`RemoveLeader`, then `IsolateLeader`).
+    pub aim_membership: bool,
 }
 
 impl Default for FaultProfile {
@@ -687,6 +708,7 @@ impl Default for FaultProfile {
             prevote: false,
             joint: false,
             settle_us: 0,
+            aim_membership: false,
         }
     }
 }
@@ -771,6 +793,7 @@ impl FaultProfile {
                     p.membership = true;
                     p.joint = true;
                     p.settle_us = LIVENESS_TAIL_US;
+                    p.aim_membership = true;
                 }
                 _ => {}
             }
@@ -797,6 +820,7 @@ impl FaultProfile {
                 p.membership = true;
                 p.joint = true;
                 p.settle_us = LIVENESS_TAIL_US;
+                p.aim_membership = true;
             }
             "liveness_prevote" => {
                 p.settle_us = LIVENESS_TAIL_US;

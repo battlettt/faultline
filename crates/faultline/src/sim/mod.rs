@@ -1280,6 +1280,29 @@ impl<R: Replica> Sim<R> {
                     self.apply_fault(Fault::Isolate { node: l as NodeId });
                 }
             }
+            Fault::RemoveLeader => {
+                if let Some(l) = self.current_leader() {
+                    let me = l as NodeId;
+                    let members = self.nodes[l]
+                        .as_ref()
+                        .map_or(vec![], |n| n.members().to_vec());
+                    let mut rest: Vec<NodeId> =
+                        members.iter().copied().filter(|&m| m != me).collect();
+                    let change = if self.sc.joint {
+                        // A spare takes its place, so the cluster keeps its size and the
+                        // settle's minority down stays a minority.
+                        if let Some(s) = (0..self.n as NodeId).find(|s| !members.contains(s)) {
+                            rest.push(s);
+                        }
+                        Some(ConfigChange::Replace(ConfigChange::mask(&rest)))
+                    } else {
+                        (members.len() > 3).then_some(ConfigChange::Remove(me))
+                    };
+                    if let Some(change) = change {
+                        self.push(self.now, Ev::Admin { change, tries: 0 });
+                    }
+                }
+            }
             Fault::CrashLeader { disk } => {
                 if let Some(l) = self.current_leader() {
                     self.apply_fault(Fault::Crash {
