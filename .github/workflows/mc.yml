@@ -54,6 +54,8 @@ jobs:
           $F mc --protocol vr --max-term 1 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --max-states $S --out c9.json
           # Membership changes by joint consensus, with the probe.
           $F mc --joint --reconfigs 1 --max-term 3 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --max-states $S --out c10.json
+          # VR at two views with the probe.
+          $F mc --protocol vr --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --max-states $S --out c11.json
       - name: merge
         run: |
           python3 - <<'PY'
