@@ -112,8 +112,9 @@ improvement can be named.
   `explain`, the gallery entry and a design.md refresh for v5 to v8. Lab recovery histograms (ddb46c9); sweep dispatched for
   their bins. v9: VR excuse judged against the correct build (committed).
   v9 Actions (2773f17): vr_view_change_needs_all 16,954 / 20,000, 1,296 excused.
-- v10 done: model-checker progress probe (`mc --progress K`). Next: plan v11 (candidates: run
-  the probe in the mc workflow at a larger bound; a lab button for it).
+- v10 done: model-checker progress probe (`mc --progress K`). Lab button for it (086e5ce).
+  mc workflow run 46348066904 (dispatched on 13e06c4) adds probe runs b10, b11, c8, c9; when it
+  lands, put their numbers in the README progress-probe paragraph and push so Pages redeploys.
 
 ## Notes
 
