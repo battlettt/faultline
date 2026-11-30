@@ -283,6 +283,22 @@ mod tests {
         assert!(summary.text.contains("no leader won"), "{beats:#?}");
     }
 
+    /// The aimed membership fault names the leader it removes and then cuts off.
+    #[test]
+    fn removed_leader_story_names_the_leader() {
+        let sc = Scenario::random(3, &FaultProfile::for_bug(Some(Bug::RemovedNeverCampaigns)));
+        let beats = explain(&sc);
+        assert_eq!(beats.last().unwrap().kind, "violation");
+        let rm = beats
+            .iter()
+            .position(|b| b.text.starts_with("the leader (n") && b.text.contains("without itself"))
+            .unwrap_or_else(|| panic!("{beats:#?}"));
+        assert!(
+            beats[rm + 1].text.starts_with("isolate the leader (n"),
+            "{beats:#?}"
+        );
+    }
+
     #[test]
     fn stale_read_story_names_the_leaders_the_missed_write_and_the_read() {
         let sc = Scenario::random(5, &FaultProfile::for_bug(Some(Bug::StaleLeaderRead)));

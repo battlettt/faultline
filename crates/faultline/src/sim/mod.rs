@@ -839,6 +839,17 @@ impl<R: Replica> Sim<R> {
                 if let Some(s) = step {
                     s.kind = "fault";
                     s.text = f.describe();
+                    // Faults aimed at the leader name the node they hit.
+                    if matches!(
+                        f,
+                        Fault::IsolateLeader | Fault::CrashLeader { .. } | Fault::RemoveLeader
+                    ) {
+                        if let Some(l) = self.current_leader() {
+                            s.text =
+                                s.text
+                                    .replacen("the leader", &format!("the leader (n{l})"), 1);
+                        }
+                    }
                 }
                 self.apply_fault(f);
             }
