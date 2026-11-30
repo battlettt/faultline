@@ -113,8 +113,8 @@ improvement can be named.
   their bins. v9: VR excuse judged against the correct build (committed).
   v9 Actions (2773f17): vr_view_change_needs_all 16,954 / 20,000, 1,296 excused.
 - v10 done: model-checker progress probe (`mc --progress K`). Lab button for it (086e5ce).
-  mc workflow run 46348066904 (dispatched on 13e06c4) adds probe runs b10, b11, c8, c9; when it
-  lands, put their numbers in the README progress-probe paragraph and push so Pages redeploys.
+  mc Actions (4501f3b): VR probe complete at 18,094,421 states (229 s); Raft probe clean to 40M
+  (456 s); both liveness bugs 1 step. Next: plan v11.
 
 ## Notes
 

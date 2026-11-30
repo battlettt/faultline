@@ -297,9 +297,12 @@ the leader proposes, heartbeats, and now and then a timeout elsewhere) and repor
 violation if nothing new is applied. States where some configuration has no majority up are
 skipped, since no protocol can progress there. Both liveness bugs are found in one step, the
 crash that leaves a majority up but not everyone: `commit_needs_all` and
-`vr_view_change_needs_all`. The correct builds show no violation in 1,000,000 probed states each,
-for Raft with a drop, Raft with PreVote, Raft with two proposals and a duplicate, and VR with a
-drop (14 to 16 s each, locally). The probe is not offered with membership changes: a removed
+`vr_view_change_needs_all`. On Actions, at the same bounds as the safety runs above, VR with
+the probe on every state completes: 18,094,421 states in 229 s, and from every one of them the
+cluster progresses once the faults stop. Raft with the probe shows no violation in 40 million
+states (456 s). Locally, four more bounds (with a drop, PreVote, or a duplicate) are clean to
+1,000,000 probed states each, and with the probe on, every safety bug above is still found by
+the same trace at the same state count. The probe is not offered with membership changes: a removed
 server that keeps campaigning can hold up a fixed schedule, a known Raft hazard the probe cannot
 tell from a bug. `fixed_election_timeout` is out of its reach by design, since timeouts in the
 model checker are choices, not clocks.
