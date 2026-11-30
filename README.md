@@ -193,8 +193,8 @@ The lab's Replay button does the same check in your browser.
 
   Every run inside the model came back well within the 3 second grace period, except one: joint
   consensus seed 6393, where a server still inside a stale joint configuration kept starting
-  elections for 4.7 s. It is a member in its own eyes, so only PreVote stops it, and it still
-  recovered before any op called after the grace period could time out. A cluster that kept its
+  elections for 4.7 s. It is a member in its own eyes, so only PreVote stops it, and the run
+  still passed the liveness check. A cluster that kept its
   leader answers in about 46 ms (p50); one that needs an election first takes about 470 ms.
   PreVote trims the tail (p99 730 ms against 837 ms) by needing fewer elections: 4,671 of 20,000
   runs elected a new leader after the settle with it, 6,357 without.

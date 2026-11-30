@@ -122,8 +122,9 @@ improvement can be named.
   20,000 seeds; mc b12 13 steps, c10 joint probe clean to 40M (461 s). Settle excuse now covers a majority kept down (mutated
   schedules from coverage search). Next: v12.
 - v12 (938d79c): aimed nemesis (RemoveLeader then IsolateLeader, `aim_membership`); bug 19 3 in
-  10,000 locally, pinned seed 3. Probe clean at four more membership bounds. Actions sweep and
-  hunt pending for the README.
+  10,000 locally, pinned seed 3. Probe clean at four more membership bounds. Removed servers
+  campaign only through PreVote (3abc814). Actions: bug 19 7 / 20,000; correct 0 in 220,000; hunt
+  coverage 10 of 10 on bug 19. Next: v13 from the v12 plan.
 
 ## Notes
 
