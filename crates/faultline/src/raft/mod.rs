@@ -212,10 +212,22 @@ impl Node {
     /// A member campaigns; so does a server that its latest configuration removes, until that
     /// configuration is committed (Raft dissertation, section 4.2.2): it may hold the only log
     /// that has the new configuration, and the others cannot elect a leader without it. Its own
-    /// vote does not count, since it is not a member.
+    /// vote does not count, since it is not a member. It always runs a PreVote round first
+    /// (`start_election`): a removed server that missed the commit of its C(new) would otherwise
+    /// raise everyone's term forever and stall elections (the disruptive server of section
+    /// 4.2.3).
     fn may_campaign(&self) -> bool {
         self.config.contains(&self.id)
             || (self.config_index > self.commit && !self.bug(Bug::RemovedNeverCampaigns))
+    }
+
+    /// PreVote first when configured, and always for a server outside its own configuration.
+    fn start_election(&mut self) {
+        if self.cfg.prevote || !self.config.contains(&self.id) {
+            self.start_prevote();
+        } else {
+            self.campaign();
+        }
     }
 
     pub fn tick(&mut self, now: u64) {
@@ -223,8 +235,7 @@ impl Node {
         if self.cfg.timeless {
             match self.role {
                 Role::Leader => self.need_round = true,
-                _ if self.may_campaign() && self.cfg.prevote => self.start_prevote(),
-                _ if self.may_campaign() => self.campaign(),
+                _ if self.may_campaign() => self.start_election(),
                 _ => {}
             }
             self.end();
@@ -252,11 +263,7 @@ impl Node {
                 }
                 if now >= self.election_deadline {
                     if self.may_campaign() {
-                        if self.cfg.prevote {
-                            self.start_prevote();
-                        } else {
-                            self.campaign();
-                        }
+                        self.start_election();
                     } else {
                         self.reset_election();
                     }
