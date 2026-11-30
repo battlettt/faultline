@@ -120,7 +120,10 @@ improvement can be named.
   (mc 13 steps; seeds 0..40,000 never; hunt random 1 in 15,000, pinned 8589938917). `joint_liveness` profile; removed servers give no
   client hint (client livelock). Actions (31318ec): correct build 0 in 220,000 (eleven profiles); removed_never_campaigns 0 /
   20,000 seeds; mc b12 13 steps, c10 joint probe clean to 40M (461 s). Settle excuse now covers a majority kept down (mutated
-  schedules from coverage search). Next: v12 from the plan's candidates.
+  schedules from coverage search). Next: v12.
+- v12 (938d79c): aimed nemesis (RemoveLeader then IsolateLeader, `aim_membership`); bug 19 3 in
+  10,000 locally, pinned seed 3. Probe clean at four more membership bounds. Actions sweep and
+  hunt pending for the README.
 
 ## Notes
 
