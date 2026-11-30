@@ -313,7 +313,8 @@ skipped, since no protocol can progress there. Both liveness bugs are found in o
 crash that leaves a majority up but not everyone: `commit_needs_all` and
 `vr_view_change_needs_all`. On Actions, at the same bounds as the safety runs above, VR with
 the probe on every state completes: 18,094,421 states in 229 s, and from every one of them the
-cluster progresses once the faults stop. Raft with the probe shows no violation in 40 million
+cluster progresses once the faults stop. At two views with one proposal it completes too: 7,859,146 states in
+110 s, no violation. Raft with the probe shows no violation in 40 million
 states (456 s). Locally, four more bounds (with a drop, PreVote, or a duplicate) are clean to
 1,000,000 probed states each, and with the probe on, every safety bug above is still found by
 the same trace at the same state count. With joint consensus (one membership change, terms up to 3, one

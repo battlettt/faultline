@@ -124,7 +124,8 @@ improvement can be named.
 - v12 (938d79c): aimed nemesis (RemoveLeader then IsolateLeader, `aim_membership`); bug 19 3 in
   10,000 locally, pinned seed 3. Probe clean at four more membership bounds. Removed servers
   campaign only through PreVote (3abc814). Actions: bug 19 7 / 20,000; correct 0 in 220,000; hunt
-  coverage 10 of 10 on bug 19. Next: v13 from the v12 plan.
+  coverage 10 of 10 on bug 19. v13: VR probe at two views complete,
+  7,859,146 states (c11, 280ffc5). Next: more of the v12 plan's v13 list.
 
 ## Notes
 
