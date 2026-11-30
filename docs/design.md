@@ -78,7 +78,8 @@ acknowledging a snapshot). Leaders sync their own log before counting themselves
   leader proposes a change only after committing an entry of its own term and only with no other
   change uncommitted. A removed leader steps down once the config that removes it commits. A
   server outside its newest config still campaigns while that config is uncommitted (thesis
-  §4.2.2), without counting its own vote, and gives clients no leader hint.
+  §4.2.2), always through a PreVote round so it cannot disrupt (§4.2.3), without counting its
+  own vote, and gives clients no leader hint.
 - Joint consensus (paper §6), a switch. `ConfigChange::Replace(mask)` names any new voter set. The
   leader appends `Joint(old, new)`; from then on every quorum (commit index, votes, pre-votes,
   CheckQuorum, read rounds) needs a majority of `old` and a majority of `new`. Once the joint entry

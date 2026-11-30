@@ -196,6 +196,19 @@ configuration an up node knows, whether a majority is up and holds its state, th
 model checker's probe uses; otherwise the run is outside the fault model. Unmutated runs are
 unaffected: the sweeps give the same numbers before and after.
 
+### Not too eager either
+
+Letting removed servers campaign has a cost the dissertation also names (section 4.2.3): a
+removed server that never learns its C(new) committed would keep campaigning, raising everyone's
+term and knocking real candidates back. So a server outside its own configuration now always
+runs a PreVote round first. The removed leader above wins it, since its log is the longest; a
+stale removed server loses it and raises nobody's term.
+
+Chasing a 3.3 s recovery in the v12 sweep (`joint_liveness` seed 6393) showed the same hazard
+from a server still inside a stale joint C(old,new): it is a member in its own eyes, so only
+PreVote for every server stops it. Raft without PreVote recovers there, slowly; with the change
+above, p99 recovery over 5,000 `joint_liveness` seeds moves from 871 to 844 ms.
+
 ### And a client that circled
 
 The new `joint_liveness` profile (joint consensus with the liveness check) then failed on the

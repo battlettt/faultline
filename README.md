@@ -44,7 +44,7 @@ rest of the nemesis.
 | `commit_needs_all` | 11,769 / 20,000 (58.8%) | liveness only | 0 | 52 to 1 |
 | `vr_view_change_needs_all` | 16,954 / 20,000 (84.8%) | liveness only (VR) | 1 | 29 to 3 |
 | `fixed_election_timeout` | 3,561 / 20,000 (17.8%) | liveness only | 3 | 37 to 1 |
-| `removed_never_campaigns` | pending (aimed nemesis) | liveness only | 3 | 45 to 24 (one shrink) |
+| `removed_never_campaigns` | 7 / 20,000 (0.035%) | liveness only | 3 | 45 to 25 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -189,7 +189,7 @@ The lab's Replay button does the same check in your browser.
   | Raft | 58.5 | 535.9 | 836.7 | 1,557.9 |
   | Raft with PreVote | 54.1 | 527.2 | 730.3 | 1,505.1 |
   | VR (18,798 in model) | 57.1 | 518.1 | 982.7 | 1,384.5 |
-  | Raft, joint consensus | 64.3 | 521.0 | 807.1 | 1,644.9 |
+  | Raft, joint consensus, aimed | 63.8 | 531.6 | 845.6 | 3,301.3 |
 
   Every run inside the model came back well within the 3 second grace period. A cluster that kept its
   leader answers in about 46 ms (p50); one that needs an election first takes about 470 ms.
@@ -227,15 +227,18 @@ failure in a trial, with a missed trial counted as 5,001.
 |---|---|---|
 | `commit_prior_term` | 4 / 5 / 4 / **8** of 10 | missed in most trials; coverage 2,475 |
 | `vote_not_persisted` | 9 / 10 / 10 / 10 of 10 | 1,517; coverage **513**, swarm 515 |
-| `eager_config` | 10 of 10 for all | 515; swarm **218** |
+| `eager_config` | 10 of 10 for all | 515; coverage **165**, swarm 231 |
 | `stale_snapshot` | 10 / 9 / 10 / 10 of 10 | 665; no strategy beat random |
 | `vr_truncate_on_prepare` (VR) | 0 / **6** / 3 / **6** of 10 | missed by random in every trial; swarm 2,775 |
 | `joint_single_majority` | 10 of 10 for all | 63; swarm **45** |
+| `removed_never_campaigns` | 1 / 4 / 1 / **10** of 10 | missed by random in 9 trials; coverage 1,820 |
 | the four common bugs | 10 of 10 for all | 1 to 6 runs; random is already enough |
 
 The honest reading: coverage guidance doubles how often the rarest bug is found within the budget
-and finds `vote_not_persisted` three times sooner, and swarm testing does the same for
-`eager_config`. On VR, where the bug the sweep found in my own code needs a rare view-change
+and finds `vote_not_persisted` three times sooner, and swarm and coverage do the same for
+`eager_config`. The clearest case is `removed_never_campaigns`, run before the nemesis learned
+to aim at membership: random found it in 1 of 10 trials, coverage in all 10, each catch passing on
+the correct build. On VR, where the bug the sweep found in my own code needs a rare view-change
 order, random seeds missed it in all 10 trials of 5,000 runs; swarm and coverage each caught it in
 6 (0.18 and 0.24 catches per 1,000 runs), with VR's own status, gap and lag bits in the coverage
 map. It costs something on the common bugs: coverage mutates a few scenarios hard, so
