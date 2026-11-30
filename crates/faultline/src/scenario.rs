@@ -767,6 +767,11 @@ impl FaultProfile {
                     p.membership = true;
                     p.joint = true;
                 }
+                Bug::RemovedNeverCampaigns => {
+                    p.membership = true;
+                    p.joint = true;
+                    p.settle_us = LIVENESS_TAIL_US;
+                }
                 _ => {}
             }
         }
@@ -788,6 +793,11 @@ impl FaultProfile {
             }
             "lease" => p.read_mode = ReadMode::Lease,
             "liveness" => p.settle_us = LIVENESS_TAIL_US,
+            "joint_liveness" => {
+                p.membership = true;
+                p.joint = true;
+                p.settle_us = LIVENESS_TAIL_US;
+            }
             "liveness_prevote" => {
                 p.settle_us = LIVENESS_TAIL_US;
                 p.prevote = true;

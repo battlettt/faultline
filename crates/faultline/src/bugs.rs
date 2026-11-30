@@ -56,10 +56,15 @@ pub enum Bug {
     /// Every server waits the same election timeout instead of a random one in a range. After
     /// a leader is lost, candidates time out together and split the vote, term after term.
     FixedElectionTimeout,
+    /// A server that its latest configuration removes never campaigns, even before that
+    /// configuration commits. If the removed leader is deposed while it alone holds C(new), the
+    /// others cannot elect anyone: the leader's longer log keeps its vote from them. Found in
+    /// Faultline's own correct build by the model checker's progress probe.
+    RemovedNeverCampaigns,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 18] = [
+    pub const ALL: [Bug; 19] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -78,6 +83,7 @@ impl Bug {
         Bug::CommitNeedsAll,
         Bug::VrViewChangeNeedsAll,
         Bug::FixedElectionTimeout,
+        Bug::RemovedNeverCampaigns,
     ];
 
     pub fn name(self) -> &'static str {
@@ -100,6 +106,7 @@ impl Bug {
             Bug::CommitNeedsAll => "commit_needs_all",
             Bug::VrViewChangeNeedsAll => "vr_view_change_needs_all",
             Bug::FixedElectionTimeout => "fixed_election_timeout",
+            Bug::RemovedNeverCampaigns => "removed_never_campaigns",
         }
     }
 

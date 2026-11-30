@@ -367,3 +367,35 @@ fn the_progress_probe_finds_the_liveness_bugs_in_one_step() {
         assert_eq!(v.trace.len(), 1, "{b:?}: {:?}", v.trace);
     }
 }
+
+/// Joint consensus with the probe: n0 leads, n2 crashes, and n0 proposes the voter set {n1}.
+/// C(old,new) commits on n0 and n1, n0 appends C(new), and n1 times out before it arrives. n1
+/// needs n0's vote in C(old), but n0's log is longer; with the bug n0, removed by its own C(new),
+/// never campaigns, so nothing commits again. The correct build lets n0 campaign until C(new)
+/// commits. The random nemesis missed this in 40,000 runs.
+#[test]
+fn the_progress_probe_finds_a_removed_leader_that_never_campaigns() {
+    let cfg = |bug: Option<Bug>| McConfig {
+        joint: true,
+        reconfigs: 1,
+        max_term: 2,
+        proposals: 0,
+        crashes: 1,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 3,
+        max_states: 40_000,
+        progress: 200,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    };
+    let v = check(&cfg(Some(Bug::RemovedNeverCampaigns)))
+        .violation
+        .expect("stuck");
+    assert_eq!(v.kind, crate::check::ViolationKind::Liveness);
+    assert_eq!(v.trace.len(), 13, "{:?}", v.trace);
+    assert!(v.trace[8].contains("proposes the voter set {n1}"), "{:?}", v.trace);
+    let r = check(&cfg(None));
+    assert!(r.violation.is_none(), "{:?}", r.violation);
+    assert!(r.states >= 40_000, "{}", r.states);
+}

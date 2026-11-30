@@ -209,13 +209,22 @@ impl Node {
         }
     }
 
+    /// A member campaigns; so does a server that its latest configuration removes, until that
+    /// configuration is committed (Raft dissertation, section 4.2.2): it may hold the only log
+    /// that has the new configuration, and the others cannot elect a leader without it. Its own
+    /// vote does not count, since it is not a member.
+    fn may_campaign(&self) -> bool {
+        self.config.contains(&self.id)
+            || (self.config_index > self.commit && !self.bug(Bug::RemovedNeverCampaigns))
+    }
+
     pub fn tick(&mut self, now: u64) {
         self.begin(now);
         if self.cfg.timeless {
             match self.role {
                 Role::Leader => self.need_round = true,
-                _ if self.config.contains(&self.id) && self.cfg.prevote => self.start_prevote(),
-                _ if self.config.contains(&self.id) => self.campaign(),
+                _ if self.may_campaign() && self.cfg.prevote => self.start_prevote(),
+                _ if self.may_campaign() => self.campaign(),
                 _ => {}
             }
             self.end();
@@ -242,7 +251,7 @@ impl Node {
                     self.request_votes(true);
                 }
                 if now >= self.election_deadline {
-                    if self.config.contains(&self.id) {
+                    if self.may_campaign() {
                         if self.cfg.prevote {
                             self.start_prevote();
                         } else {
@@ -1202,7 +1211,12 @@ impl Node {
             }
         }
         if self.role != Role::Leader {
-            let hint = self.leader.filter(|&l| l != self.id);
+            // A server outside its own configuration no longer hears from the leader, so the
+            // leader it remembers is stale: a client that kept following it could circle
+            // between removed servers and a dead leader forever.
+            let hint = self
+                .leader
+                .filter(|&l| l != self.id && self.config.contains(&self.id));
             self.reply(req.client, req.seq, Reply::NotLeader(hint));
             return;
         }

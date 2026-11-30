@@ -57,9 +57,8 @@ pub struct McConfig {
     pub joint: bool,
     /// Progress probe (0: off): from every new state, stop the faults and run a fixed fair
     /// schedule for at most this many steps; if nothing new is applied, that is a liveness
-    /// violation. Nodes that are down stay down, as long as a majority is up. Not combined with
-    /// `reconfigs`: a removed server that keeps campaigning can hold up a fixed schedule, which
-    /// is a known Raft hazard rather than a bug, and the probe cannot tell the two apart.
+    /// violation. Nodes that are down stay down, as long as every configuration a node knows
+    /// keeps a majority up.
     #[serde(skip_serializing_if = "is_zero_u16")]
     pub progress: u16,
 }
@@ -207,10 +206,6 @@ impl<R: Checkable> Frontier<R> {
 }
 
 fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
-    assert!(
-        cfg.progress == 0 || cfg.reconfigs == 0,
-        "the progress probe does not support membership changes"
-    );
     let perms = if R::SYMMETRIC {
         permutations(cfg.nodes as usize)
     } else {

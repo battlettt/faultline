@@ -37,6 +37,7 @@ jobs:
           # Liveness, with the progress probe: from each state, would the cluster progress once the faults stop?
           $F mc --bug commit_needs_all --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --out b10.json
           $F mc --protocol vr --bug vr_view_change_needs_all --max-term 1 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --out b11.json
+          $F mc --bug removed_never_campaigns --joint --reconfigs 1 --max-term 2 --proposals 0 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --progress 200 --out b12.json
       - name: correct build at the same bounds
         run: |
           F="/usr/bin/time -v ./target/release/faultline"
@@ -51,6 +52,8 @@ jobs:
           # The same Raft and VR bounds as c1 and c5, with the progress probe on every state.
           $F mc --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --max-states $S --out c8.json
           $F mc --protocol vr --max-term 1 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --max-states $S --out c9.json
+          # Membership changes by joint consensus, with the probe.
+          $F mc --joint --reconfigs 1 --max-term 3 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --max-states $S --out c10.json
       - name: merge
         run: |
           python3 - <<'PY'

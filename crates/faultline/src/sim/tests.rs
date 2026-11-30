@@ -104,7 +104,10 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::VrViewChangeNeedsAll, 1),
         (Bug::FixedElectionTimeout, 3),
     ];
-    assert_eq!(pinned.len(), Bug::ALL.len());
+    // Caught only by the model checker's progress probe (`mc::tests`): the random nemesis
+    // missed it in 40,000 runs.
+    let mc_only = [Bug::RemovedNeverCampaigns];
+    assert_eq!(pinned.len() + mc_only.len(), Bug::ALL.len());
     for (bug, seed) in pinned {
         let p = FaultProfile::for_bug(Some(bug));
         let s = Scenario::random(seed, &p);
