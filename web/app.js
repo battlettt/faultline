@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=20', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=21', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1120,7 +1120,7 @@ async function loadSweep() {
     const pct = (b.catch_rate * 100);
     const sh = b.shrink || [];
     const shrunk = sh.length ? `${median(sh.map((s) => s.faults_before))} to ${median(sh.map((s) => s.faults_after))}` : '-';
-    const steps = b.bug in mc ? `${mc[b.bug]} steps` : '-';
+    const steps = b.bug in mc ? `${mc[b.bug]} step${mc[b.bug] === 1 ? '' : 's'}` : '-';
     return `<tr><td>${esc(b.bug)}</td><td>${pct >= 1 ? pct.toFixed(1) : pct.toFixed(pct >= 0.01 ? 2 : 3)}% <span class="hint">(${fmtInt(b.failed)})</span></td><td>${esc(kinds)}${seed != null ? ` <button type="button" data-preset="${esc(b.bug)}:${seed}">seed ${seed}</button>` : ''}</td><td>${shrunk}</td><td>${steps}</td></tr>`;
   });
   for (const c of d.correct) {
