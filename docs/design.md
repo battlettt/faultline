@@ -76,7 +76,9 @@ acknowledging a snapshot). Leaders sync their own log before counting themselves
   when a follower is behind the snapshot. Followers ignore snapshots at or below their commit index.
 - Membership: single-server add/remove (thesis §4.1). A config takes effect when appended. The
   leader proposes a change only after committing an entry of its own term and only with no other
-  change uncommitted. A removed leader steps down once the config that removes it commits.
+  change uncommitted. A removed leader steps down once the config that removes it commits. A
+  server outside its newest config still campaigns while that config is uncommitted (thesis
+  §4.2.2), without counting its own vote, and gives clients no leader hint.
 - Joint consensus (paper §6), a switch. `ConfigChange::Replace(mask)` names any new voter set. The
   leader appends `Joint(old, new)`; from then on every quorum (commit index, votes, pre-votes,
   CheckQuorum, read rounds) needs a majority of `old` and a majority of `new`. Once the joint entry
@@ -183,6 +185,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `commit_needs_all` | the leader commits only what every voter holds | liveness only |
 | `vr_view_change_needs_all` | a new VR primary waits for every replica's DoViewChange | liveness only |
 | `fixed_election_timeout` | every server waits the top of the election range, not a random timeout | liveness only; slower recovery in the runs that pass |
+| `removed_never_campaigns` | a server removed by its newest, uncommitted config never campaigns | liveness only; found by the model checker's probe, not the nemesis |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
 
 ## Shrinking
@@ -236,7 +239,7 @@ so adding a bound does not change the hashes of runs that do not use it.
   candidate at a time until its campaign term tops every other node's; the leader proposes once,
   then heartbeats, with every third idle step a timeout elsewhere). Nothing newly applied is a
   `liveness` violation with the shortest trace to that state. States where some configuration an
-  up node knows has no majority up are skipped. Not combined with `--reconfigs`.
+  up node knows has no majority up are skipped. Works with `--reconfigs` and `--joint`.
 - `--drops 255` lets any message drop without counting drops in the state, which is what puts
   `vr_truncate_on_prepare` within reach (20 steps, 1,851,478 states).
 

@@ -155,8 +155,45 @@ Getting the schedule fair took three tries, each found as a false alarm on a cor
   term above everyone else's.
 - A VR backup stuck in a view change never got to time out again while the old primary sent
   heartbeats. Now every third idle step times out a node other than the leader.
-- With joint consensus, a removed server kept campaigning and blocked the schedule. That is a
-  known Raft hazard rather than a bug, so the probe is not offered with membership changes.
+- With joint consensus the probe reported a stuck cluster too. I put that down to the known
+  hazard of removed servers disrupting elections and switched the probe off for membership
+  changes. That one was not a false alarm; see the next section.
+
+## A bug the probe found in Faultline itself
+
+Turned back on with membership changes, the probe stops on a correct build after 12 steps. The
+shortest version, at three nodes:
+
+1. n0 is leader of {n0, n1, n2}. n2 loses power.
+2. n0 proposes the voter set {n1}. C(old,new) reaches n1 and commits: n0 and n1 are a majority of
+   the old set, n1 alone is the new one.
+3. n0 appends C(new) to its own log and sends it. Before it arrives, n1 times out and campaigns.
+
+n1 needs a vote from the old set, and the only other live member is n0. n0 refuses: its log has
+C(new), so it is longer than n1's. And n0 never campaigns itself, because its newest
+configuration no longer includes it. Nothing commits again, with two of three servers up.
+
+The Raft dissertation covers exactly this (section 4.2.2): a server that is not part of its own
+latest configuration should still start elections until that configuration is committed, since it
+may be needed, and it does not count its own vote. Faultline's Raft checked membership alone. Now
+a removed server campaigns while its newest configuration is uncommitted. Here n0 wins n1's vote
+(the only voter of C(new)), commits C(new), and steps down, and n1 takes over.
+
+The old behaviour is planted bug 19, `removed_never_campaigns`. The model checker finds it in 13
+steps at a bound small enough for the lab. The random nemesis missed it in 40,000 runs of the
+`for_bug` profile: it needs the leader to be deposed in the short window between appending C(new)
+and sending it, and a voter to stay down after the settle. Its row in the results table is the
+first that only the model checker can fill.
+
+### And a client that circled
+
+The new `joint_liveness` profile (joint consensus with the liveness check) then failed on the
+correct build, at 4 seeds in 35,000. The cluster was fine: one client kept its ops alive, the
+others never finished one. Their retries went to n1 (down, lost), n2 (removed, "not leader"), n3
+(removed, "not leader, try n1"), and back to n1. Removed servers never hear from the new leader,
+so the leader they remember is stale forever, and the client's round robin restarts from each
+hint. A server outside its own configuration now gives no hint. One membership golden
+fingerprint moved; every other run is unchanged.
 
 ## What it does not check
 
@@ -176,4 +213,7 @@ faultline sweep --seeds 0..2000 --profile liveness_prevote
 faultline sweep --seeds 0..2000 --bug commit_needs_all
 faultline shrink --seed 0 --bug commit_needs_all
 faultline sweep --seeds 0..2000 --bug fixed_election_timeout
+faultline sweep --seeds 0..2000 --profile joint_liveness
+faultline mc --bug removed_never_campaigns --joint --reconfigs 1 --max-term 2 --proposals 0 \
+  --crashes 1 --drops 0 --dups 0 --max-msgs 3 --progress 200
 ```
