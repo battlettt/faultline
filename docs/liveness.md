@@ -180,10 +180,18 @@ a removed server campaigns while its newest configuration is uncommitted. Here n
 (the only voter of C(new)), commits C(new), and steps down, and n1 takes over.
 
 The old behaviour is planted bug 19, `removed_never_campaigns`. The model checker finds it in 13
-steps at a bound small enough for the lab. The random nemesis missed it in 40,000 runs of the
-`for_bug` profile: it needs the leader to be deposed in the short window between appending C(new)
-and sending it, and a voter to stay down after the settle. Its row in the results table is the
-first that only the model checker can fill.
+steps at a bound small enough for the lab. Random schedules struggle: seeds 0 to 40,000 of the
+`for_bug` profile never catch it, because it needs the leader deposed in the short window between
+appending C(new) and sending it, and a voter kept down after the settle. A `hunt` found one at
+run 4,326 of a trial, which is now its pinned seed (8589938917, shrinks 32 to 16 faults);
+coverage-guided search reaches it faster.
+
+Coverage-guided search also turned up runs that "failed" on the correct build. Its mutations
+splice schedules from clusters of different sizes, so a settle could keep two of three servers
+down, and the liveness check still demanded progress. The settle now counts, for every
+configuration an up node knows, whether a majority is up and holds its state, the same rule the
+model checker's probe uses; otherwise the run is outside the fault model. Unmutated runs are
+unaffected: the sweeps give the same numbers before and after.
 
 ### And a client that circled
 

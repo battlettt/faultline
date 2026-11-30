@@ -372,7 +372,7 @@ fn the_progress_probe_finds_the_liveness_bugs_in_one_step() {
 /// C(old,new) commits on n0 and n1, n0 appends C(new), and n1 times out before it arrives. n1
 /// needs n0's vote in C(old), but n0's log is longer; with the bug n0, removed by its own C(new),
 /// never campaigns, so nothing commits again. The correct build lets n0 campaign until C(new)
-/// commits. The random nemesis missed this in 40,000 runs.
+/// commits. The random nemesis needs about 15,000 runs per catch.
 #[test]
 fn the_progress_probe_finds_a_removed_leader_that_never_campaigns() {
     let cfg = |bug: Option<Bug>| McConfig {

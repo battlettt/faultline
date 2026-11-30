@@ -117,9 +117,9 @@ improvement can be named.
   (456 s); both liveness bugs 1 step.
 - v11 done (31318ec): the probe with membership changes found a real Raft liveness bug (a
   removed leader never campaigned); fixed, kept as planted bug 19 `removed_never_campaigns`
-  (mc only, 13 steps; nemesis 0 in 40,000). `joint_liveness` profile; removed servers give no
-  client hint (client livelock). Actions sweep and mc dispatched on 31318ec. Next: v12 from the
-  plan's candidates.
+  (mc 13 steps; seeds 0..40,000 never; hunt random 1 in 15,000, pinned 8589938917). `joint_liveness` profile; removed servers give no
+  client hint (client livelock). Actions sweep and mc dispatched on 31318ec. Settle excuse now covers a majority kept down (mutated
+  schedules from coverage search). Next: v12 from the plan's candidates.
 
 ## Notes
 
@@ -131,7 +131,6 @@ improvement can be named.
 ## Known issues
 
 - `faultline run --scenario FILE` replays a scenario or a shrink output; `--events` prints it.
-- `removed_never_campaigns` has no pinned sim seed: only the model checker finds it.
 - PreVote is off by default (v1 fingerprints). Without it a partitioned node that rejoins with a
   higher term deposes a healthy leader (liveness only).
 - Local runs: keep sweeps under ~5,000 seeds (8 GB laptop). Big sweeps go to Actions.

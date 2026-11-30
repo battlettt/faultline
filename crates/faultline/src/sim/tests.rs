@@ -103,11 +103,10 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::CommitNeedsAll, 2),
         (Bug::VrViewChangeNeedsAll, 1),
         (Bug::FixedElectionTimeout, 3),
+        // Seeds 0..40,000 never catch it; a random hunt (trial 2, run 4,326) did.
+        (Bug::RemovedNeverCampaigns, (2 << 32) | 4325),
     ];
-    // Caught only by the model checker's progress probe (`mc::tests`): the random nemesis
-    // missed it in 40,000 runs.
-    let mc_only = [Bug::RemovedNeverCampaigns];
-    assert_eq!(pinned.len() + mc_only.len(), Bug::ALL.len());
+    assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {
         let p = FaultProfile::for_bug(Some(bug));
         let s = Scenario::random(seed, &p);
@@ -294,10 +293,11 @@ fn follower_reads_fail_strict_serializability_only() {
     }
 }
 
-/// A settle that leaves a majority down must stall, and the liveness check must say so.
+/// A settle that leaves a majority down owes no progress: the run is outside the fault model,
+/// not a liveness failure (mutated schedules from coverage search can produce one). The planted
+/// liveness bugs show the check itself fires.
 #[test]
-fn a_settle_that_keeps_a_majority_down_is_a_liveness_failure() {
-    use crate::check::ViolationKind;
+fn a_settle_that_keeps_a_majority_down_is_out_of_model() {
     use crate::scenario::{Fault, TimedFault, LIVENESS_TAIL_US};
     let mut s = Scenario::random(1, &FaultProfile::named("calm").unwrap());
     s.nodes = 3;
@@ -308,16 +308,13 @@ fn a_settle_that_keeps_a_majority_down_is_a_liveness_failure() {
     }];
     s.horizon_us += LIVENESS_TAIL_US;
     let r = run(&s);
-    assert_eq!(
-        r.violation_kind(),
-        Some(ViolationKind::Liveness),
-        "{:?}",
-        r.violation
-    );
+    assert_ne!(r.verdict, Verdict::Fail, "{:?}", r.violation);
+    assert!(r.out_of_model.is_some());
     // One down of three is within the model: the same settle with a minority down passes.
     s.faults[0].fault = Fault::Settle { down: vec![0] };
     let r = run(&s);
     assert_eq!(r.verdict, Verdict::Pass, "{:?}", r.violation);
+    assert!(r.out_of_model.is_none());
     assert!(r.ops_completed > 0);
 }
 

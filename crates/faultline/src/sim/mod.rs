@@ -649,35 +649,41 @@ impl<R: Replica> Sim<R> {
         w.settle_short.is_some()
     }
 
-    /// A stall the protocol cannot avoid: once `down` is taken out, fewer than a majority of the
-    /// servers hold usable state (VR replicas that are down or still recovering have none, and
-    /// recovery needs answers from a majority). Raft keeps its state on disk, so never.
+    /// A stall the protocol cannot avoid: once `down` is taken out, fewer than a majority of some
+    /// configuration an up node knows hold usable state (VR replicas that are down or still
+    /// recovering have none, and recovery needs answers from a majority). For Raft, only servers
+    /// kept down count, and the generator keeps at most f of the first voters down; but after
+    /// membership changes, or a mutated schedule, they can be a majority.
     fn short_of_state(&self, down: &[NodeId]) -> Option<String> {
-        let members: Vec<NodeId> = self
-            .nodes
-            .iter()
-            .flatten()
-            .next()
-            .map(|n| n.members().to_vec())
-            .unwrap_or_default();
         let lost = |m: NodeId| match self.nodes.get(m as usize).and_then(|n| n.as_ref()) {
             Some(n) => n.lost_state(),
             None => self.down_storage[m as usize]
                 .as_ref()
                 .is_some_and(|d| R::disk_lost(d)),
         };
-        if members.is_empty() || !members.iter().any(|&m| lost(m)) {
-            return None;
-        }
-        let with_state = members
+        // Every configuration an up node knows (old and new while joint): with membership
+        // changes, the servers kept down can be a majority of the current one.
+        let mut sets: Vec<Vec<NodeId>> = self
+            .nodes
             .iter()
-            .filter(|&&m| !down.contains(&m) && !lost(m))
-            .count();
-        (with_state * 2 <= members.len()).then(|| {
-            format!(
-                "only {with_state} of {} servers hold their state when the faults settle; recovery needs a majority",
-                members.len()
-            )
+            .enumerate()
+            .filter(|(i, _)| !down.contains(&(*i as NodeId)))
+            .filter_map(|(_, n)| n.as_ref())
+            .flat_map(|n| n.quorum_sets())
+            .collect();
+        sets.sort();
+        sets.dedup();
+        sets.into_iter().find_map(|members| {
+            let with_state = members
+                .iter()
+                .filter(|&&m| !down.contains(&m) && !lost(m))
+                .count();
+            (!members.is_empty() && with_state * 2 <= members.len()).then(|| {
+                format!(
+                    "only {with_state} of {} servers are up and hold their state when the faults settle; recovery needs a majority",
+                    members.len()
+                )
+            })
         })
     }
 
