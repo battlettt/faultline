@@ -394,7 +394,11 @@ fn the_progress_probe_finds_a_removed_leader_that_never_campaigns() {
         .expect("stuck");
     assert_eq!(v.kind, crate::check::ViolationKind::Liveness);
     assert_eq!(v.trace.len(), 13, "{:?}", v.trace);
-    assert!(v.trace[8].contains("proposes the voter set {n1}"), "{:?}", v.trace);
+    assert!(
+        v.trace[8].contains("proposes the voter set {n1}"),
+        "{:?}",
+        v.trace
+    );
     let r = check(&cfg(None));
     assert!(r.violation.is_none(), "{:?}", r.violation);
     assert!(r.states >= 40_000, "{}", r.states);

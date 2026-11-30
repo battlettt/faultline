@@ -50,6 +50,7 @@ const BUGS = {
   commit_needs_all: 'A liveness bug: the leader commits only what every voter holds, not a majority. Nothing it commits is ever wrong, so no safety check fires. But once one server stays down, nothing commits again and every write hangs. Only the liveness check, which heals the faults and then demands progress, sees it.',
   vr_view_change_needs_all: 'A VR liveness bug: a new primary waits for a DoViewChange from every replica instead of a majority. Nothing it decides is wrong, but a view change that starts with one replica down never finishes, and the cluster stops serving.',
   fixed_election_timeout: 'A liveness bug in the timing: every server waits the same election timeout instead of a random one. When a leader is lost, the candidates time out together, split the vote and try again together. The cluster usually gets lucky; in about one run in six it does not recover in time.',
+  removed_never_campaigns: 'A liveness bug in membership changes, and the old behaviour of Faultline\'s own Raft: a server that its newest configuration removes never campaigns, even before that configuration commits. If the leader removes itself and is deposed before C(new) spreads, its longer log keeps its vote from the others, and with one more server down nobody can win. The random nemesis missed it in 40,000 runs; the model checker\'s progress probe finds it in 13 steps.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
 // One seed per bug that the nemesis is known to catch; pinned by a regression test in the repo.
@@ -1155,12 +1156,14 @@ const MC = {
   vr_correct: { label: 'the correct VR build', config: { protocol: 'vr', max_term: 1, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 4 } },
   vr_skip_recovery: { label: 'vr_skip_recovery', bug: 'vr_skip_recovery', config: { protocol: 'vr', max_term: 1, proposals: 2, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4 } },
   commit_needs_all: { label: 'commit_needs_all', bug: 'commit_needs_all', config: { max_term: 2, proposals: 1, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4, progress: 200 } },
+  removed_never_campaigns: { label: 'removed_never_campaigns', bug: 'removed_never_campaigns', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
 };
 
 function mcBound(c) {
   const what = c.protocol === 'vr' ? 'Viewstamped Replication, views' : 'terms';
   const probe = c.progress ? `, and from every state a ${c.progress}-step check that the cluster still progresses once the faults stop` : '';
-  return `3 nodes, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight${probe}`;
+  const change = c.reconfigs ? `, ${c.reconfigs} membership change${c.reconfigs === 1 ? '' : 's'} by joint consensus` : '';
+  return `3 nodes, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}${change}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight${probe}`;
 }
 
 async function runMc(key) {
