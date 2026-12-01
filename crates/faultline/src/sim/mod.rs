@@ -231,6 +231,8 @@ pub struct Sim<R: Replica> {
     settle_short: Option<String>,
     /// Leaders elected before the settle, so the report can count elections after it.
     leaders_at_settle: usize,
+    /// The leader the last `TransferLeader` fault asked to hand over.
+    handed_over: Option<NodeId>,
 }
 
 impl Net {
@@ -311,6 +313,7 @@ impl<R: Replica> Sim<R> {
             settled_at: None,
             settle_short: None,
             leaders_at_settle: 0,
+            handed_over: None,
             cov: None,
             cov_tag: 0,
             sc,
@@ -846,11 +849,17 @@ impl<R: Replica> Sim<R> {
                             | Fault::CrashLeader { .. }
                             | Fault::RemoveLeader
                             | Fault::TransferLeader { .. }
+                            | Fault::IsolateHandedOver
                     ) {
                         if let Some(l) = self.current_leader() {
                             s.text =
                                 s.text
                                     .replacen("the leader", &format!("the leader (n{l})"), 1);
+                        }
+                        if let Fault::IsolateHandedOver = f {
+                            if let Some(n) = self.handed_over {
+                                s.text = format!("isolate n{n}, the leader that handed over");
+                            }
                         }
                         if let Fault::TransferLeader { pick } = f {
                             if let Some((_, t)) = self.transfer_target(pick) {
@@ -1337,6 +1346,7 @@ impl<R: Replica> Sim<R> {
             }
             Fault::TransferLeader { pick } => {
                 if let Some((l, target)) = self.transfer_target(pick) {
+                    self.handed_over = Some(l as NodeId);
                     let local = self.clocks[l].local(self.now);
                     self.with_node(l, |n, _| {
                         let _ = n.transfer_leadership(local, target);
@@ -1395,6 +1405,11 @@ impl<R: Replica> Sim<R> {
                             self.net.group[n as usize] = gi as u16 + 1;
                         }
                     }
+                }
+            }
+            Fault::IsolateHandedOver => {
+                if let Some(node) = self.handed_over {
+                    self.apply_fault(Fault::Isolate { node });
                 }
             }
             Fault::Isolate { node } => {

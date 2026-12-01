@@ -107,6 +107,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::RemovedNeverCampaigns, 3),
         // Needs the nemesis that transfers leadership (`transfers`).
         (Bug::TransferForcesVote, 31),
+        // Needs the transfer nemesis aimed at the old leader (`aim_transfer`).
+        (Bug::TransferKeepsLease, 61),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

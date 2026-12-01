@@ -93,6 +93,30 @@ violation.
 0.831 s  n2 applied a term-1 entry at index 13, n4 applied a different term-2 entry there
 ```
 
+## The other half: leases
+
+Leader stickiness, the check the transfer flag skips, is also what makes lease reads safe: a
+leader may answer a read on its own while a majority has heard from it within the minimum
+election timeout, because none of them will vote for anyone else in that window. Once the leader
+has sent `TimeoutNow`, that promise is gone: its followers will vote for the target at once. My
+first version kept serving lease reads anyway. If the old leader is cut off right after the
+handover, the target takes office and commits a write, and the old leader, which has not yet heard
+of the new term, answers a read with the old value.
+
+Random runs did not find this (0 in 3,000 runs of lease reads with transfers). A hand-driven test
+(`a_leader_that_handed_over_serves_no_lease_reads`) did. Now a leader that sends `TimeoutNow` gives
+up its lease for the rest of its term and answers reads through a quorum round. The old behaviour
+is the planted bug `transfer_keeps_lease`, and the `lease_transfer` profile's nemesis cuts off the
+old leader 1 to 40 ms after half of its handovers. Seed 61 tells it in a few beats:
+
+```
+9.145 s  the leader (n0) hands over to n1
+9.148 s  isolate n0, the leader that handed over
+9.159 s  n1 becomes leader of term 11
+9.326 s  n1 answers c0: put k1=0.77 ok
+9.365 s  n0 answers c0: get k1 = "1.77"
+```
+
 ## The correct build
 
 With the log check in place, the model checker explores the same bound to the end: 18,473,475

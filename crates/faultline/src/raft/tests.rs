@@ -474,3 +474,51 @@ fn leadership_transfer_is_refused_by_a_follower_and_for_itself() {
     assert!(c.nodes[l].transfer_leadership(c.now, l as NodeId).is_err());
     assert!(c.nodes[l].transfer_leadership(c.now, 9).is_err());
 }
+
+/// Lease reads rest on voters ignoring candidates while they hear from the leader. Transfer
+/// votes skip that, so once the leader has sent `TimeoutNow` its lease no longer proves anything:
+/// it must not answer a read from it, even if the new leader's messages never reach it.
+#[test]
+fn a_leader_that_handed_over_serves_no_lease_reads() {
+    let cfg = RaftConfig {
+        read_mode: crate::config::ReadMode::Lease,
+        ..RaftConfig::default()
+    };
+    let mut c = Cluster::with(3, cfg);
+    let l = c.elect();
+    c.put(l, 1, "a");
+    c.fire(l); // a heartbeat round: the lease is now valid
+    let t = (l + 1) % 3;
+    c.nodes[l].transfer_leadership(c.now, t as NodeId).unwrap();
+    c.collect(l);
+    // TimeoutNow reaches the target; then the old leader is cut off.
+    let pos = c
+        .inbox
+        .iter()
+        .position(|e| matches!(e.msg, Msg::TimeoutNow { .. }))
+        .expect("TimeoutNow sent");
+    let e = c.inbox.remove(pos).unwrap();
+    c.inbox.clear();
+    c.nodes[t].handle_message(c.now, e);
+    c.collect(t);
+    c.cut = vec![l as NodeId];
+    c.deliver_all();
+    assert_eq!(c.nodes[t].role, Role::Leader, "the target took over");
+    c.put(t, 2, "b");
+    // The old leader still thinks it leads, inside its lease.
+    assert_eq!(c.nodes[l].role, Role::Leader);
+    let req = ClientRequest {
+        client: 2,
+        seq: 1,
+        op: Op::Get { key: "k".into() },
+    };
+    c.nodes[l].handle_client(c.now, req);
+    let stale = c.nodes[l].take_outbox().into_iter().any(|o| {
+        matches!(o, Output::Reply(r) if matches!(&r.reply,
+            message::Reply::Ok(crate::kv::Response::Value(Some(v))) if v == "a"))
+    });
+    assert!(
+        !stale,
+        "the old leader answered a stale read from its lease"
+    );
+}

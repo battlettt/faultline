@@ -313,6 +313,21 @@ mod tests {
         );
     }
 
+    /// The old leader keeps its lease after handing over: the story shows the cut-off leader
+    /// and the read it answered.
+    #[test]
+    fn kept_lease_story_isolates_the_leader_that_handed_over() {
+        let sc = Scenario::random(61, &FaultProfile::for_bug(Some(Bug::TransferKeepsLease)));
+        let beats = explain(&sc);
+        assert_eq!(beats.last().unwrap().kind, "violation");
+        assert!(
+            beats
+                .iter()
+                .any(|b| b.text.contains("the leader that handed over")),
+            "{beats:#?}"
+        );
+    }
+
     #[test]
     fn stale_read_story_names_the_leaders_the_missed_write_and_the_read() {
         let sc = Scenario::random(5, &FaultProfile::for_bug(Some(Bug::StaleLeaderRead)));

@@ -66,10 +66,15 @@ pub enum Bug {
     /// keeps committing while `TimeoutNow` is in flight, so the target can win with a log that
     /// lacks a committed entry.
     TransferForcesVote,
+    /// Faultline's own first version of leadership transfer: a leader keeps serving lease reads
+    /// after sending `TimeoutNow`. Transfer votes skip the leader stickiness a lease rests on,
+    /// so the target can take office and commit while the old leader, cut off, still answers
+    /// reads from its lease.
+    TransferKeepsLease,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 20] = [
+    pub const ALL: [Bug; 21] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -90,6 +95,7 @@ impl Bug {
         Bug::FixedElectionTimeout,
         Bug::RemovedNeverCampaigns,
         Bug::TransferForcesVote,
+        Bug::TransferKeepsLease,
     ];
 
     pub fn name(self) -> &'static str {
@@ -114,6 +120,7 @@ impl Bug {
             Bug::FixedElectionTimeout => "fixed_election_timeout",
             Bug::RemovedNeverCampaigns => "removed_never_campaigns",
             Bug::TransferForcesVote => "transfer_forces_vote",
+            Bug::TransferKeepsLease => "transfer_keeps_lease",
         }
     }
 

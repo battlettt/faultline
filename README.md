@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Twenty bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Twenty-one bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -444,6 +444,17 @@ longer log kept its vote from the only other live voter. Seeds 0 to 40,000 never
 model checker needs 13 steps. Fixing it exposed a second problem, in the harness this time:
 clients circling between removed servers that kept hinting a dead leader.
 [`docs/liveness.md`](docs/liveness.md) has both.
+
+**My leadership transfer broke lease reads.** The first version of leadership transfer kept
+serving lease reads after the leader sent `TimeoutNow`. A lease is safe only because voters ignore
+candidates while they hear from a live leader, and a transfer vote skips exactly that check. So the
+target can take office and commit a write while the old leader, cut off from it, still answers
+reads from its lease. 3,000 random runs of lease reads with transfers missed it. I found it by
+asking what the transfer flag takes away, and a hand-driven test in `raft/tests.rs` showed the
+stale read. The fix: a leader that sent `TimeoutNow` serves no more lease reads in that term, and
+falls back to a quorum round. The old behaviour is `transfer_keeps_lease`; a nemesis that cuts off
+the old leader 1 to 40 ms after the handover catches it in 53 of 4,000 local runs, and the correct
+build passes all 4,000. The model checker has no clocks, so leases are outside its reach.
 
 ## Honest limits
 

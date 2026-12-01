@@ -71,6 +71,9 @@ pub enum Fault {
     TransferLeader {
         pick: u8,
     },
+    /// Cut off the leader that the last `TransferLeader` asked to hand over, whether or not it
+    /// still leads.
+    IsolateHandedOver,
     /// Crash whichever node is leader with the highest term when this fires.
     CrashLeader {
         disk: DiskMode,
@@ -142,6 +145,7 @@ impl Fault {
             Fault::IsolateLeader => "isolate the leader".into(),
             Fault::RemoveLeader => "the leader proposes a config without itself".into(),
             Fault::TransferLeader { .. } => "the leader hands over to another voter".into(),
+            Fault::IsolateHandedOver => "isolate the leader that handed over".into(),
             Fault::CrashLeader { disk } => format!("crash the leader ({disk:?})"),
             Fault::RestartAll => "restart crashed nodes".into(),
             Fault::Settle { down } => {
@@ -538,6 +542,16 @@ impl Scenario {
                             pick: rng.below(256) as u8,
                         },
                     });
+                    if profile.aim_transfer && rng.chance_ppm(500_000) {
+                        faults.push(TimedFault {
+                            at_us: t + rng.range(1_000, 40_001),
+                            fault: Fault::IsolateHandedOver,
+                        });
+                        faults.push(TimedFault {
+                            at_us: t + rng.range(100_000, 2_000_000),
+                            fault: Fault::Heal,
+                        });
+                    }
                 }
                 // Drawn only when aiming, so other profiles draw exactly what they always drew.
                 Kind::Membership if profile.aim_membership && rng.chance_ppm(500_000) => {
@@ -695,6 +709,9 @@ pub struct FaultProfile {
     pub aim_membership: bool,
     /// Leaders hand leadership to another voter (Raft only).
     pub transfers: bool,
+    /// Half of the transfers are followed 1 to 40 ms later by cutting off the old leader
+    /// (`IsolateHandedOver`), while it may still think it leads.
+    pub aim_transfer: bool,
 }
 
 impl Default for FaultProfile {
@@ -727,6 +744,7 @@ impl Default for FaultProfile {
             settle_us: 0,
             aim_membership: false,
             transfers: false,
+            aim_transfer: false,
         }
     }
 }
@@ -809,6 +827,11 @@ impl FaultProfile {
                     p.joint = true;
                 }
                 Bug::TransferForcesVote => p.transfers = true,
+                Bug::TransferKeepsLease => {
+                    p.transfers = true;
+                    p.aim_transfer = true;
+                    p.read_mode = ReadMode::Lease;
+                }
                 Bug::RemovedNeverCampaigns => {
                     p.membership = true;
                     p.joint = true;
@@ -836,6 +859,11 @@ impl FaultProfile {
             }
             "lease" => p.read_mode = ReadMode::Lease,
             "transfer" => p.transfers = true,
+            "lease_transfer" => {
+                p.transfers = true;
+                p.aim_transfer = true;
+                p.read_mode = ReadMode::Lease;
+            }
             "liveness" => p.settle_us = LIVENESS_TAIL_US,
             "joint_liveness" => {
                 p.membership = true;

@@ -141,6 +141,9 @@ pub struct Node {
     transfer_deadline: u64,
     /// Candidate: this election was started by `TimeoutNow`.
     transfer_campaign: bool,
+    /// Leader: it sent `TimeoutNow` in this term. Transfer votes skip leader stickiness, which
+    /// is what a lease rests on, so it serves no more lease reads until it leads a new term.
+    lease_given_up: bool,
 }
 
 impl Node {
@@ -185,6 +188,7 @@ impl Node {
             transfer: None,
             transfer_deadline: 0,
             transfer_campaign: false,
+            lease_given_up: false,
         };
         n.refresh_config();
         n.reset_election();
@@ -364,6 +368,10 @@ impl Node {
             return false;
         }
         self.transfer = None;
+        if !self.bug(Bug::TransferKeepsLease) {
+            self.lease_given_up = true;
+            self.lease_until = 0;
+        }
         let term = self.st.cur.term;
         self.send(t, Msg::TimeoutNow { term });
         true
@@ -843,6 +851,7 @@ impl Node {
         self.leader = Some(self.id);
         self.votes.clear();
         self.transfer_campaign = false;
+        self.lease_given_up = false;
         self.progress.clear();
         self.pending_reads.clear();
         self.pending_writes.clear();
@@ -1437,7 +1446,7 @@ impl Node {
     }
 
     fn update_lease(&mut self) {
-        if self.cfg.read_mode != ReadMode::Lease {
+        if self.cfg.read_mode != ReadMode::Lease || self.lease_given_up {
             return;
         }
         if self.bug(Bug::LeaseFromAck) {
