@@ -48,6 +48,7 @@ rest of the nemesis.
 | `transfer_forces_vote` | 925 / 20,000 (4.6%) | state machine safety | 31 | 37 to 3 |
 | `transfer_keeps_lease` | 338 / 20,000 (1.7%) | linearizability | 61 | 39 to 13 |
 | `follower_read_no_wait` | 860 / 20,000 (4.3%) | linearizability | 0 | 37 to 4 |
+| `stale_round_echo` | 6 / 20,000 (0.03%) | linearizability | 1220 | 45 to 23 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -56,10 +57,10 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 300,000 runs** (20,000 seeds on each of the mixed,
+**The correct build: 0 violations in 320,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
 liveness with PreVote, joint consensus liveness with and without PreVote, leadership transfer,
-transfer with lease reads, follower reads, and VR liveness profiles), 0 unknown verdicts. The
+transfer with lease reads, follower reads, leader restart, and VR liveness profiles), 0 unknown verdicts. The
 first run of the new transfer profiles failed once, and that failure was a real stale read in
 ReadIndex (see "The sweep found a stale read in my ReadIndex" below).
 Getting there took real fixes: the VR bug in "The sweep found a bug in my VR" below, and in v11 a
@@ -323,13 +324,22 @@ membership change, 3 messages in flight) at 7,199,013 states, and there the bug 
 safety instead, in 19 steps. Adding one crash to the transfer bound is too big to finish: 40
 million states, no violation.
 
-**Reads.** `--reads K` lets a client send up to K reads to a leader. A ghost records, when each
-read starts, the newest write any up node has applied, and an answer older than that is a
-linearizability violation. Session dedup ignores a client's older writes, so the value only moves
-forward and the check never cries wolf. `stale_leader_read` falls in 15 steps (25,748 states); the
-correct build with one read and one write completes at 86,754 states, clean. `stale_round_echo`,
-the bug the sweep found, needs a leader to lead, crash, restart, lead again and be cut off, about
-28 steps: 30 million states reach depth 23 without it. That one stays a sweep finding.
+**Reads.** `--reads K` lets a client send up to K reads to a leader, or with `--follower-reads` to
+any node. A ghost records, when each read starts, the newest write any up node has applied, and
+an answer older than that is a linearizability violation. Session dedup ignores a client's older
+writes, so the value only moves forward and the check never cries wolf. With reads on, the
+canonical state also holds what a read depends on: each leader's heartbeat round, the rounds its
+followers acked, pending reads, and the round on every message in flight; `--max-round R` stops a
+leader's heartbeats at round R so a search can finish. `stale_leader_read` falls in 15 steps
+(21,672 states) and `follower_read_no_wait` in 17 (2,780 states); the correct build with one read
+and one write completes at 18,001,697 states with 4 messages in flight, clean.
+My first version left that read state out of the encoding, so a state with a read waiting at a
+follower and the same state without one counted once. It reported the correct build complete at
+86,754 states and could not find `follower_read_no_wait` at all. A 17-step path I replayed by hand
+through the checker's own state did break, with at most 3 messages in flight, which is how the
+gap showed. `stale_round_echo`, the bug the sweep found, needs a leader to lead, crash, restart,
+lead again and be cut off while another leader commits, about 28 steps: 30 million states with
+rounds bounded at 3 reach depth 23 without it. That one stays a sweep finding.
 
 PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
 complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks
@@ -502,8 +512,8 @@ It is rare by nature: the cut-off leader steps down under CheckQuorum within an 
 timeout, and in that window another leader must win and commit a write and a client must still
 read from the old one. The `leader_restart` profile aims at it: half of its leader crashes are
 bounces, with a delay spike that holds the last heartbeats in the network and a cut-off of
-whoever leads 0.5 to 1.5 s later. That catches it in 2 of 8,000 local runs, about five times
-the plain rate, and the correct build passes 5,000.
+whoever leads 0.5 to 1.5 s later. That catches it in 6 of 20,000 runs on Actions, about six times
+the plain rate, and the correct build passes all 20,000.
 
 ## Honest limits
 
@@ -518,7 +528,7 @@ the plain rate, and the correct build passes 5,000.
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 300,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 320,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), so no leases, and reads only to the leader

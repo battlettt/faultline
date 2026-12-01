@@ -27,6 +27,16 @@ pub trait Checkable:
         0
     }
 
+    /// The heartbeat round a message carries (0 if none). Part of the state once reads are on.
+    fn msg_round(_env: &Envelope<Self::Msg>) -> u64 {
+        0
+    }
+
+    /// This node's heartbeat round counter.
+    fn round(&self) -> u64 {
+        0
+    }
+
     /// Digest of the entry at `index`, if this node holds one there.
     fn entry_digest(&self, _index: crate::Index) -> Option<u64> {
         None
@@ -95,6 +105,19 @@ impl Checkable for Node {
     }
     fn write_seen(&self) -> u64 {
         written_seq(self.kv.read("k").as_deref())
+    }
+    fn msg_round(env: &Envelope) -> u64 {
+        use crate::raft::message::Msg;
+        match &env.msg {
+            Msg::Append { round, .. }
+            | Msg::AppendResp { round, .. }
+            | Msg::Snap { round, .. }
+            | Msg::SnapResp { round, .. } => *round,
+            _ => 0,
+        }
+    }
+    fn round(&self) -> u64 {
+        Node::round(self)
     }
 }
 

@@ -66,6 +66,14 @@ pub struct McConfig {
     /// applied when the read began.
     #[serde(skip_serializing_if = "is_zero")]
     pub reads: u8,
+    /// Followers answer reads too, and the model checker sends reads to any up node.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follower_reads: bool,
+    /// With reads, a leader sends heartbeats only while its round counter is below this
+    /// (0: no limit). Rounds are part of the state once reads are on, so without a limit a
+    /// search never ends.
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub max_round: u64,
     /// Membership changes go through joint consensus.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub joint: bool,
@@ -75,6 +83,10 @@ pub struct McConfig {
     /// keeps a majority up.
     #[serde(skip_serializing_if = "is_zero_u16")]
     pub progress: u16,
+}
+
+fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
 }
 
 fn is_zero_u16(v: &u16) -> bool {
@@ -106,6 +118,8 @@ impl Default for McConfig {
             reconfigs: 0,
             transfers: 0,
             reads: 0,
+            follower_reads: false,
+            max_round: 0,
             joint: false,
             progress: 0,
         }
@@ -120,6 +134,8 @@ impl McConfig {
             bugs: self.bugs,
             prevote: self.prevote,
             joint: self.joint,
+            follower_reads: self.follower_reads,
+            encode_reads: self.reads > 0,
             ..RaftConfig::default()
         }
     }

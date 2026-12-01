@@ -69,6 +69,8 @@ pub struct McState<R: Checkable> {
     /// read began). An answer older than that write breaks linearizability.
     pub reads: Vec<(u8, u8)>,
     pub used: Used,
+    /// Reads are on, so heartbeat rounds on messages are part of the state.
+    rounds: bool,
 }
 
 impl<R: Checkable> Clone for McState<R> {
@@ -83,6 +85,7 @@ impl<R: Checkable> Clone for McState<R> {
             applied_in: self.applied_in.clone(),
             reads: self.reads.clone(),
             used: self.used,
+            rounds: self.rounds,
         }
     }
 }
@@ -91,9 +94,12 @@ fn identity(n: usize) -> Vec<NodeId> {
     (0..n as NodeId).collect()
 }
 
-fn enc<R: Checkable>(env: &Envelope<R::Msg>, perm: &[NodeId]) -> Vec<u8> {
+fn enc<R: Checkable>(env: &Envelope<R::Msg>, perm: &[NodeId], rounds: bool) -> Vec<u8> {
     let mut v = Vec::with_capacity(64);
     R::encode_msg(env, perm, &mut v);
+    if rounds {
+        put(&mut v, R::msg_round(env));
+    }
     v
 }
 
@@ -182,6 +188,7 @@ impl<R: Checkable> McState<R> {
             applied_in: BTreeMap::new(),
             reads: Vec::new(),
             used: Used::default(),
+            rounds: cfg.reads > 0,
         };
         for i in 0..n {
             s.step(i, |_| {});
@@ -221,6 +228,9 @@ impl<R: Checkable> McState<R> {
         for m in &self.net {
             let from = sc.msg_bytes.len();
             R::encode_msg(m, perm, &mut sc.msg_bytes);
+            if self.rounds {
+                put(&mut sc.msg_bytes, R::msg_round(m));
+            }
             sc.msg_ranges.push((from, sc.msg_bytes.len()));
         }
         let bytes = &sc.msg_bytes;
@@ -328,7 +338,9 @@ impl<R: Checkable> McState<R> {
             let id = i as NodeId;
             match node {
                 Some(n) => {
-                    if n.role() == Role::Leader || n.term() < cfg.max_term {
+                    let leader = n.role() == Role::Leader;
+                    let beat = !leader || cfg.max_round == 0 || n.round() < cfg.max_round;
+                    if (leader && beat) || (!leader && n.term() < cfg.max_term) {
                         v.push(Action::Timeout(id));
                     }
                     if self.used.crashes < cfg.crashes {
@@ -343,7 +355,9 @@ impl<R: Checkable> McState<R> {
                             v.push(Action::Reconfigure(id, mask as u8));
                         }
                     }
-                    if n.role() == Role::Leader && self.used.reads < cfg.reads {
+                    if (n.role() == Role::Leader || cfg.follower_reads)
+                        && self.used.reads < cfg.reads
+                    {
                         v.push(Action::Read(id));
                     }
                     if n.role() == Role::Leader && self.used.transfers < cfg.transfers {
@@ -362,7 +376,7 @@ impl<R: Checkable> McState<R> {
 
     fn push_msg(&mut self, env: Envelope<R::Msg>) {
         let id = identity(self.nodes.len());
-        let e = enc::<R>(&env, &id);
+        let e = enc::<R>(&env, &id, self.rounds);
         match self.net_keys.binary_search_by(|k| (**k).cmp(&e[..])) {
             Ok(_) => {}
             Err(pos) => {

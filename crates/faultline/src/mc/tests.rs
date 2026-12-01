@@ -490,6 +490,7 @@ fn a_transfer_vote_without_the_log_check_loses_a_committed_write() {
 fn a_read_without_a_quorum_round_misses_an_applied_write() {
     let cfg = |bug: Option<Bug>| McConfig {
         reads: 1,
+        max_round: 3,
         max_term: 2,
         proposals: 1,
         crashes: 0,
@@ -508,4 +509,34 @@ fn a_read_without_a_quorum_round_misses_an_applied_write() {
     let r = check(&cfg(None));
     assert!(r.complete, "{} states", r.states);
     assert!(r.violation.is_none(), "{:?}", r.violation);
+}
+
+/// Follower reads in the model checker. With `follower_read_no_wait` a follower answers as soon
+/// as the leader's read index arrives, before the heartbeat that carries the commit; the read
+/// misses a write the leader had applied before the read began. This needs the read state in
+/// the canonical encoding: without it, a state with a read waiting at a follower and the same
+/// state without one count once, and the search never meets the bug.
+#[test]
+fn a_follower_that_does_not_wait_to_apply_answers_stale() {
+    let cfg = |bug: Option<Bug>| McConfig {
+        reads: 1,
+        follower_reads: true,
+        max_round: 3,
+        max_term: 1,
+        proposals: 1,
+        crashes: 0,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 3,
+        max_states: 1_000_000,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    };
+    let v = check(&cfg(Some(Bug::FollowerReadNoWait)))
+        .violation
+        .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::Linearizability);
+    assert_eq!(v.trace.len(), 17, "{:?}", v.trace);
+    let r = check(&cfg(None));
+    assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
 }

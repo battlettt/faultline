@@ -25,6 +25,8 @@ USAGE:
                    [--progress K]   (from every state, stop the faults; K fair steps must apply something new)
                    [--transfers X]   (leadership transfers a leader may start)
                    [--reads K]   (reads a client may send a leader; each must see every write applied before it began)
+                   [--follower-reads]   (followers answer reads; reads go to any node)
+                   [--max-round R]   (with reads: a leader sends heartbeats only below round R)
                    [--threads N]   (workers; default every core; the result does not depend on N)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
@@ -627,6 +629,8 @@ fn cmd_mc(args: &[String]) {
         reconfigs: num("--reconfigs", base.reconfigs as u64) as u8,
         transfers: num("--transfers", base.transfers as u64) as u8,
         reads: num("--reads", base.reads as u64) as u8,
+        follower_reads: args.iter().any(|a| a == "--follower-reads") || base.follower_reads,
+        max_round: num("--max-round", base.max_round),
         joint: args.iter().any(|a| a == "--joint") || base.joint,
         progress: num("--progress", base.progress as u64) as u16,
         protocol: arg(args, "--protocol").map_or(base.protocol, |p| {

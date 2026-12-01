@@ -139,10 +139,14 @@ improvement can be named.
   a round echoed on a reply to its old term; replies to an older term now echo round 0 (d1a30ca).
   Actions (0b0a5db): correct build 0 in 300,000 across fifteen profiles; bugs 20 / 21 / 22 caught
   925 / 338 / 860 of 20,000; transfer + PreVote complete at 23,902,417 states. Model checker
-  reads (`--reads`, 4d5cf13): stale_leader_read in 15 steps, correct complete at 86,754 states.
+  reads (`--reads`, 4d5cf13): stale_leader_read in 15 steps. That first version left read state
+  out of the canonical encoding (unsound; its 86,754 "complete" was wrong); fixed with rounds and
+  pending reads encoded when reads are on, `--max-round`, `--follower-reads`: bug 22 in 17 steps,
+  correct complete at 18,001,697 states (4 in flight).
   Bug 23 `stale_round_echo` (the sweep's ReadIndex find), pinned 19083; mc does not reach it
   (about 28 steps; 30M states reach depth 23). Site card updated (ca48e83).
-  Next: bug 23 sweep row; an aimed nemesis for leader restarts; learners.
+  `leader_restart` profile (8e5a838): bug 23 6 / 20,000; correct 0 in 320,000 across sixteen.
+  Next: learners; a lab button for reads in the model checker.
 
 ## Notes
 

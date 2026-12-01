@@ -44,6 +44,10 @@ pub struct RaftConfig {
     /// applied up to it, and answer from their own state (Raft dissertation, section 6.4).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follower_reads: bool,
+    /// The model checker sends reads: the canonical encoding then includes everything a read
+    /// depends on (heartbeat rounds, pending reads). Never set by the simulator.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub encode_reads: bool,
 }
 
 impl Default for RaftConfig {
@@ -61,6 +65,7 @@ impl Default for RaftConfig {
             prevote: false,
             joint: false,
             follower_reads: false,
+            encode_reads: false,
         }
     }
 }

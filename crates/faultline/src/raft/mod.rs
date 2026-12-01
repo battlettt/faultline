@@ -1748,6 +1748,41 @@ impl Node {
         if self.transfer_campaign {
             out.push(0xFB);
         }
+        // Only when the model checker sends reads: rounds and pending reads decide whether a
+        // read is answered, and when. Without reads none of this changes what a node does next.
+        if self.cfg.encode_reads {
+            out.push(0xF8);
+            put(out, self.round);
+            let mut acked: Vec<(u8, u64)> = self
+                .progress
+                .iter()
+                .map(|(&p, pr)| (perm[p as usize], pr.acked_round))
+                .collect();
+            acked.sort_unstable();
+            for (p, r) in acked {
+                out.push(p);
+                put(out, r);
+            }
+            put(out, self.pending_reads.len() as u64);
+            for r in &self.pending_reads {
+                put(out, r.client as u64);
+                put(out, r.seq);
+                put(out, r.read_index.unwrap_or(u64::MAX));
+                put(out, r.round);
+                put_id(out, perm, r.forward);
+            }
+            put(out, self.follower_reads.len() as u64);
+            for r in &self.follower_reads {
+                put(out, r.client as u64);
+                put(out, r.seq);
+                put(out, r.index.unwrap_or(u64::MAX));
+            }
+        }
+    }
+
+    /// The heartbeat round a leader numbers its next broadcast after (volatile).
+    pub fn round(&self) -> u64 {
+        self.round
     }
 }
 
