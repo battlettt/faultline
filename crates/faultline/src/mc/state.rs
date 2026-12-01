@@ -83,6 +83,19 @@ fn enc<R: Checkable>(env: &Envelope<R::Msg>, perm: &[NodeId]) -> Vec<u8> {
     v
 }
 
+/// Buffers reused by `McState::encode_into`, one set per thread.
+#[derive(Default)]
+struct Scratch {
+    slots: Vec<Vec<u8>>,
+    msg_bytes: Vec<u8>,
+    msg_ranges: Vec<(usize, usize)>,
+    out: Vec<u8>,
+}
+
+thread_local! {
+    static SCRATCH: std::cell::RefCell<Scratch> = std::cell::RefCell::new(Scratch::default());
+}
+
 /// Every permutation of `0..n` (Heap's algorithm).
 pub fn permutations(n: usize) -> Vec<Vec<NodeId>> {
     let mut a = identity(n);
@@ -161,12 +174,14 @@ impl<R: Checkable> McState<R> {
         s
     }
 
-    /// The canonical encoding under one renaming of the nodes.
-    fn encode(&self, perm: &[NodeId]) -> Vec<u8> {
+    /// The canonical encoding under one renaming of the nodes, written to `sc.out`. The buffers
+    /// in `sc` keep their capacity between calls, so a search allocates almost nothing here.
+    fn encode_into(&self, perm: &[NodeId], sc: &mut Scratch) {
         let n = self.nodes.len();
-        let mut slots: Vec<Vec<u8>> = vec![Vec::new(); n];
+        sc.slots.resize_with(n, Vec::new);
+        sc.slots.iter_mut().for_each(Vec::clear);
         for i in 0..n {
-            let s = &mut slots[perm[i] as usize];
+            let s = &mut sc.slots[perm[i] as usize];
             match (&self.nodes[i], &self.down[i]) {
                 (Some(node), _) => {
                     s.push(1);
@@ -179,17 +194,27 @@ impl<R: Checkable> McState<R> {
                 (None, None) => s.push(2),
             }
         }
-        let mut out = Vec::with_capacity(1024);
-        for s in slots {
-            put(&mut out, s.len() as u64);
-            out.extend_from_slice(&s);
+        let out = &mut sc.out;
+        out.clear();
+        for s in &sc.slots[..n] {
+            put(out, s.len() as u64);
+            out.extend_from_slice(s);
         }
-        let mut msgs: Vec<Vec<u8>> = self.net.iter().map(|m| enc::<R>(m, perm)).collect();
-        msgs.sort_unstable();
-        put(&mut out, msgs.len() as u64);
-        for m in msgs {
-            put(&mut out, m.len() as u64);
-            out.extend_from_slice(&m);
+        // Messages, sorted by their encoding: all in one buffer, sorted as ranges of it.
+        sc.msg_bytes.clear();
+        sc.msg_ranges.clear();
+        for m in &self.net {
+            let from = sc.msg_bytes.len();
+            R::encode_msg(m, perm, &mut sc.msg_bytes);
+            sc.msg_ranges.push((from, sc.msg_bytes.len()));
+        }
+        let bytes = &sc.msg_bytes;
+        sc.msg_ranges
+            .sort_unstable_by(|a, b| bytes[a.0..a.1].cmp(&bytes[b.0..b.1]));
+        put(out, sc.msg_ranges.len() as u64);
+        for &(a, b) in &sc.msg_ranges {
+            put(out, (b - a) as u64);
+            out.extend_from_slice(&bytes[a..b]);
         }
         let mut leaders: Vec<(Term, NodeId)> = self
             .leaders
@@ -198,18 +223,18 @@ impl<R: Checkable> McState<R> {
             .collect();
         leaders.sort_unstable();
         for (t, l) in leaders {
-            put(&mut out, t);
+            put(out, t);
             out.push(l);
         }
-        put(&mut out, self.applied.len() as u64);
+        put(out, self.applied.len() as u64);
         for (i, d) in &self.applied {
-            put(&mut out, *i);
-            put(&mut out, *d);
+            put(out, *i);
+            put(out, *d);
         }
         // Empty unless the protocol checks Leader Completeness, so Raft states hash as before.
         for (i, t) in &self.applied_in {
-            put(&mut out, *i);
-            put(&mut out, *t);
+            put(out, *i);
+            put(out, *t);
         }
         out.extend_from_slice(&[
             self.used.proposals,
@@ -221,7 +246,6 @@ impl<R: Checkable> McState<R> {
         if self.used.reconfigs > 0 {
             out.push(self.used.reconfigs);
         }
-        out
     }
 
     /// Key used to deduplicate states: the smallest hash over every renaming of the nodes, so
@@ -232,7 +256,10 @@ impl<R: Checkable> McState<R> {
     /// most states have few ties.
     pub fn key(&self, perms: &[Vec<NodeId>]) -> u128 {
         if !R::SYMMETRIC {
-            return hash128(&self.encode(&perms[0]));
+            return SCRATCH.with_borrow_mut(|sc| {
+                self.encode_into(&perms[0], sc);
+                hash128(&sc.out)
+            });
         }
         let sig: Vec<[u64; 7]> = (0..self.nodes.len())
             .map(|i| match (&self.nodes[i], &self.down[i]) {
@@ -246,7 +273,12 @@ impl<R: Checkable> McState<R> {
             .filter(|p| {
                 (0..p.len()).all(|i| (0..p.len()).all(|j| p[i] >= p[j] || sig[i] <= sig[j]))
             })
-            .map(|p| hash128(&self.encode(p)))
+            .map(|p| {
+                SCRATCH.with_borrow_mut(|sc| {
+                    self.encode_into(p, sc);
+                    hash128(&sc.out)
+                })
+            })
             .min()
             .unwrap()
     }
