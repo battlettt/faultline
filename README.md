@@ -474,8 +474,8 @@ confirmed once a majority has echoed a round sent after it arrived. The counter 
 led term 1, crashed, and led term 2 counting from zero again. One of its term-1 heartbeats, round
 48, had been held up by a network delay; it reached a follower already in term 2, which refused it
 but echoed round 48 with term 2 on the reply. n0 took that as an ack for every round up to 48, and
-after it was cut off it kept answering reads with an old value for about half a second, until
-round 48 came around for real. Lease reads, which use the same rounds, had the same hole. The fix
+after it was cut off it kept answering reads with an old value for the half second until
+CheckQuorum would have stepped it down. Lease reads, which use the same rounds, had the same hole. The fix
 is one field: a reply to an older term echoes round 0. Seed 19083 is now a regression test, along
 with a hand-driven test of the reply.
 
