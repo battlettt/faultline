@@ -525,7 +525,8 @@ but echoed round 48 with term 2 on the reply. n0 took that as an ack for every r
 after it was cut off it kept answering reads with an old value for the half second until
 CheckQuorum would have stepped it down. Lease reads, which use the same rounds, had the same hole. The fix
 is one field: a reply to an older term echoes round 0. Seed 19083 is now a regression test, along
-with a hand-driven test of the reply, and the old behaviour is planted bug 23, `stale_round_echo`.
+with a hand-driven test of the reply, and the old behaviour is planted bug 23, `stale_round_echo`. [`docs/stale-round.md`](docs/stale-round.md) has
+the whole run.
 It is rare by nature: the cut-off leader steps down under CheckQuorum within an election
 timeout, and in that window another leader must win and commit a write and a client must still
 read from the old one. The `leader_restart` profile aims at it: half of its leader crashes are
