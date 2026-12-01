@@ -24,7 +24,7 @@ mod explore;
 mod state;
 
 pub use checkable::Checkable;
-pub use explore::{check, McConfig, McReport, McViolation};
+pub use explore::{check, check_threads, default_threads, McConfig, McReport, McViolation};
 pub use state::{Action, McState};
 
 #[cfg(test)]

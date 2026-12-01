@@ -22,7 +22,7 @@ use crate::{Index, NodeId, Term};
 use log::{Entry, EntryData, Log, Snapshot};
 use message::{ClientReply, ClientRequest, Envelope, Msg, Reply};
 use std::collections::{BTreeMap, VecDeque};
-use std::rc::Rc;
+use std::sync::Arc;
 use storage::Storage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -802,7 +802,7 @@ impl Node {
     /// Append an entry to the leader's own log and make it durable before it counts.
     fn append_local(&mut self, data: EntryData) -> Index {
         let term = self.st.cur.term;
-        let idx = self.st.cur.log.push(Rc::new(Entry::new(term, data)));
+        let idx = self.st.cur.log.push(Arc::new(Entry::new(term, data)));
         self.st.sync();
         idx
     }
@@ -870,7 +870,7 @@ impl Node {
         term: Term,
         mut prev_index: Index,
         mut prev_term: Term,
-        mut entries: Vec<Rc<Entry>>,
+        mut entries: Vec<Arc<Entry>>,
         leader_commit: Index,
         round: u64,
     ) {
@@ -1061,7 +1061,7 @@ impl Node {
 
     // ----- snapshots ------------------------------------------------------------------------
 
-    fn on_snapshot(&mut self, from: NodeId, term: Term, snap: Rc<Snapshot>, round: u64) {
+    fn on_snapshot(&mut self, from: NodeId, term: Term, snap: Arc<Snapshot>, round: u64) {
         let cur = self.st.cur.term;
         if term < cur {
             self.send(
@@ -1139,7 +1139,7 @@ impl Node {
             return;
         };
         let (config, joint) = self.config_at(index);
-        let snap = Rc::new(Snapshot {
+        let snap = Arc::new(Snapshot {
             index,
             term,
             kv: self.kv.clone(),

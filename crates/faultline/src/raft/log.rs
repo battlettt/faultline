@@ -1,6 +1,6 @@
 use crate::kv::{Command, Kv};
 use crate::{Index, NodeId, Term};
-use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum EntryData {
@@ -120,7 +120,7 @@ pub struct Snapshot {
 pub struct Log {
     pub snap_index: Index,
     pub snap_term: Term,
-    pub entries: Vec<Rc<Entry>>,
+    pub entries: Vec<Arc<Entry>>,
 }
 
 impl Log {
@@ -149,14 +149,14 @@ impl Log {
         }
     }
 
-    pub fn entry(&self, i: Index) -> Option<&Rc<Entry>> {
+    pub fn entry(&self, i: Index) -> Option<&Arc<Entry>> {
         if i <= self.snap_index {
             return None;
         }
         self.entries.get((i - self.snap_index - 1) as usize)
     }
 
-    pub fn push(&mut self, e: Rc<Entry>) -> Index {
+    pub fn push(&mut self, e: Arc<Entry>) -> Index {
         self.entries.push(e);
         self.last_index()
     }
@@ -178,7 +178,7 @@ impl Log {
         self.snap_term = term;
     }
 
-    pub fn slice(&self, from: Index, max: usize) -> Vec<Rc<Entry>> {
+    pub fn slice(&self, from: Index, max: usize) -> Vec<Arc<Entry>> {
         if from <= self.snap_index {
             return Vec::new();
         }
@@ -220,8 +220,8 @@ impl Log {
 mod tests {
     use super::*;
 
-    fn e(term: Term) -> Rc<Entry> {
-        Rc::new(Entry::new(term, EntryData::Noop))
+    fn e(term: Term) -> Arc<Entry> {
+        Arc::new(Entry::new(term, EntryData::Noop))
     }
 
     #[test]

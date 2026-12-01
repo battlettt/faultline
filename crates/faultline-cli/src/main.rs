@@ -23,6 +23,7 @@ USAGE:
                    [--proposals P] [--crashes C] [--drops D] [--dups U] [--max-msgs M]
                    [--prevote] [--joint] [--voters V] [--reconfigs R] [--max-states S] [--out FILE]   (--drops 255: any message may be lost)
                    [--progress K]   (from every state, stop the faults; K fair steps must apply something new)
+                   [--threads N]   (workers; default every core; the result does not depend on N)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
 PROFILES: mixed (default), membership, joint, lease, txn, vr, prevote, liveness, liveness_prevote, joint_liveness, joint_liveness_prevote, calm, out_of_model
@@ -606,7 +607,7 @@ fn peak_rss_mb() -> Option<u64> {
 
 fn cmd_mc(args: &[String]) {
     use faultline::bugs::BugSet;
-    use faultline::mc::{check, McConfig};
+    use faultline::mc::{check_threads, default_threads, McConfig};
     let num = |name: &str, d: u64| arg(args, name).map_or(d, |s| s.parse().unwrap());
     let base = McConfig::default();
     let cfg = McConfig {
@@ -638,6 +639,7 @@ fn cmd_mc(args: &[String]) {
             Bug::from_name(b).unwrap_or_else(|| panic!("unknown bug {b}")),
         )],
     };
+    let threads = num("--threads", default_threads() as u64) as usize;
     let mut out = Vec::new();
     for bug in bugs {
         let c = McConfig {
@@ -645,7 +647,7 @@ fn cmd_mc(args: &[String]) {
             ..cfg.clone()
         };
         let start = Instant::now();
-        let r = check(&c);
+        let r = check_threads(&c, threads);
         let secs = start.elapsed().as_secs_f64();
         eprintln!(
             "{:<20} {:>10} states {:>11} transitions  depth {:>3}  {}  {:.1} s",
@@ -665,6 +667,7 @@ fn cmd_mc(args: &[String]) {
             "config": c,
             "report": r,
             "seconds": secs,
+            "threads": threads,
             "peak_rss_mb": peak_rss_mb(),
         }));
     }

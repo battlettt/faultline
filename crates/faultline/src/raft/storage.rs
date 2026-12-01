@@ -5,14 +5,14 @@ use super::log::{Log, Snapshot};
 use crate::rng::Rng;
 use crate::{NodeId, Term};
 use serde::{Deserialize, Serialize};
-use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Persistent {
     pub term: Term,
     pub voted_for: Option<NodeId>,
     pub log: Log,
-    pub snapshot: Rc<Snapshot>,
+    pub snapshot: Arc<Snapshot>,
 }
 
 /// What survives a crash.
@@ -34,7 +34,7 @@ pub enum DiskMode {
 pub struct Storage {
     pub cur: Persistent,
     /// Shared between copies of this storage (the model checker clones nodes) until a sync.
-    durable: Rc<Persistent>,
+    durable: Arc<Persistent>,
     /// Planted bug `vote_not_persisted`: the vote is never part of what reaches disk.
     pub drop_vote: bool,
     pub syncs: u64,
@@ -46,7 +46,7 @@ impl Storage {
             term: 0,
             voted_for: None,
             log: Log::new(0, 0),
-            snapshot: Rc::new(Snapshot {
+            snapshot: Arc::new(Snapshot {
                 index: 0,
                 term: 0,
                 kv: Default::default(),
@@ -56,7 +56,7 @@ impl Storage {
         };
         Storage {
             cur: p.clone(),
-            durable: Rc::new(p),
+            durable: Arc::new(p),
             drop_vote: false,
             syncs: 0,
         }
@@ -64,11 +64,11 @@ impl Storage {
 
     pub fn sync(&mut self) {
         if self.cur != *self.durable {
-            self.durable = Rc::new(self.cur.clone());
+            self.durable = Arc::new(self.cur.clone());
             self.syncs += 1;
         }
         if self.drop_vote && self.durable.voted_for.is_some() {
-            Rc::make_mut(&mut self.durable).voted_for = None;
+            Arc::make_mut(&mut self.durable).voted_for = None;
         }
     }
 
@@ -93,7 +93,7 @@ impl Storage {
                     && c.log.entries[..d.log.entries.len()]
                         .iter()
                         .zip(&d.log.entries)
-                        .all(|(a, b)| Rc::ptr_eq(a, b) || a == b);
+                        .all(|(a, b)| Arc::ptr_eq(a, b) || a == b);
                 if extends {
                     let extra = (c.log.entries.len() - d.log.entries.len()) as u64;
                     let keep = rng.below(extra + 1) as usize;
@@ -117,7 +117,7 @@ impl Storage {
         if self.drop_vote {
             self.cur.voted_for = None;
         }
-        self.durable = Rc::new(self.cur.clone());
+        self.durable = Arc::new(self.cur.clone());
         what
     }
 }

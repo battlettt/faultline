@@ -7,6 +7,13 @@
 //! ids within a level follow their parents' order, so a per-level memo of the last rebuilt state
 //! makes that about one extra `apply` per state. At 3.1 million states this cut peak memory from
 //! 3.3 GB to 0.17 GB at the same speed.
+//!
+//! Threads: a level is expanded in batches. Workers take contiguous runs of a batch's ids and
+//! compute each successor and its canonical key (dropping keys visited before the batch); one
+//! thread then merges their results in id order, and the progress probe runs on the new states
+//! in parallel. The merge applies the same stop rules in the same order as one thread would, so
+//! the report and the trace do not depend on the worker count. The browser build has no threads
+//! and runs the same code on one.
 
 use super::checkable::Checkable;
 use super::state::{permutations, Action, McState};
@@ -154,11 +161,24 @@ fn trace<R: Checkable>(
     out
 }
 
-/// Explore every state within the bound, for the protocol `cfg` names.
+/// Explore every state within the bound, for the protocol `cfg` names, on every core.
 pub fn check(cfg: &McConfig) -> McReport {
+    check_threads(cfg, default_threads())
+}
+
+/// The worker count `check` uses: the machine's cores, or 1 where threads are unavailable
+/// (the browser build).
+pub fn default_threads() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
+/// `check` with `threads` workers. The result does not depend on the count: workers expand
+/// contiguous runs of a level, and one thread merges their successors in id order, so states,
+/// transitions, counts at a stop and the trace match a single-threaded search exactly.
+pub fn check_threads(cfg: &McConfig, threads: usize) -> McReport {
     match cfg.protocol {
-        Protocol::Raft => check_with::<Node>(cfg),
-        Protocol::Vr => check_with::<VrReplica>(cfg),
+        Protocol::Raft => check_with::<Node>(cfg, threads.max(1)),
+        Protocol::Vr => check_with::<VrReplica>(cfg, threads.max(1)),
     }
 }
 
@@ -166,46 +186,132 @@ pub fn check(cfg: &McConfig) -> McReport {
 /// by replaying the actions recorded in the parent table, which costs time but no memory.
 pub const FULL_LEVEL: usize = 20_000;
 
-/// The states the search can expand: the last level held in full, plus a memo per later level of
-/// the last state rebuilt there. A state id names one state, so a memo hit is always valid.
-struct Frontier<R: Checkable> {
+/// Parent states one worker expands per batch. A batch holds its successors in full until they
+/// are merged, so this bounds memory: about 512 x 15 successors x 2 KB per worker.
+const BATCH_PER_WORKER: u32 = 512;
+
+/// One worker's memo: per level past the last full one, the last state rebuilt there. A state
+/// id names one state, so a memo hit is always valid.
+type Memo<R> = Vec<Option<(u32, McState<R>)>>;
+
+/// The state with id `id`: from the last full level (`base`, whose first id is `base_start`),
+/// or rebuilt from it by replaying the actions in the parent table, reusing `memo`.
+fn rebuild<'a, R: Checkable>(
+    id: u32,
     base_start: u32,
-    base: Vec<McState<R>>,
-    memo: Vec<Option<(u32, McState<R>)>>,
-}
-
-impl<R: Checkable> Frontier<R> {
-    fn get(&mut self, id: u32, parents: &[(u32, Option<Action>)], cfg: &McConfig) -> &McState<R> {
-        let n = self.memo.len();
-        if n == 0 {
-            return &self.base[(id - self.base_start) as usize];
-        }
-        let mut want = vec![0u32; n];
-        let mut i = id;
-        for j in (0..n).rev() {
-            want[j] = i;
-            i = parents[i as usize].0;
-        }
-        let base_idx = (i - self.base_start) as usize;
-        for j in 0..n {
-            if matches!(&self.memo[j], Some((k, _)) if *k == want[j]) {
-                continue;
-            }
-            let a = parents[want[j] as usize]
-                .1
-                .expect("a rebuilt state has a parent");
-            let (before, after) = self.memo.split_at_mut(j);
-            let parent = match j {
-                0 => &self.base[base_idx],
-                _ => &before[j - 1].as_ref().expect("filled above").1,
-            };
-            after[0] = Some((want[j], parent.apply(a, cfg).0));
-        }
-        &self.memo[n - 1].as_ref().expect("filled above").1
+    base: &'a [McState<R>],
+    memo: &'a mut Memo<R>,
+    parents: &[(u32, Option<Action>)],
+    cfg: &McConfig,
+) -> &'a McState<R> {
+    let n = memo.len();
+    if n == 0 {
+        return &base[(id - base_start) as usize];
     }
+    let mut want = vec![0u32; n];
+    let mut i = id;
+    for j in (0..n).rev() {
+        want[j] = i;
+        i = parents[i as usize].0;
+    }
+    let base_idx = (i - base_start) as usize;
+    for j in 0..n {
+        if matches!(&memo[j], Some((k, _)) if *k == want[j]) {
+            continue;
+        }
+        let a = parents[want[j] as usize]
+            .1
+            .expect("a rebuilt state has a parent");
+        let (before, after) = memo.split_at_mut(j);
+        let parent = match j {
+            0 => &base[base_idx],
+            _ => &before[j - 1].as_ref().expect("filled above").1,
+        };
+        after[0] = Some((want[j], parent.apply(a, cfg).0));
+    }
+    &memo[n - 1].as_ref().expect("filled above").1
 }
 
-fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
+/// A state first met in a batch: its parent, the action, the state, and the transition and
+/// pruned counts a single thread would have reported had it stopped there.
+type Fresh<R> = (u32, Action, McState<R>, (u64, u64));
+
+/// What stopped a merge: the state and action, and the safety violation (`None`: state limit).
+type Stop = (u32, Action, Option<(ViolationKind, String)>);
+
+/// What one action from one state led to.
+enum Outcome<R: Checkable> {
+    /// A safety invariant broke.
+    Violation(ViolationKind, String),
+    /// Too many messages in flight.
+    Pruned,
+    /// A state visited before this batch began.
+    Seen,
+    /// A state within the bound, with its canonical key.
+    State(u128, McState<R>),
+}
+
+/// What every worker reads during a batch; none of it changes until the batch is merged.
+struct Shared<'a, R: Checkable> {
+    cfg: &'a McConfig,
+    perms: &'a [Vec<crate::NodeId>],
+    /// The last level held in full, and the id of its first state.
+    base: &'a [McState<R>],
+    base_start: u32,
+    parents: &'a [(u32, Option<Action>)],
+    visited: &'a HashSet<u128>,
+}
+
+/// Expand the states `ids` in order. Stops after the first violation: a search in id order
+/// never looks past it.
+fn expand<R: Checkable>(
+    sh: &Shared<R>,
+    ids: std::ops::Range<u32>,
+    memo: &mut Memo<R>,
+) -> Vec<(u32, Action, Outcome<R>)> {
+    let cfg = sh.cfg;
+    let mut out = Vec::new();
+    for id in ids {
+        let s = rebuild(id, sh.base_start, sh.base, memo, sh.parents, cfg);
+        for a in s.actions(cfg) {
+            let (t, v) = s.apply(a, cfg);
+            let o = match v {
+                Some((kind, detail)) => Outcome::Violation(kind, detail),
+                None if t.net.len() > cfg.max_msgs => Outcome::Pruned,
+                None => match t.key(sh.perms) {
+                    k if sh.visited.contains(&k) => Outcome::Seen,
+                    k => Outcome::State(k, t),
+                },
+            };
+            let stop = matches!(o, Outcome::Violation(..));
+            out.push((id, a, o));
+            if stop {
+                return out;
+            }
+        }
+    }
+    out
+}
+
+/// Run `f` over `items` on up to `threads` scoped threads, keeping the order of the results.
+fn par_map<T: Send, U: Send>(items: Vec<T>, threads: usize, f: impl Fn(T) -> U + Sync) -> Vec<U> {
+    if threads <= 1 || items.len() <= 1 {
+        return items.into_iter().map(f).collect();
+    }
+    let f = &f;
+    std::thread::scope(|sc| {
+        let handles: Vec<_> = items
+            .into_iter()
+            .map(|it| sc.spawn(move || f(it)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("a worker panicked"))
+            .collect()
+    })
+}
+
+fn check_with<R: Checkable>(cfg: &McConfig, threads: usize) -> McReport {
     let perms = if R::SYMMETRIC {
         permutations(cfg.nodes as usize)
     } else {
@@ -215,11 +321,9 @@ fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
     let mut visited: HashSet<u128> = HashSet::new();
     visited.insert(init.key(&perms));
     let mut parents: Vec<(u32, Option<Action>)> = vec![(u32::MAX, None)];
-    let mut fr = Frontier {
-        base_start: 0,
-        base: vec![init],
-        memo: Vec::new(),
-    };
+    let mut base_start = 0u32;
+    let mut base: Vec<McState<R>> = vec![init];
+    let mut memos: Vec<Memo<R>> = (0..threads).map(|_| Vec::new()).collect();
     let (mut lo, mut hi) = (0u32, 1u32);
     let mut rep = McReport {
         states: 1,
@@ -236,13 +340,102 @@ fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
             break;
         }
         let mut next: Option<Vec<McState<R>>> = Some(Vec::new());
-        let held = fr.base.len();
-        for id in lo..hi {
-            let s = fr.get(id, &parents, cfg);
-            for a in s.actions(cfg) {
+        let held = base.len();
+        let mut start = lo;
+        while start < hi {
+            let end = hi.min(start + BATCH_PER_WORKER * threads as u32);
+            let per = (end - start).div_ceil(threads as u32);
+            // Expand the batch: worker w takes the w-th contiguous run of ids.
+            let jobs: Vec<_> = memos
+                .iter_mut()
+                .enumerate()
+                .map(|(w, m)| (start + per * w as u32, m))
+                .filter(|(from, _)| *from < end)
+                .map(|(from, m)| (from..end.min(from + per), m))
+                .collect();
+            let sh = Shared {
+                cfg,
+                perms: &perms,
+                base: &base,
+                base_start,
+                parents: &parents,
+                visited: &visited,
+            };
+            let found = par_map(jobs, threads, |(ids, m)| expand(&sh, ids, m));
+            // Merge in id order, as a single thread would have met them.
+            let mut fresh: Vec<Fresh<R>> = Vec::new();
+            let mut stop: Option<Stop> = None;
+            'merge: for (id, a, o) in found.into_iter().flatten() {
                 rep.transitions += 1;
-                let (t, v) = s.apply(a, cfg);
-                if let Some((kind, detail)) = v {
+                match o {
+                    Outcome::Violation(kind, detail) => {
+                        stop = Some((id, a, Some((kind, detail))));
+                        break 'merge;
+                    }
+                    Outcome::Pruned => rep.pruned += 1,
+                    Outcome::Seen => {}
+                    Outcome::State(k, t) => {
+                        if visited.insert(k) {
+                            fresh.push((id, a, t, (rep.transitions, rep.pruned)));
+                            if visited.len() as u64 > cfg.max_states {
+                                stop = Some((id, a, None));
+                                break 'merge;
+                            }
+                        }
+                    }
+                }
+            }
+            // The probe, on each new state in parallel; the first stuck one in order wins, and
+            // it came before whatever stopped the merge.
+            let mut stuck_at = None;
+            if cfg.progress > 0 {
+                let chunk = fresh.len().div_ceil(threads).max(1);
+                let parts: Vec<&[_]> = fresh.chunks(chunk).collect();
+                let stuck = par_map(parts, threads, |p| {
+                    p.iter()
+                        .enumerate()
+                        .find_map(|(i, (_, _, t, _))| t.stuck(cfg).map(|d| (i, d)))
+                });
+                stuck_at = stuck
+                    .into_iter()
+                    .enumerate()
+                    .find_map(|(c, r)| r.map(|(i, d)| (c * chunk + i, d)));
+            }
+            // A single thread records a state, then probes it, then checks the limit, and only
+            // then adds it to the level: so a stop leaves out the state that caused it.
+            let keep = match (&stuck_at, &stop) {
+                (Some((j, _)), _) => *j,
+                (None, Some((_, _, None))) => fresh.len() - 1,
+                _ => fresh.len(),
+            };
+            let total = visited.len() - fresh.len();
+            let mut tail = fresh.into_iter();
+            for (id, a, t, _) in tail.by_ref().take(keep) {
+                parents.push((id, Some(a)));
+                if let Some(n) = &mut next {
+                    if n.len() < FULL_LEVEL {
+                        n.push(t);
+                        rep.widest = rep.widest.max((held + n.len()) as u64);
+                    } else {
+                        next = None;
+                    }
+                }
+            }
+            if let Some((j, detail)) = stuck_at {
+                let (id, a, _, (tr, pr)) = tail.next().expect("the stuck state");
+                rep.violation = Some(McViolation {
+                    kind: ViolationKind::Liveness,
+                    detail,
+                    trace: trace::<R>(cfg, &parents, id, a),
+                });
+                rep.transitions = tr;
+                rep.pruned = pr;
+                rep.depth += 1;
+                rep.states = (total + j + 1) as u64;
+                return rep;
+            }
+            match stop {
+                Some((id, a, Some((kind, detail)))) => {
                     rep.violation = Some(McViolation {
                         kind,
                         detail,
@@ -252,50 +445,25 @@ fn check_with<R: Checkable>(cfg: &McConfig) -> McReport {
                     rep.states = visited.len() as u64;
                     return rep;
                 }
-                if t.net.len() > cfg.max_msgs {
-                    rep.pruned += 1;
-                    continue;
+                Some((_, _, None)) => {
+                    rep.complete = false;
+                    rep.states = visited.len() as u64;
+                    return rep;
                 }
-                if visited.insert(t.key(&perms)) {
-                    if cfg.progress > 0 {
-                        if let Some(detail) = t.stuck(cfg) {
-                            rep.violation = Some(McViolation {
-                                kind: ViolationKind::Liveness,
-                                detail,
-                                trace: trace::<R>(cfg, &parents, id, a),
-                            });
-                            rep.depth += 1;
-                            rep.states = visited.len() as u64;
-                            return rep;
-                        }
-                    }
-                    if visited.len() as u64 > cfg.max_states {
-                        rep.complete = false;
-                        rep.states = visited.len() as u64;
-                        return rep;
-                    }
-                    parents.push((id, Some(a)));
-                    if let Some(n) = &mut next {
-                        if n.len() < FULL_LEVEL {
-                            n.push(t);
-                            rep.widest = rep.widest.max((held + n.len()) as u64);
-                        } else {
-                            next = None;
-                        }
-                    }
-                }
+                None => {}
             }
+            start = end;
         }
         if parents.len() as u32 > hi {
             rep.depth += 1;
         }
         match next {
             Some(n) => {
-                fr.base = n;
-                fr.base_start = hi;
-                fr.memo.clear();
+                base = n;
+                base_start = hi;
+                memos.iter_mut().for_each(Vec::clear);
             }
-            None => fr.memo.push(None),
+            None => memos.iter_mut().for_each(|m| m.push(None)),
         }
         lo = hi;
         hi = parents.len() as u32;

@@ -3,10 +3,10 @@
 
 use crate::raft::log::Entry;
 use crate::Term;
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// A replica's log, shared between messages without copying.
-pub type VrLog = Rc<Vec<Rc<Entry>>>;
+pub type VrLog = Arc<Vec<Arc<Entry>>>;
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -15,7 +15,7 @@ pub enum Msg {
     Prepare {
         view: u64,
         start: u64,
-        entries: Vec<Rc<Entry>>,
+        entries: Vec<Arc<Entry>>,
         commit: u64,
     },
     /// Backup to primary: it holds every op up to `op`.

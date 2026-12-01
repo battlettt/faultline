@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -102,9 +102,9 @@ pub enum Response {
 pub struct Kv {
     /// Copy on write: snapshots, crashed disks and the model checker's states share one copy
     /// until a command changes it. Hashes and compares as the map itself.
-    data: Rc<BTreeMap<String, String>>,
+    data: Arc<BTreeMap<String, String>>,
     /// Last applied `(seq, response)` per client.
-    sessions: Rc<BTreeMap<u32, (u64, Response)>>,
+    sessions: Arc<BTreeMap<u32, (u64, Response)>>,
 }
 
 impl Kv {
@@ -129,7 +129,9 @@ impl Kv {
                         Mop::Read { key } => reads.push(self.list(key)),
                         Mop::Fixed { list, .. } => reads.push(list.clone()),
                         Mop::Append { key, value } => {
-                            let v = Rc::make_mut(&mut self.data).entry(key.clone()).or_default();
+                            let v = Arc::make_mut(&mut self.data)
+                                .entry(key.clone())
+                                .or_default();
                             if !v.is_empty() {
                                 v.push(' ');
                             }
@@ -140,11 +142,13 @@ impl Kv {
                 Response::Txn(reads)
             }
             Op::Put { key, value } => {
-                Rc::make_mut(&mut self.data).insert(key.clone(), value.clone());
+                Arc::make_mut(&mut self.data).insert(key.clone(), value.clone());
                 Response::Done
             }
             Op::Append { key, value } => {
-                let v = Rc::make_mut(&mut self.data).entry(key.clone()).or_default();
+                let v = Arc::make_mut(&mut self.data)
+                    .entry(key.clone())
+                    .or_default();
                 if !v.is_empty() {
                     v.push(' ');
                 }
@@ -153,7 +157,7 @@ impl Kv {
             }
             Op::Get { key } => Response::Value(self.data.get(key).cloned()),
         };
-        Rc::make_mut(&mut self.sessions).insert(cmd.client, (cmd.seq, resp.clone()));
+        Arc::make_mut(&mut self.sessions).insert(cmd.client, (cmd.seq, resp.clone()));
         resp
     }
 

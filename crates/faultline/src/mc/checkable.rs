@@ -7,7 +7,9 @@ use crate::raft::{put, put_id, put_log, Node, Role};
 use crate::replica::Replica;
 use crate::NodeId;
 
-pub trait Checkable: Replica<Disk: Clone> + Clone {
+pub trait Checkable:
+    Replica<Disk: Clone + Send + Sync, Msg: Send + Sync> + Clone + Send + Sync
+{
     /// Renaming the nodes maps a reachable state to a reachable state. False when node ids carry
     /// meaning (VR's primary is `members[view % n]`), so only the identity renaming is tried.
     const SYMMETRIC: bool;

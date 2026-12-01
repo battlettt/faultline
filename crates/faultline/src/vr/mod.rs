@@ -33,7 +33,7 @@ use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
 pub use message::{Msg, VrLog};
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -198,7 +198,7 @@ impl VrReplica {
                 self.sent.get(&m).copied().unwrap_or(0)
             };
             let start = from.min(op) + 1;
-            let entries: Vec<Rc<Entry>> = self.log[(start - 1) as usize..].to_vec();
+            let entries: Vec<Arc<Entry>> = self.log[(start - 1) as usize..].to_vec();
             if !resend && entries.is_empty() {
                 continue;
             }
@@ -234,7 +234,7 @@ impl VrReplica {
         from: NodeId,
         view: u64,
         start: u64,
-        entries: Vec<Rc<Entry>>,
+        entries: Vec<Arc<Entry>>,
         commit: u64,
     ) {
         if self.status == Status::Recovering || view < self.view {
@@ -250,7 +250,7 @@ impl VrReplica {
             // normal in the new view at once. The cut can drop an op that is committed but not
             // yet known to be, and the short log now claims the newer view.
             let keep = self.commit.min(self.op()) as usize;
-            Rc::make_mut(&mut self.log).truncate(keep);
+            Arc::make_mut(&mut self.log).truncate(keep);
             self.view = view;
             self.status = Status::Normal;
             self.last_normal = view;
@@ -275,14 +275,14 @@ impl VrReplica {
             self.behind = false;
             self.last_normal = view;
             // Ops up to `applied` are committed, so they are the same in the primary's log.
-            Rc::make_mut(&mut self.log).clear();
+            Arc::make_mut(&mut self.log).clear();
         }
         self.reset_timer();
         let op = self.op();
         if start <= op + 1 {
             let skip = (op + 1 - start) as usize;
             if skip < entries.len() {
-                Rc::make_mut(&mut self.log).extend(entries.into_iter().skip(skip));
+                Arc::make_mut(&mut self.log).extend(entries.into_iter().skip(skip));
             }
         }
         let op = self.op();
@@ -316,7 +316,7 @@ impl VrReplica {
             seq: req.seq,
             op: req.op,
         };
-        Rc::make_mut(&mut self.log).push(Rc::new(Entry::new(self.view, EntryData::Cmd(cmd))));
+        Arc::make_mut(&mut self.log).push(Arc::new(Entry::new(self.view, EntryData::Cmd(cmd))));
         let op = self.op();
         self.pending.insert(op, (req.client, req.seq));
         self.acked.insert(self.id, op);
@@ -502,7 +502,7 @@ impl Replica for VrReplica {
             status: Status::Normal,
             last_normal: 0,
             behind: false,
-            log: Rc::new(Vec::new()),
+            log: Arc::new(Vec::new()),
             commit: 0,
             applied: 0,
             kv: Kv::default(),
@@ -522,10 +522,10 @@ impl Replica for VrReplica {
             r.reset_timer();
             if !disk.restarted {
                 let view = r.view;
-                r.install(view, Rc::new(Vec::new()), 0);
+                r.install(view, Arc::new(Vec::new()), 0);
             } else if cfg.bugs.has(Bug::VrSkipRecovery) {
                 // Bug: rejoin at the old view as if nothing was lost.
-                r.install(disk.view, Rc::new(Vec::new()), 0);
+                r.install(disk.view, Arc::new(Vec::new()), 0);
             } else {
                 r.status = Status::Recovering;
                 r.nonce = r.rng.next_u64();
@@ -672,7 +672,7 @@ impl Replica for VrReplica {
 
 // ----- model checking -----------------------------------------------------------------------
 
-fn put_vr_log(out: &mut Vec<u8>, log: &[Rc<Entry>]) {
+fn put_vr_log(out: &mut Vec<u8>, log: &[Arc<Entry>]) {
     put(out, log.len() as u64);
     for e in log {
         put(out, e.digest());

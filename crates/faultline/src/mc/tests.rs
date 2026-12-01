@@ -403,3 +403,53 @@ fn the_progress_probe_finds_a_removed_leader_that_never_campaigns() {
     assert!(r.violation.is_none(), "{:?}", r.violation);
     assert!(r.states >= 40_000, "{}", r.states);
 }
+
+/// Workers expand runs of a level in parallel and one thread merges their successors in id
+/// order, so the report must not depend on the worker count: not the counts at a safety stop,
+/// a probe stop or the state limit, and not the trace.
+#[test]
+fn the_report_does_not_depend_on_the_worker_count() {
+    let probe = McConfig {
+        joint: true,
+        reconfigs: 1,
+        max_term: 2,
+        proposals: 0,
+        crashes: 1,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 3,
+        max_states: 40_000,
+        progress: 200,
+        ..McConfig::default()
+    };
+    let cases = [
+        // A full search whose widest levels pass FULL_LEVEL, so states are rebuilt.
+        McConfig {
+            max_states: 400_000,
+            ..small()
+        },
+        McConfig {
+            max_term: 3,
+            proposals: 2,
+            crashes: 1,
+            max_msgs: 4,
+            bugs: BugSet::only(Bug::AckBeforeFsync),
+            ..small()
+        },
+        McConfig {
+            bugs: BugSet::only(Bug::RemovedNeverCampaigns),
+            ..probe.clone()
+        },
+        McConfig {
+            max_states: 5_000,
+            ..probe
+        },
+    ];
+    for cfg in cases {
+        let one = serde_json::to_string(&check_threads(&cfg, 1)).unwrap();
+        for n in [2, 3, 8] {
+            let many = serde_json::to_string(&check_threads(&cfg, n)).unwrap();
+            assert_eq!(one, many, "{n} workers, {cfg:?}");
+        }
+    }
+}

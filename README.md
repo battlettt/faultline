@@ -278,7 +278,12 @@ no crashes and up to 3 messages the search completes, 16,451,245 states in 204 s
 The other two bounds, and the first with PreVote, show no violation in 40 million states each
 (278 to 377 s), which is a bounded result, not a proof. Peak memory is under 2 GB: only search
 levels up to 20,000 states are held in full, and wider ones are rebuilt from the parent table as
-they are expanded (8 million states used to take 9 GB). At term 2 with one proposal the search
+they are expanded (8 million states used to take 9 GB). The search uses every core: workers expand
+runs of a level and compute canonical keys, one thread merges their successors in id order, and
+the progress probe runs on new states in parallel. A test checks that 1, 2, 3 and 8 workers give
+byte-identical reports. On an 8-core laptop the 1,738,160-state joint consensus search with the
+probe drops from 26.2 s on one worker to 12.0 s on eight; the allocator, not the search, is now
+the limit. At term 2 with one proposal the search
 completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
 one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states in 35 s,
 no violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a

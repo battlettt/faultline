@@ -10,7 +10,7 @@ use crate::replica::WireMsg;
 use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// What the explorer can do next. Message actions index `McState::net`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,12 +42,12 @@ pub struct Used {
 pub struct McState<R: Checkable> {
     /// Shared between a state and its successors until a step changes one: an action touches
     /// at most one node, so the others stay one copy across the whole frontier.
-    pub nodes: Vec<Option<Rc<R>>>,
+    pub nodes: Vec<Option<Arc<R>>>,
     pub down: Vec<Option<R::Disk>>,
     /// Messages in flight, deduplicated, in canonical order.
     pub net: Vec<Envelope<R::Msg>>,
     /// `net[i]` encoded under the identity renaming (the sort key), kept in step with `net`.
-    net_keys: Vec<std::rc::Rc<[u8]>>,
+    net_keys: Vec<std::sync::Arc<[u8]>>,
     /// Which node led each term (Election Safety history).
     pub leaders: BTreeMap<Term, NodeId>,
     /// Digest of the entry applied at each index (State Machine Safety history).
@@ -144,7 +144,7 @@ impl<R: Checkable> McState<R> {
                 .map(|i| {
                     let id = i as NodeId;
                     let disk = R::fresh_disk(id, &voters);
-                    Some(Rc::new(R::boot(id, &rc, disk, Rng::new(i as u64), 0)))
+                    Some(Arc::new(R::boot(id, &rc, disk, Rng::new(i as u64), 0)))
                 })
                 .collect(),
             down: (0..n).map(|_| None).collect(),
@@ -309,7 +309,7 @@ impl<R: Checkable> McState<R> {
 
     /// Run node `i` through `f`, route its outputs, and check both invariants.
     fn step(&mut self, i: usize, f: impl FnOnce(&mut R)) -> Option<(ViolationKind, String)> {
-        let node = Rc::make_mut(self.nodes[i].as_mut()?);
+        let node = Arc::make_mut(self.nodes[i].as_mut()?);
         f(node);
         let outs = node.take_outbox();
         let (role, term) = (node.role(), node.term());
@@ -392,7 +392,7 @@ impl<R: Checkable> McState<R> {
             Action::Timeout(i) => s.step(i as usize, |n| n.tick(0)),
             Action::Crash(i) => {
                 let n = s.nodes[i as usize].take().expect("crash an up node");
-                let n = Rc::try_unwrap(n).unwrap_or_else(|n| (*n).clone());
+                let n = Arc::try_unwrap(n).unwrap_or_else(|n| (*n).clone());
                 s.down[i as usize] = Some(n.crash(cfg.disk, &mut Rng::new(0)));
                 s.used.crashes += 1;
                 None
@@ -402,7 +402,7 @@ impl<R: Checkable> McState<R> {
                 // The seed counts restarts, so a second recovery draws a fresh nonce.
                 let rng = Rng::new(1_000 + s.used.crashes as u64);
                 let node = R::boot(i, &cfg.raft(), d, rng, 0);
-                s.nodes[i as usize] = Some(Rc::new(node));
+                s.nodes[i as usize] = Some(Arc::new(node));
                 s.step(i as usize, |_| {})
             }
             Action::Reconfigure(i, mask) => {

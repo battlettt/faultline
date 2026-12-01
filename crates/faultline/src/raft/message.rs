@@ -1,7 +1,7 @@
 use super::log::{Entry, Snapshot};
 use crate::kv::{Op, Response};
 use crate::{Index, NodeId, Term};
-use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -30,7 +30,7 @@ pub enum Msg {
         term: Term,
         prev_index: Index,
         prev_term: Term,
-        entries: Vec<Rc<Entry>>,
+        entries: Vec<Arc<Entry>>,
         commit: Index,
         /// Heartbeat round, echoed back. Used to confirm leadership for reads.
         round: u64,
@@ -45,7 +45,7 @@ pub enum Msg {
     },
     Snap {
         term: Term,
-        snap: Rc<Snapshot>,
+        snap: Arc<Snapshot>,
         round: u64,
     },
     SnapResp {
