@@ -498,6 +498,12 @@ after it was cut off it kept answering reads with an old value for the half seco
 CheckQuorum would have stepped it down. Lease reads, which use the same rounds, had the same hole. The fix
 is one field: a reply to an older term echoes round 0. Seed 19083 is now a regression test, along
 with a hand-driven test of the reply, and the old behaviour is planted bug 23, `stale_round_echo`.
+It is rare by nature: the cut-off leader steps down under CheckQuorum within an election
+timeout, and in that window another leader must win and commit a write and a client must still
+read from the old one. The `leader_restart` profile aims at it: half of its leader crashes are
+bounces, with a delay spike that holds the last heartbeats in the network and a cut-off of
+whoever leads 0.5 to 1.5 s later. That catches it in 2 of 8,000 local runs, about five times
+the plain rate, and the correct build passes 5,000.
 
 ## Honest limits
 

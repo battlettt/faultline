@@ -502,6 +502,46 @@ impl Scenario {
                         fault: Fault::Heal,
                     });
                 }
+                // Drawn only when aiming, so other profiles draw exactly what they always drew.
+                Kind::LeaderCrash if profile.aim_restart && rng.chance_ppm(500_000) => {
+                    // A leader bounces while its last heartbeats are still in the network: a
+                    // delay spike just before the crash holds them up, the leader is back within
+                    // 5 to 60 ms (and may win the next term), and later whoever leads is cut off.
+                    let disk = *rng.pick(&profile.disk_modes).unwrap_or(&DiskMode::Clean);
+                    let spike = t.saturating_sub(rng.range(60_000, 150_000));
+                    faults.push(TimedFault {
+                        at_us: spike,
+                        fault: Fault::Delay {
+                            min_us: 1_000,
+                            max_us: rng.range(400_000, 900_000),
+                        },
+                    });
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::CrashLeader { disk },
+                    });
+                    faults.push(TimedFault {
+                        at_us: t + rng.range(5_000, 60_000),
+                        fault: Fault::RestartAll,
+                    });
+                    let calm = t + rng.range(50_000, 200_000);
+                    faults.push(TimedFault {
+                        at_us: calm,
+                        fault: Fault::Delay {
+                            min_us: 1_000,
+                            max_us: 10_000,
+                        },
+                    });
+                    let cut = t + rng.range(500_000, 1_500_000);
+                    faults.push(TimedFault {
+                        at_us: cut,
+                        fault: Fault::IsolateLeader,
+                    });
+                    faults.push(TimedFault {
+                        at_us: cut + rng.range(300_000, 1_500_000),
+                        fault: Fault::Heal,
+                    });
+                }
                 Kind::LeaderCrash => {
                     let disk = *rng.pick(&profile.disk_modes).unwrap_or(&DiskMode::Clean);
                     faults.push(TimedFault {
@@ -721,6 +761,9 @@ pub struct FaultProfile {
     pub aim_transfer: bool,
     /// Followers answer reads (Raft only).
     pub follower_reads: bool,
+    /// Half of the leader crashes are bounces: a delay spike holds the leader's last heartbeats
+    /// in the network, the leader is back within 60 ms, and later whoever leads is cut off.
+    pub aim_restart: bool,
 }
 
 impl Default for FaultProfile {
@@ -755,6 +798,7 @@ impl Default for FaultProfile {
             transfers: false,
             aim_transfer: false,
             follower_reads: false,
+            aim_restart: false,
         }
     }
 }
@@ -838,9 +882,8 @@ impl FaultProfile {
                 }
                 Bug::TransferForcesVote => p.transfers = true,
                 Bug::FollowerReadNoWait => p.follower_reads = true,
-                // Found by the sweep of the transfer profile; it needs a leader restart and a
-                // delayed heartbeat, which any profile can produce, but this is where it showed.
-                Bug::StaleRoundEcho => p.transfers = true,
+                // Needs a leader that restarts while its old heartbeats are still in flight.
+                Bug::StaleRoundEcho => p.aim_restart = true,
                 Bug::TransferKeepsLease => {
                     p.transfers = true;
                     p.aim_transfer = true;
@@ -874,6 +917,7 @@ impl FaultProfile {
             "lease" => p.read_mode = ReadMode::Lease,
             "transfer" => p.transfers = true,
             "follower_reads" => p.follower_reads = true,
+            "leader_restart" => p.aim_restart = true,
             "lease_transfer" => {
                 p.transfers = true;
                 p.aim_transfer = true;
