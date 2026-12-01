@@ -6,8 +6,8 @@ Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpo
 
 ## Current phase
 
-v21 (checker pruning, Multi-Paxos as a third protocol with bugs 30 to 32) is committed; waiting
-on the sweep and mc runs at HEAD before the README table rows and the portfolio card. The latest entries are at the end of "Next step". Standing
+v22 done (Multi-Paxos with snapshots, bugs 30 to 32, sweep and mc folded into the README). Next:
+pick v23 from the honest limits (Paxos membership or leadership transfer, VR snapshots, search). The latest entries are at the end of "Next step". Standing
 rule: keep going; never stop at "done" while an improvement can be named.
 
 ## Done
@@ -207,8 +207,8 @@ rule: keep going; never stop at "done" while an improvement can be named.
   mc correct complete at 1,311,194 states (max-term 3, 3 proposals, compaction at 2). Pinned
   stale_learn seed moved 2 to 0. Sweep e198fe4 failed 2 / 20,000 on liveness_one_way-paxos
   (seed 4073): promising the deaf server's Prepares reset the healthy pair's timers; under
-  prevote a promise no longer resets it (0 / 20,000). mc at e198fe4 done (9515cb0). Next: sweep at
-  HEAD; README tables; site card.
+  prevote a promise no longer resets it (0 / 20,000). mc at e198fe4 done (9515cb0). Sweep at
+  ec8873b: correct 0 / 560,000 (28 sets); paxos bugs 9, 2,379, 12,370 / 20,000. README rows in.
 
 ## Notes
 
