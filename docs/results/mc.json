@@ -1,6 +1,6 @@
 {
- "commit": "280ffc5d7bf625924407b13bfce7e57e8276a2a1",
- "date": "2026-11-30",
+ "commit": "7146cd5d1754a22c406915098608954060507209",
+ "date": "2026-12-01",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
   {
@@ -45,7 +45,7 @@
     },
     "widest": 3386
    },
-   "seconds": 0.027994623
+   "seconds": 0.024595238
   },
   {
    "bug": "commit_needs_all",
@@ -82,7 +82,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.00014511
+   "seconds": 0.000135953
   },
   {
    "bug": "vr_view_change_needs_all",
@@ -120,7 +120,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000102664
+   "seconds": 0.000111065
   },
   {
    "bug": "removed_never_campaigns",
@@ -171,7 +171,7 @@
     },
     "widest": 11119
    },
-   "seconds": 0.179464295
+   "seconds": 0.146468597
   },
   {
    "bug": "ack_before_fsync",
@@ -219,7 +219,7 @@
     },
     "widest": 31949
    },
-   "seconds": 0.504918603
+   "seconds": 0.434092545
   },
   {
    "bug": "commit_prior_term",
@@ -239,7 +239,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 162,
+   "peak_rss_mb": 161,
    "report": {
     "complete": true,
     "depth": 42,
@@ -296,7 +296,7 @@
     },
     "widest": 36731
    },
-   "seconds": 7.735256815
+   "seconds": 5.936161934
   },
   {
    "bug": "stale_snapshot",
@@ -355,7 +355,7 @@
     },
     "widest": 36633
    },
-   "seconds": 23.609732024
+   "seconds": 18.328933301
   },
   {
    "bug": "prevote_as_vote",
@@ -399,7 +399,7 @@
     },
     "widest": 451
    },
-   "seconds": 0.005588044
+   "seconds": 0.0051163
   },
   {
    "bug": "vote_not_persisted",
@@ -448,7 +448,7 @@
     },
     "widest": 33165
    },
-   "seconds": 1.196672143
+   "seconds": 1.056537296
   },
   {
    "bug": "vr_skip_recovery",
@@ -490,7 +490,7 @@
     },
     "widest": 1071
    },
-   "seconds": 0.005949507
+   "seconds": 0.005341917
   },
   {
    "bug": "vr_truncate_on_prepare",
@@ -546,7 +546,7 @@
     },
     "widest": 34014
    },
-   "seconds": 9.376285876
+   "seconds": 7.716383756
   },
   {
    "bug": "joint_single_majority",
@@ -598,7 +598,7 @@
     },
     "widest": 3610
    },
-   "seconds": 0.067010077
+   "seconds": 0.059345203
   }
  ],
  "correct": [
@@ -628,7 +628,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 293.593644083
+   "seconds": 249.475893947
   },
   {
    "bug": null,
@@ -649,7 +649,7 @@
     "reconfigs": 1,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1956,
+   "peak_rss_mb": 1955,
    "report": {
     "complete": false,
     "depth": 21,
@@ -659,7 +659,7 @@
     "violation": null,
     "widest": 32377
    },
-   "seconds": 421.54907124
+   "seconds": 328.516519
   },
   {
    "bug": null,
@@ -689,7 +689,39 @@
     "violation": null,
     "widest": 39197
    },
-   "seconds": 109.863560238
+   "seconds": 76.382587251
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 4,
+    "prevote": true,
+    "progress": 200,
+    "proposals": 1,
+    "reconfigs": 1,
+    "snapshot_threshold": 2,
+    "voters": 3
+   },
+   "peak_rss_mb": 166,
+   "report": {
+    "complete": true,
+    "depth": 64,
+    "pruned": 1831558,
+    "states": 1538854,
+    "transitions": 17971990,
+    "violation": null,
+    "widest": 38420
+   },
+   "seconds": 37.912676957
   },
   {
    "bug": null,
@@ -717,7 +749,7 @@
     "violation": null,
     "widest": 36914
    },
-   "seconds": 231.616768693
+   "seconds": 161.879810138
   },
   {
    "bug": null,
@@ -745,7 +777,7 @@
     "violation": null,
     "widest": 36633
    },
-   "seconds": 335.451923875
+   "seconds": 248.208203213
   },
   {
    "bug": null,
@@ -774,7 +806,7 @@
     "violation": null,
     "widest": 37842
    },
-   "seconds": 392.141202912
+   "seconds": 300.67020347
   },
   {
    "bug": null,
@@ -803,7 +835,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 159.639200679
+   "seconds": 130.913495418
   },
   {
    "bug": null,
@@ -832,7 +864,7 @@
     "violation": null,
     "widest": 34014
    },
-   "seconds": 301.366794085
+   "seconds": 248.975027461
   },
   {
    "bug": null,
@@ -863,7 +895,7 @@
     "violation": null,
     "widest": 35541
    },
-   "seconds": 36.892948833
+   "seconds": 29.861857483
   },
   {
    "bug": null,
@@ -892,7 +924,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 453.004635811
+   "seconds": 345.441719054
   },
   {
    "bug": null,
@@ -922,7 +954,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 231.64975714
+   "seconds": 179.7813238
   }
  ]
 }
