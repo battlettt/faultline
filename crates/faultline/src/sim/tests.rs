@@ -147,6 +147,18 @@ fn shrink_preserves_violation_class() {
     assert_eq!(again.violation_kind(), Some(r.kind));
 }
 
+/// Seeds where the correct build once failed, kept passing.
+#[test]
+fn past_correct_build_failures_stay_fixed() {
+    // A crashed leader's stale round, echoed back in its next term, confirmed reads it never
+    // confirmed (see `a_reply_to_a_stale_term_echoes_no_round`).
+    #[allow(clippy::single_element_loop)] // more seeds join this list as they are found
+    for (seed, name) in [(19083, "transfer")] {
+        let r = run(&Scenario::random(seed, &FaultProfile::named(name).unwrap()));
+        assert_eq!(r.violation_kind(), None, "seed {seed} {name}");
+    }
+}
+
 #[test]
 fn golden_fingerprints_hold() {
     let golden = include_str!("../../../../docs/results/fingerprints.txt");

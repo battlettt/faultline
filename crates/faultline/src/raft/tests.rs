@@ -589,3 +589,43 @@ fn a_follower_read_waits_to_apply_the_read_index() {
         "the bug answers before applying the write"
     );
 }
+
+/// Found by the 20,000-seed sweep (`transfer` profile, seed 19083): a leader crashed, lost its
+/// round counter, and led the next term counting rounds from zero. One of its delayed
+/// heartbeats from the old term, round 48, reached a follower already in the new term. The
+/// follower refused it but echoed round 48, and the leader counted that as a quorum ack for
+/// every round up to 48: it answered reads for half a second after it was cut off.
+#[test]
+fn a_reply_to_a_stale_term_echoes_no_round() {
+    let mut c = Cluster::new(3);
+    let l = c.elect();
+    let f = (l + 1) % 3;
+    let term = c.nodes[f].term();
+    c.nodes[f].handle_message(
+        c.now,
+        Envelope {
+            from: l as u8,
+            to: f as u8,
+            msg: Msg::Append {
+                term: term - 1,
+                prev_index: 0,
+                prev_term: 0,
+                entries: vec![],
+                commit: 0,
+                round: 48,
+            },
+        },
+    );
+    let out = c.nodes[f].take_outbox();
+    let rounds: Vec<u64> = out
+        .iter()
+        .filter_map(|o| match o {
+            Output::Send(Envelope {
+                msg: Msg::AppendResp { round, .. },
+                ..
+            }) => Some(*round),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rounds, vec![0]);
+}

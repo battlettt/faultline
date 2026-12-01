@@ -996,6 +996,10 @@ impl Node {
     ) {
         let cur = self.st.cur.term;
         if term < cur {
+            // The reply tells a stale leader about the newer term. It must not echo the round:
+            // rounds are numbered per leader incarnation, and a server that crashed and leads
+            // this newer term counts its rounds from zero again, so an old round echoed back
+            // in the new term would confirm reads (and extend a lease) it never confirmed.
             self.send(
                 from,
                 Msg::AppendResp {
@@ -1004,7 +1008,7 @@ impl Node {
                     match_index: 0,
                     conflict_index: 0,
                     conflict_term: None,
-                    round,
+                    round: 0,
                 },
             );
             return;
@@ -1190,7 +1194,7 @@ impl Node {
                 Msg::SnapResp {
                     term: cur,
                     index: 0,
-                    round,
+                    round: 0,
                 },
             );
             return;

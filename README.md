@@ -467,6 +467,18 @@ falls back to a quorum round. The old behaviour is `transfer_keeps_lease`; a nem
 the old leader 1 to 40 ms after the handover catches it in 53 of 4,000 local runs, and the correct
 build passes all 4,000. The model checker has no clocks, so leases are outside its reach.
 
+**The sweep found a stale read in my ReadIndex.** The 20,000-seed sweep of the `transfer` profile
+failed one correct-build run, seed 19083, and the shrinker cut its 33 faults to 6 with no transfer
+among them. Leaders number their heartbeat rounds, followers echo the round back, and a read is
+confirmed once a majority has echoed a round sent after it arrived. The counter is volatile. n0
+led term 1, crashed, and led term 2 counting from zero again. One of its term-1 heartbeats, round
+48, had been held up by a network delay; it reached a follower already in term 2, which refused it
+but echoed round 48 with term 2 on the reply. n0 took that as an ack for every round up to 48, and
+after it was cut off it kept answering reads with an old value for about half a second, until
+round 48 came around for real. Lease reads, which use the same rounds, had the same hole. The fix
+is one field: a reply to an older term echoes round 0. Seed 19083 is now a regression test, along
+with a hand-driven test of the reply.
+
 ## Honest limits
 
 - **Rare bugs are rare.** `commit_prior_term`, `vote_not_persisted`, `stale_snapshot` and
