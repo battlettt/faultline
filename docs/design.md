@@ -90,6 +90,12 @@ acknowledging a snapshot). Leaders sync their own log before counting themselves
   sets' values; `has_quorum` is built on it. Without joint consensus it reduces to the old code,
   which is why every golden fingerprint held. Replacing more than one voter without the switch is
   rejected ("replacing several servers needs joint consensus").
+- Leadership transfer (thesis §3.10). `transfer_leadership(target)` on the leader: it keeps
+  replicating to the voter `target` and, once `target`'s acked index equals its last index, sends
+  `TimeoutNow` and forgets the transfer (or forgets it after an election timeout). The target
+  campaigns at once without PreVote; its `Vote` messages carry `transfer: true`, which lets voters
+  skip leader stickiness but never the log check. A leader that sent `TimeoutNow` serves no more
+  lease reads in that term, since the stickiness a lease rests on no longer holds.
 - Reads: `ReadIndex` (record commit index, confirm leadership with a heartbeat round, wait for
   apply) or `Lease` (serve locally while the lease holds; lease starts at the time the heartbeat
   round was *sent*, shortened by the drift bound).
@@ -128,7 +134,9 @@ entries (`TimedFault { at, fault }`):
 `Partition(groups)`, `Heal`, `Isolate(node)`, `Crash(node, DiskMode)`, `Restart(node)`,
 `SetDrop(ppm)`, `SetDuplicate(ppm)`, `SetDelay(min_us, max_us)`, `Drift(node, ppm)`,
 `AddServer(node)`, `RemoveServer(node)`, `Reconfigure(members)` (a joint change to any voter set),
-`Settle(down)` (heal everything, restart all crashed nodes but `down`, crash `down`).
+`Settle(down)` (heal everything, restart all crashed nodes but `down`, crash `down`),
+`TransferLeader(pick)` (the leader hands over to another voter) and `IsolateHandedOver` (cut off
+the leader the last transfer asked to hand over).
 
 Disk modes on crash: `Clean` (process kill, page cache survives), `LoseUnsynced`,
 `TornUnsynced` (a random prefix of unsynced log appends survives) and `Wipe` (total amnesia;
@@ -187,6 +195,8 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `vr_view_change_needs_all` | a new VR primary waits for every replica's DoViewChange | liveness only |
 | `fixed_election_timeout` | every server waits the top of the election range, not a random timeout | liveness only; slower recovery in the runs that pass |
 | `removed_never_campaigns` | a server removed by its newest, uncommitted config never campaigns | liveness only; found by the model checker's probe, not the nemesis |
+| `transfer_forces_vote` | a transfer vote is granted without the log check | overwritten commit; two leaders in one term under joint consensus |
+| `transfer_keeps_lease` | a leader keeps serving lease reads after sending `TimeoutNow` | stale read; needs the nemesis that cuts off the old leader |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
 
 ## Shrinking

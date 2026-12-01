@@ -476,11 +476,15 @@ build passes all 4,000. The model checker has no clocks, so leases are outside i
 - **The checker can say unknown.** The budget keeps the browser responsive. None of the 240,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
-  timers (time is a choice, not a clock), no reads, and membership changes only as one joint
+  timers (time is a choice, not a clock), no reads (so no leases, and `transfer_keeps_lease` is
+  out of its reach), and membership changes only as one joint
   change on four nodes. VR's state space grows fast without symmetry. A clean result without
   "complete" means nothing was found in that many states.
 - **Real time is the client's view.** The real-time edges use call and return times as the clients
   saw them, which in the simulator are exact; a real deployment would need clock bounds.
+- **Leadership transfer is Raft only.** VR has no counterpart in Faultline. A leader keeps taking
+  writes while it waits to hand over (the dissertation suggests refusing them); that is allowed
+  because it is safe, and it is what makes `transfer_forces_vote` reachable.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
   Faultline counts that as unavailable, not unsafe, and the liveness check counts it as outside
   VR's model.
