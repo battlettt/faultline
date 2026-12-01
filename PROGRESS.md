@@ -146,7 +146,10 @@ improvement can be named.
   Bug 23 `stale_round_echo` (the sweep's ReadIndex find), pinned 19083; mc does not reach it
   (about 28 steps; 30M states reach depth 23). Site card updated (ca48e83).
   `leader_restart` profile (8e5a838): bug 23 6 / 20,000; correct 0 in 320,000 across sixteen.
-  Next: learners; a lab button for reads in the model checker.
+  Lab mc buttons for follower reads (b0f3e36). Learners (79bfd1f): catch-up rounds before the
+  change; bug 24 `learner_counts` 19 / 3,000 locally, seed 122; mc finds it in 21 steps, correct
+  complete at 11,292,457 states (b5df56e).
+  Next: Actions numbers for learners and bug 24; mc results for b14 to b16, c18 to c21.
 
 ## Notes
 
