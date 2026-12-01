@@ -245,7 +245,8 @@ the cluster stalled for good in 224 of 1,000 runs. With PreVote the deaf server 
 pre-votes, which do not reset anyone's timer, the healthy pair elect a leader, and all 2,000 runs
 pass, so the profile runs with PreVote, the configuration etcd recommends for the same reason. A
 test pins seed 7 both ways. The planted `no_check_quorum` drops CheckQuorum: the deaf leader is
-never deposed and every run with it stalls.
+never deposed and every run with it stalls. The model checker cannot show the stall: it has no
+timers, so a granted vote resets nothing, and its fair schedule lets the healthy pair campaign.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
