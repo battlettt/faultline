@@ -822,6 +822,13 @@ impl FaultProfile {
                 p.settle_us = LIVENESS_TAIL_US;
                 p.aim_membership = true;
             }
+            "joint_liveness_prevote" => {
+                p.membership = true;
+                p.joint = true;
+                p.settle_us = LIVENESS_TAIL_US;
+                p.aim_membership = true;
+                p.prevote = true;
+            }
             "liveness_prevote" => {
                 p.settle_us = LIVENESS_TAIL_US;
                 p.prevote = true;

@@ -25,7 +25,7 @@ USAGE:
                    [--progress K]   (from every state, stop the faults; K fair steps must apply something new)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
-PROFILES: mixed (default), membership, joint, lease, txn, vr, prevote, liveness, liveness_prevote, joint_liveness, calm, out_of_model
+PROFILES: mixed (default), membership, joint, lease, txn, vr, prevote, liveness, liveness_prevote, joint_liveness, joint_liveness_prevote, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
           lease_from_ack stale_snapshot no_dedup eager_config
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
