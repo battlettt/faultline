@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=45', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=46', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -409,7 +409,7 @@ function renderVerdict() {
   $('#tofail').hidden = S.failT == null;
   $('#shrink').hidden = r.verdict !== 'fail';
   const proto = S.scenario.protocol || 'raft';
-  $('#compare').textContent = `Same faults under ${PROTO_NAME[proto === 'raft' ? 'vr' : 'raft']}`;
+  $('#compare').textContent = 'Same faults under the other protocols';
   $('#cmp').hidden = true;
   items[5][0] = proto === 'vr' ? 'primaries' : 'leaders';
   $('#stats').innerHTML = items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
@@ -420,18 +420,20 @@ const TERM_NAME = { raft: 'term', vr: 'view', paxos: 'ballot' };
 async function compare() {
   if (!S.scenario || S.busy) return;
   const mine = S.scenario.protocol || 'raft';
-  const other = mine === 'raft' ? 'vr' : 'raft';
+  const others = ['raft', 'vr', 'paxos'].filter((p) => p !== mine);
   $('#compare').disabled = true;
   try {
-    const o = await rpc('judge', withProtocol(S.scenario, other));
     const r = S.report;
     const row = (name, verdict, ok, unk, leaders) => `<tr><td>${name}</td><td>${verdict}</td><td>${fmtInt(ok)}</td><td>${fmtInt(unk)}</td><td>${fmtInt(leaders)}</td></tr>`;
-    $('#cmp tbody').innerHTML =
-      row(PROTO_NAME[mine], r.verdict, r.ops_completed, r.ops_unknown, r.stats.leaders_elected) +
-      row(PROTO_NAME[other], o.verdict, o.ops_completed, o.ops_unknown, o.leaders);
+    let html = row(PROTO_NAME[mine], r.verdict, r.ops_completed, r.ops_unknown, r.stats.leaders_elected);
+    for (const other of others) {
+      const o = await rpc('judge', withProtocol(S.scenario, other));
+      html += row(PROTO_NAME[other], o.verdict, o.ops_completed, o.ops_unknown, o.leaders);
+    }
+    $('#cmp tbody').innerHTML = html;
     $('#cmp').hidden = false;
   } catch (err) {
-    $('#replaynote').textContent = `Could not run under ${PROTO_NAME[other]}: ${err.message}`;
+    $('#replaynote').textContent = `Could not run under every protocol: ${err.message}`;
   } finally {
     $('#compare').disabled = false;
   }
