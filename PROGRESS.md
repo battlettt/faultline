@@ -172,7 +172,8 @@ improvement can be named.
   `snapshot_chunks_mixed` (parts by number only): 108 / 3,000 locally, seed 1 (51 faults to 7);
   correct 0 / 3,000 on snapshot_parts. Profile snapshot_parts snapshots every 8 entries.
   Actions sweep aaa4a11: bug 26 16,215 / 20,000, bug 27 382 / 20,000; correct 0 in 440,000
-  across 22 profiles. Next: a sweep at HEAD for bug 28;
+  across 22 profiles. Actions sweep 35a8a51: bug 28 712 / 20,000 (41 faults to 8); correct
+  0 in 460,000 across 23 profiles. Next:
   mc at HEAD for b16, b17, c21, c22; site card.
 
 ## Notes

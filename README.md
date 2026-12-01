@@ -53,6 +53,7 @@ rest of the nemesis.
 | `corrupt_truncates` | 2,849 / 20,000 (14.2%) | state machine safety | 6 | 43 to 5 |
 | `session_expiry_local_clock` | 16,215 / 20,000 (81.1%) | linearizability | 0 | 49 to 1 |
 | `lease_wall_clock` | 382 / 20,000 (1.9%) | linearizability | 21 | 40 to 3 |
+| `snapshot_chunks_mixed` | 712 / 20,000 (3.6%) | state machine safety (snapshots) | 1 | 41 to 8 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -61,11 +62,11 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 440,000 runs** (20,000 seeds on each of the mixed,
+**The correct build: 0 violations in 460,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
 liveness with PreVote, joint consensus liveness with and without PreVote, leadership transfer,
 transfer with lease reads, follower reads, leader restart, learners, damaged log entries,
-expiring sessions, wall clock steps, everything combined (with and without lease reads), and VR
+expiring sessions, wall clock steps, snapshots in parts, everything combined (with and without lease reads), and VR
 liveness profiles), 0 unknown verdicts. The
 first run of the new transfer profiles failed once, and that failure was a real stale read in
 ReadIndex (see "The sweep found a stale read in my ReadIndex" below).
@@ -220,9 +221,9 @@ follows the paper's Figure 13 to the letter: a new collection starts at part 0 a
 part is written into whatever collection is open. The first part of an old snapshot and the last
 parts of a new one then install as one state that no server ever had. The log checks cannot see
 it, since nothing is applied out of order; what catches it is a new invariant: every snapshot at
-one index, taken or installed, must hold the same state. It is caught in 108 of 3,000 local runs
-(the first version, without that invariant, caught 3), and seed 1 shrinks from 51 faults to 7.
-The correct build passes 3,000 of 3,000 with snapshots in parts.
+one index, taken or installed, must hold the same state. It is caught in 712 of 20,000 runs on Actions
+(the first version, without that invariant, caught 3 in 3,000), and seed 1 shrinks from 51 faults
+to 7. The correct build passes all 20,000 with snapshots in parts.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
@@ -343,6 +344,10 @@ failure in a trial, with a missed trial counted as 5,001.
 | `transfer_forces_vote` | 10 of 10 for all | 12; swarm and coverage **4** |
 | `transfer_keeps_lease` | 10 of 10 for all | 59; coverage **24**, swarm 27 |
 | `follower_read_no_wait` | 10 of 10 for all | **7**; random beat all three |
+| `stale_round_echo` | **9** / 2 / **9** / 2 of 10 | 1,221; swarm and coverage drop the aimed bounce and miss it |
+| `learner_counts` | 10 of 10 for all | 82; swarm and coverage **41** |
+| `lease_wall_clock` | 10 of 10 for all | 65; swarm **24** |
+| `corrupt_truncates`, `session_expiry_local_clock` | 10 of 10 for all | 1 to 3 runs; coverage slower (32 and 3) |
 | the four common bugs | 10 of 10 for all | 1 to 6 runs; random is already enough |
 
 The honest reading: coverage guidance doubles how often the rarest bug is found within the budget
@@ -619,7 +624,7 @@ the plain rate, and the correct build passes all 20,000.
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 440,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 460,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), so no leases, session expiry or clock steps
