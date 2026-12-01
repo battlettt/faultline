@@ -4,7 +4,7 @@
   {
    "budget": 5000,
    "bug": "vote_not_persisted",
-   "catches_per_1000": 0.8,
+   "catches_per_1000": 0.78,
    "first_catch_per_trial": [
     1065,
     739,
@@ -18,10 +18,9 @@
     82
    ],
    "kinds": {
-    "election_safety": 39,
-    "linearizability": 1
+    "election_safety": 39
    },
-   "median_coverage": 9596,
+   "median_coverage": 9600,
    "median_runs_to_first_catch": 1517,
    "strategy": "random",
    "trials": 10,
@@ -71,7 +70,7 @@
    "kinds": {
     "election_safety": 46
    },
-   "median_coverage": 10444,
+   "median_coverage": 10443,
    "median_runs_to_first_catch": 1065,
    "strategy": "pct",
    "trials": 10,
@@ -80,7 +79,7 @@
   {
    "budget": 5000,
    "bug": "vote_not_persisted",
-   "catches_per_1000": 1.28,
+   "catches_per_1000": 1.48,
    "first_catch_per_trial": [
     513,
     1182,
@@ -94,9 +93,9 @@
     406
    ],
    "kinds": {
-    "election_safety": 64
+    "election_safety": 74
    },
-   "median_coverage": 11319,
+   "median_coverage": 11321,
    "median_runs_to_first_catch": 513,
    "strategy": "coverage",
    "trials": 10,
@@ -105,7 +104,7 @@
   {
    "budget": 5000,
    "bug": "ack_before_fsync",
-   "catches_per_1000": 222.02,
+   "catches_per_1000": 222.06,
    "first_catch_per_trial": [
     5,
     7,
@@ -119,9 +118,9 @@
     6
    ],
    "kinds": {
-    "state_machine_safety": 11101
+    "state_machine_safety": 11103
    },
-   "median_coverage": 11609,
+   "median_coverage": 11610,
    "median_runs_to_first_catch": 4,
    "strategy": "random",
    "trials": 10,
@@ -130,7 +129,7 @@
   {
    "budget": 5000,
    "bug": "ack_before_fsync",
-   "catches_per_1000": 188.72,
+   "catches_per_1000": 188.78,
    "first_catch_per_trial": [
     6,
     3,
@@ -144,9 +143,9 @@
     22
    ],
    "kinds": {
-    "state_machine_safety": 9436
+    "state_machine_safety": 9439
    },
-   "median_coverage": 11275,
+   "median_coverage": 11274,
    "median_runs_to_first_catch": 3,
    "strategy": "swarm",
    "trials": 10,
@@ -171,7 +170,7 @@
    "kinds": {
     "state_machine_safety": 10404
    },
-   "median_coverage": 12693,
+   "median_coverage": 12692,
    "median_runs_to_first_catch": 3,
    "strategy": "pct",
    "trials": 10,
@@ -180,7 +179,7 @@
   {
    "budget": 5000,
    "bug": "ack_before_fsync",
-   "catches_per_1000": 70.9,
+   "catches_per_1000": 70.22,
    "first_catch_per_trial": [
     11,
     10,
@@ -194,9 +193,9 @@
     25
    ],
    "kinds": {
-    "state_machine_safety": 3545
+    "state_machine_safety": 3511
    },
-   "median_coverage": 14197,
+   "median_coverage": 14116,
    "median_runs_to_first_catch": 11,
    "strategy": "coverage",
    "trials": 10,
@@ -221,7 +220,7 @@
    "kinds": {
     "state_machine_safety": 4
    },
-   "median_coverage": 9700,
+   "median_coverage": 9698,
    "median_runs_to_first_catch": null,
    "strategy": "random",
    "trials": 10,
@@ -271,7 +270,7 @@
    "kinds": {
     "state_machine_safety": 5
    },
-   "median_coverage": 10441,
+   "median_coverage": 10439,
    "median_runs_to_first_catch": null,
    "strategy": "pct",
    "trials": 10,
@@ -280,27 +279,27 @@
   {
    "budget": 5000,
    "bug": "commit_prior_term",
-   "catches_per_1000": 0.2,
+   "catches_per_1000": 0.24,
    "first_catch_per_trial": [
     2452,
     203,
-    null,
-    2960,
-    null,
+    3196,
+    3506,
+    4731,
     1271,
-    2475,
-    3746,
-    2176,
+    null,
+    3764,
+    3440,
     1203
    ],
    "kinds": {
-    "state_machine_safety": 10
+    "state_machine_safety": 12
    },
-   "median_coverage": 11396,
-   "median_runs_to_first_catch": 2475,
+   "median_coverage": 11370,
+   "median_runs_to_first_catch": 3440,
    "strategy": "coverage",
    "trials": 10,
-   "trials_caught": 8
+   "trials_caught": 9
   },
   {
    "budget": 5000,
@@ -405,7 +404,7 @@
   {
    "budget": 5000,
    "bug": "lease_from_ack",
-   "catches_per_1000": 177.78,
+   "catches_per_1000": 177.74,
    "first_catch_per_trial": [
     3,
     6,
@@ -419,9 +418,9 @@
     2
    ],
    "kinds": {
-    "linearizability": 8889
+    "linearizability": 8887
    },
-   "median_coverage": 10849,
+   "median_coverage": 10850,
    "median_runs_to_first_catch": 6,
    "strategy": "random",
    "trials": 10,
@@ -430,7 +429,7 @@
   {
    "budget": 5000,
    "bug": "lease_from_ack",
-   "catches_per_1000": 76.78,
+   "catches_per_1000": 76.8,
    "first_catch_per_trial": [
     5,
     55,
@@ -444,7 +443,7 @@
     2
    ],
    "kinds": {
-    "linearizability": 3839
+    "linearizability": 3840
    },
    "median_coverage": 10186,
    "median_runs_to_first_catch": 6,
@@ -455,7 +454,7 @@
   {
    "budget": 5000,
    "bug": "lease_from_ack",
-   "catches_per_1000": 158.12,
+   "catches_per_1000": 158.1,
    "first_catch_per_trial": [
     3,
     33,
@@ -469,7 +468,7 @@
     11
    ],
    "kinds": {
-    "linearizability": 7906
+    "linearizability": 7905
    },
    "median_coverage": 11652,
    "median_runs_to_first_catch": 9,
@@ -480,7 +479,7 @@
   {
    "budget": 5000,
    "bug": "lease_from_ack",
-   "catches_per_1000": 47.1,
+   "catches_per_1000": 47.04,
    "first_catch_per_trial": [
     5,
     9,
@@ -494,9 +493,9 @@
     5
    ],
    "kinds": {
-    "linearizability": 2355
+    "linearizability": 2352
    },
-   "median_coverage": 12470,
+   "median_coverage": 12446,
    "median_runs_to_first_catch": 31,
    "strategy": "coverage",
    "trials": 10,
@@ -505,7 +504,7 @@
   {
    "budget": 5000,
    "bug": "stale_snapshot",
-   "catches_per_1000": 1.02,
+   "catches_per_1000": 1.0,
    "first_catch_per_trial": [
     537,
     494,
@@ -519,10 +518,9 @@
     982
    ],
    "kinds": {
-    "linearizability": 1,
     "state_machine_safety": 50
    },
-   "median_coverage": 9656,
+   "median_coverage": 9661,
    "median_runs_to_first_catch": 665,
    "strategy": "random",
    "trials": 10,
@@ -547,7 +545,7 @@
    "kinds": {
     "state_machine_safety": 41
    },
-   "median_coverage": 9367,
+   "median_coverage": 9363,
    "median_runs_to_first_catch": 1095,
    "strategy": "swarm",
    "trials": 10,
@@ -581,23 +579,23 @@
   {
    "budget": 5000,
    "bug": "stale_snapshot",
-   "catches_per_1000": 1.06,
+   "catches_per_1000": 1.08,
    "first_catch_per_trial": [
     539,
     70,
-    712,
-    1441,
+    465,
+    1603,
     186,
     1095,
     714,
-    2279,
+    2961,
     222,
-    1915
+    1684
    ],
    "kinds": {
-    "state_machine_safety": 53
+    "state_machine_safety": 54
    },
-   "median_coverage": 11469,
+   "median_coverage": 11577,
    "median_runs_to_first_catch": 714,
    "strategy": "coverage",
    "trials": 10,
@@ -622,7 +620,7 @@
    "kinds": {
     "linearizability": 42876
    },
-   "median_coverage": 9547,
+   "median_coverage": 9552,
    "median_runs_to_first_catch": 1,
    "strategy": "random",
    "trials": 10,
@@ -631,7 +629,7 @@
   {
    "budget": 5000,
    "bug": "no_dedup",
-   "catches_per_1000": 835.88,
+   "catches_per_1000": 835.9,
    "first_catch_per_trial": [
     1,
     1,
@@ -645,9 +643,9 @@
     1
    ],
    "kinds": {
-    "linearizability": 41794
+    "linearizability": 41795
    },
-   "median_coverage": 9269,
+   "median_coverage": 9265,
    "median_runs_to_first_catch": 1,
    "strategy": "swarm",
    "trials": 10,
@@ -656,7 +654,7 @@
   {
    "budget": 5000,
    "bug": "no_dedup",
-   "catches_per_1000": 866.84,
+   "catches_per_1000": 866.82,
    "first_catch_per_trial": [
     1,
     1,
@@ -670,7 +668,7 @@
     1
    ],
    "kinds": {
-    "linearizability": 43342
+    "linearizability": 43341
    },
    "median_coverage": 10363,
    "median_runs_to_first_catch": 1,
@@ -681,7 +679,7 @@
   {
    "budget": 5000,
    "bug": "no_dedup",
-   "catches_per_1000": 424.14,
+   "catches_per_1000": 423.56,
    "first_catch_per_trial": [
     1,
     1,
@@ -695,9 +693,9 @@
     1
    ],
    "kinds": {
-    "linearizability": 21207
+    "linearizability": 21178
    },
-   "median_coverage": 10148,
+   "median_coverage": 10207,
    "median_runs_to_first_catch": 1,
    "strategy": "coverage",
    "trials": 10,
@@ -723,7 +721,7 @@
     "election_safety": 2,
     "state_machine_safety": 58
    },
-   "median_coverage": 14710,
+   "median_coverage": 14711,
    "median_runs_to_first_catch": 515,
    "strategy": "random",
    "trials": 10,
@@ -749,7 +747,7 @@
     "election_safety": 23,
     "state_machine_safety": 185
    },
-   "median_coverage": 15927,
+   "median_coverage": 15928,
    "median_runs_to_first_catch": 256,
    "strategy": "swarm",
    "trials": 10,
@@ -775,7 +773,7 @@
     "election_safety": 3,
     "state_machine_safety": 62
    },
-   "median_coverage": 15456,
+   "median_coverage": 15457,
    "median_runs_to_first_catch": 1060,
    "strategy": "pct",
    "trials": 10,
@@ -784,7 +782,7 @@
   {
    "budget": 5000,
    "bug": "eager_config",
-   "catches_per_1000": 7.36,
+   "catches_per_1000": 7.16,
    "first_catch_per_trial": [
     115,
     6,
@@ -799,9 +797,9 @@
    ],
    "kinds": {
     "election_safety": 59,
-    "state_machine_safety": 309
+    "state_machine_safety": 299
    },
-   "median_coverage": 19901,
+   "median_coverage": 19908,
    "median_runs_to_first_catch": 224,
    "strategy": "coverage",
    "trials": 10,
@@ -1217,7 +1215,7 @@
   {
    "budget": 5000,
    "bug": "prevote_as_vote",
-   "catches_per_1000": 305.8,
+   "catches_per_1000": 305.86,
    "first_catch_per_trial": [
     3,
     1,
@@ -1231,10 +1229,10 @@
     4
    ],
    "kinds": {
-    "election_safety": 15208,
+    "election_safety": 15211,
     "state_machine_safety": 82
    },
-   "median_coverage": 6135,
+   "median_coverage": 6134,
    "median_runs_to_first_catch": 3,
    "strategy": "random",
    "trials": 10,
@@ -1243,7 +1241,7 @@
   {
    "budget": 5000,
    "bug": "prevote_as_vote",
-   "catches_per_1000": 287.98,
+   "catches_per_1000": 288.08,
    "first_catch_per_trial": [
     2,
     1,
@@ -1257,10 +1255,10 @@
     2
    ],
    "kinds": {
-    "election_safety": 14204,
+    "election_safety": 14209,
     "state_machine_safety": 195
    },
-   "median_coverage": 5997,
+   "median_coverage": 5998,
    "median_runs_to_first_catch": 2,
    "strategy": "swarm",
    "trials": 10,
@@ -1269,7 +1267,7 @@
   {
    "budget": 5000,
    "bug": "prevote_as_vote",
-   "catches_per_1000": 348.42,
+   "catches_per_1000": 348.4,
    "first_catch_per_trial": [
     3,
     1,
@@ -1283,7 +1281,7 @@
     4
    ],
    "kinds": {
-    "election_safety": 17333,
+    "election_safety": 17332,
     "state_machine_safety": 88
    },
    "median_coverage": 6642,
@@ -1295,7 +1293,7 @@
   {
    "budget": 5000,
    "bug": "prevote_as_vote",
-   "catches_per_1000": 200.22,
+   "catches_per_1000": 201.1,
    "first_catch_per_trial": [
     8,
     1,
@@ -1309,8 +1307,8 @@
     3
    ],
    "kinds": {
-    "election_safety": 9869,
-    "state_machine_safety": 142
+    "election_safety": 9914,
+    "state_machine_safety": 141
    },
    "median_coverage": 7287,
    "median_runs_to_first_catch": 8,
@@ -1472,7 +1470,7 @@
   {
    "budget": 5000,
    "bug": "joint_single_majority",
-   "catches_per_1000": 12.08,
+   "catches_per_1000": 12.1,
    "first_catch_per_trial": [
     63,
     64,
@@ -1488,7 +1486,7 @@
    "kinds": {
     "election_safety": 87,
     "linearizability": 1,
-    "state_machine_safety": 516
+    "state_machine_safety": 517
    },
    "median_coverage": 16015,
    "median_runs_to_first_catch": 64,
@@ -1499,7 +1497,7 @@
   {
    "budget": 5000,
    "bug": "joint_single_majority",
-   "catches_per_1000": 11.1,
+   "catches_per_1000": 11.5,
    "first_catch_per_trial": [
     70,
     110,
@@ -1513,11 +1511,11 @@
     38
    ],
    "kinds": {
-    "election_safety": 72,
+    "election_safety": 81,
     "linearizability": 1,
-    "state_machine_safety": 482
+    "state_machine_safety": 493
    },
-   "median_coverage": 19760,
+   "median_coverage": 19742,
    "median_runs_to_first_catch": 73,
    "strategy": "coverage",
    "trials": 10,
@@ -1526,7 +1524,7 @@
   {
    "budget": 5000,
    "bug": "commit_needs_all",
-   "catches_per_1000": 582.58,
+   "catches_per_1000": 582.56,
    "first_catch_per_trial": [
     1,
     3,
@@ -1540,9 +1538,9 @@
     1
    ],
    "kinds": {
-    "liveness": 29129
+    "liveness": 29128
    },
-   "median_coverage": 8426,
+   "median_coverage": 8428,
    "median_runs_to_first_catch": 1,
    "strategy": "random",
    "trials": 10,
@@ -1567,7 +1565,7 @@
    "kinds": {
     "liveness": 29110
    },
-   "median_coverage": 8236,
+   "median_coverage": 8237,
    "median_runs_to_first_catch": 1,
    "strategy": "swarm",
    "trials": 10,
@@ -1592,7 +1590,7 @@
    "kinds": {
     "liveness": 29119
    },
-   "median_coverage": 9097,
+   "median_coverage": 9098,
    "median_runs_to_first_catch": 1,
    "strategy": "pct",
    "trials": 10,
@@ -1601,7 +1599,7 @@
   {
    "budget": 5000,
    "bug": "commit_needs_all",
-   "catches_per_1000": 149.8,
+   "catches_per_1000": 149.62,
    "first_catch_per_trial": [
     1,
     25,
@@ -1615,9 +1613,9 @@
     1
    ],
    "kinds": {
-    "liveness": 7490
+    "liveness": 7481
    },
-   "median_coverage": 9615,
+   "median_coverage": 9606,
    "median_runs_to_first_catch": 1,
    "strategy": "coverage",
    "trials": 10,
@@ -1726,7 +1724,7 @@
   {
    "budget": 5000,
    "bug": "fixed_election_timeout",
-   "catches_per_1000": 178.26,
+   "catches_per_1000": 178.28,
    "first_catch_per_trial": [
     4,
     20,
@@ -1740,7 +1738,7 @@
     4
    ],
    "kinds": {
-    "liveness": 8913
+    "liveness": 8914
    },
    "median_coverage": 6882,
    "median_runs_to_first_catch": 5,
@@ -1751,7 +1749,7 @@
   {
    "budget": 5000,
    "bug": "fixed_election_timeout",
-   "catches_per_1000": 482.54,
+   "catches_per_1000": 482.52,
    "first_catch_per_trial": [
     1,
     1,
@@ -1765,7 +1763,7 @@
     1
    ],
    "kinds": {
-    "liveness": 24127
+    "liveness": 24126
    },
    "median_coverage": 6158,
    "median_runs_to_first_catch": 1,
@@ -1776,7 +1774,7 @@
   {
    "budget": 5000,
    "bug": "fixed_election_timeout",
-   "catches_per_1000": 172.3,
+   "catches_per_1000": 172.32,
    "first_catch_per_trial": [
     4,
     12,
@@ -1790,7 +1788,7 @@
     2
    ],
    "kinds": {
-    "liveness": 8615
+    "liveness": 8616
    },
    "median_coverage": 7360,
    "median_runs_to_first_catch": 7,
@@ -1801,7 +1799,7 @@
   {
    "budget": 5000,
    "bug": "fixed_election_timeout",
-   "catches_per_1000": 138.54,
+   "catches_per_1000": 138.3,
    "first_catch_per_trial": [
     1,
     1,
@@ -1815,7 +1813,7 @@
     1
    ],
    "kinds": {
-    "liveness": 6927
+    "liveness": 6915
    },
    "median_coverage": 7897,
    "median_runs_to_first_catch": 1,
@@ -1826,13 +1824,13 @@
   {
    "budget": 5000,
    "bug": "removed_never_campaigns",
-   "catches_per_1000": 0.26,
+   "catches_per_1000": 0.24,
    "first_catch_per_trial": [
     4,
     547,
     274,
     183,
-    1947,
+    null,
     1702,
     2317,
     2334,
@@ -1840,14 +1838,13 @@
     4317
    ],
    "kinds": {
-    "linearizability": 1,
     "liveness": 12
    },
    "median_coverage": 14375,
-   "median_runs_to_first_catch": 1947,
+   "median_runs_to_first_catch": 2317,
    "strategy": "random",
    "trials": 10,
-   "trials_caught": 9
+   "trials_caught": 8
   },
   {
    "budget": 5000,
@@ -1877,34 +1874,34 @@
   {
    "budget": 5000,
    "bug": "removed_never_campaigns",
-   "catches_per_1000": 0.2,
+   "catches_per_1000": 0.22,
    "first_catch_per_trial": [
     2940,
     null,
     4660,
     4965,
     1405,
-    null,
+    1053,
     254,
     null,
     2916,
     null
    ],
    "kinds": {
-    "liveness": 10
+    "liveness": 11
    },
-   "median_coverage": 15013,
-   "median_runs_to_first_catch": 4965,
+   "median_coverage": 15014,
+   "median_runs_to_first_catch": 4660,
    "strategy": "pct",
    "trials": 10,
-   "trials_caught": 6
+   "trials_caught": 7
   },
   {
    "budget": 5000,
    "bug": "removed_never_campaigns",
-   "catches_per_1000": 1.44,
+   "catches_per_1000": 1.52,
    "first_catch_per_trial": [
-    4382,
+    2934,
     565,
     551,
     72,
@@ -1916,17 +1913,317 @@
     916
    ],
    "kinds": {
-    "liveness": 72
+    "liveness": 76
    },
-   "median_coverage": 17141,
+   "median_coverage": 17106,
    "median_runs_to_first_catch": 565,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "transfer_forces_vote",
+   "catches_per_1000": 48.24,
+   "first_catch_per_trial": [
+    32,
+    1,
+    2,
+    32,
+    29,
+    12,
+    7,
+    3,
+    1,
+    29
+   ],
+   "kinds": {
+    "state_machine_safety": 2412
+   },
+   "median_coverage": 9994,
+   "median_runs_to_first_catch": 12,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "transfer_forces_vote",
+   "catches_per_1000": 173.98,
+   "first_catch_per_trial": [
+    1,
+    4,
+    3,
+    15,
+    4,
+    1,
+    6,
+    3,
+    5,
+    3
+   ],
+   "kinds": {
+    "state_machine_safety": 8699
+   },
+   "median_coverage": 10057,
+   "median_runs_to_first_catch": 4,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "transfer_forces_vote",
+   "catches_per_1000": 53.62,
+   "first_catch_per_trial": [
+    32,
+    1,
+    10,
+    2,
+    13,
+    7,
+    9,
+    3,
+    6,
+    31
+   ],
+   "kinds": {
+    "state_machine_safety": 2681
+   },
+   "median_coverage": 10771,
+   "median_runs_to_first_catch": 9,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "transfer_forces_vote",
+   "catches_per_1000": 75.14,
+   "first_catch_per_trial": [
+    1,
+    39,
+    2,
+    25,
+    4,
+    1,
+    2,
+    14,
+    5,
+    2
+   ],
+   "kinds": {
+    "state_machine_safety": 3757
+   },
+   "median_coverage": 12514,
+   "median_runs_to_first_catch": 4,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "transfer_keeps_lease",
+   "catches_per_1000": 15.46,
+   "first_catch_per_trial": [
+    62,
+    9,
+    224,
+    132,
+    34,
+    13,
+    213,
+    40,
+    22,
+    59
+   ],
+   "kinds": {
+    "linearizability": 773
+   },
+   "median_coverage": 10539,
+   "median_runs_to_first_catch": 59,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "transfer_keeps_lease",
+   "catches_per_1000": 37.46,
+   "first_catch_per_trial": [
+    17,
+    99,
+    13,
+    24,
+    27,
+    68,
+    52,
+    4,
+    3,
+    85
+   ],
+   "kinds": {
+    "linearizability": 1873
+   },
+   "median_coverage": 11177,
+   "median_runs_to_first_catch": 27,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "transfer_keeps_lease",
+   "catches_per_1000": 13.36,
+   "first_catch_per_trial": [
+    43,
+    33,
+    119,
+    61,
+    34,
+    52,
+    8,
+    40,
+    22,
+    17
+   ],
+   "kinds": {
+    "linearizability": 668
+   },
+   "median_coverage": 11263,
+   "median_runs_to_first_catch": 40,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "transfer_keeps_lease",
+   "catches_per_1000": 17.08,
+   "first_catch_per_trial": [
+    16,
+    326,
+    14,
+    24,
+    52,
+    128,
+    2,
+    4,
+    14,
+    97
+   ],
+   "kinds": {
+    "linearizability": 854
+   },
+   "median_coverage": 13410,
+   "median_runs_to_first_catch": 24,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "follower_read_no_wait",
+   "catches_per_1000": 45.28,
+   "first_catch_per_trial": [
+    1,
+    2,
+    5,
+    3,
+    13,
+    10,
+    5,
+    13,
+    37,
+    7
+   ],
+   "kinds": {
+    "linearizability": 2264
+   },
+   "median_coverage": 10144,
+   "median_runs_to_first_catch": 7,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "follower_read_no_wait",
+   "catches_per_1000": 38.72,
+   "first_catch_per_trial": [
+    22,
+    12,
+    34,
+    27,
+    15,
+    50,
+    2,
+    41,
+    19,
+    28
+   ],
+   "kinds": {
+    "linearizability": 1936
+   },
+   "median_coverage": 9862,
+   "median_runs_to_first_catch": 27,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "follower_read_no_wait",
+   "catches_per_1000": 43.5,
+   "first_catch_per_trial": [
+    14,
+    18,
+    5,
+    27,
+    14,
+    20,
+    30,
+    47,
+    17,
+    7
+   ],
+   "kinds": {
+    "linearizability": 2175
+   },
+   "median_coverage": 11043,
+   "median_runs_to_first_catch": 18,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "follower_read_no_wait",
+   "catches_per_1000": 18.78,
+   "first_catch_per_trial": [
+    17,
+    48,
+    34,
+    9,
+    15,
+    196,
+    15,
+    50,
+    8,
+    28
+   ],
+   "kinds": {
+    "linearizability": 939
+   },
+   "median_coverage": 12010,
+   "median_runs_to_first_catch": 28,
    "strategy": "coverage",
    "trials": 10,
    "trials_caught": 10
   }
  ],
  "trials": 10,
- "commit": "6a46a881c861f65dcbf7669c08caa8608d6086e6",
- "date": "2026-11-30",
+ "commit": "0b0a5dbf66b83799b60ba6f3469a597cfcdd75d9",
+ "date": "2026-12-01",
  "runner": "GitHub Actions Linux x86_64, 4 cores"
 }
