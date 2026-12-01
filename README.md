@@ -424,7 +424,7 @@ flight):
 | `follower_read_no_wait` | linearizability, 17 steps (1 read to a follower) | 2,780 | 0.0 s |
 | `learner_counts` | state machine safety, 21 steps (4 nodes, 1 learner catch-up) | 377,095 | 1.9 s |
 | `corrupt_truncates` | state machine safety, 15 steps (1 crash, 1 damaged entry) | 26,469 | 0.1 s |
-| `snapshot_chunks_mixed` | state machine safety (snapshots), 23 steps (snapshots in 2 parts, 1 drop) | 40,933 | 0.2 s (local) |
+| `snapshot_chunks_mixed` | state machine safety (snapshots), 23 steps (snapshots in 2 parts, 1 drop) | 40,933 | 0.2 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,

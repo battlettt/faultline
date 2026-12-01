@@ -196,5 +196,27 @@
   "faults_before": 38,
   "fingerprint": "ec9799bb2aa06c5a",
   "s": "XU5BDsIwDPtLzj2AuKB9ZUJVWTOo1jZVl8LGtL-TbkKTyMl2bMsL3MtjhKaF3k1oNXrs2FHU7AJSYbgp6LzDyGI6K-hN8RW2CxjWpYqn_RRYekf5nCQyuGihgRGZPcIqypOy-0jvFrn-IgPOe28wk6ZUsZCIDM0CNlPSKQVoank5cDVb9GY-Bojo4p-4ShNZFHZRkNFYHYTKrA3LQpxAyUa0m-NFjLma1y8"
+ },
+ {
+  "bug": "paxos_forget_promise",
+  "seed": 2898,
+  "title": "Paxos: an acceptor forgets its promise",
+  "story": "An acceptor promises a new ballot, restarts, and comes back with only what it accepted. It takes a value from the older ballot it had promised to ignore, and two values are chosen for one slot.",
+  "kind": "state_machine_safety",
+  "faults": 8,
+  "faults_before": 45,
+  "fingerprint": "4a153c028739e848",
+  "s": "nZLdbsMgDIXfxddcBEjIz6tUE2KJ26ISiIBM7aq--5xmyrqqF9Ny5ZjP-PjgK7zPhwTdDiZzDknvQzxg1lMMo00Ibwx6Z9FnQiSDvZndEu6uYLKeKaq5qFrFYLDpBB3kEL2efbr4HgdgcLJ-oHQfTTrSrw8DQidubKtveVkpsYFDtPu8gQWDaRqps1IPJVw0bVOIP_XUDs2AER7La96UTbtxEVM2Mb9UJwol2oL_fzxRS8558dxMG-fgF6Z4VVcbZlNwJuML9VIVUkq1kUc0dBM90zFE-xn8NyS5LGuC8LJMzGA0Zx2m5agkmZihu5LXYdJ3f0nfMP_ECzygM5fVr4I-Slr_lLytA6-bQQuTQx8cSbovErkRSbwe75asMSnGMx0kJPO65RUZfISMcbni9gU"
+ },
+ {
+  "bug": "paxos_stale_learn",
+  "seed": 2,
+  "title": "Paxos: a follower trusts a value nobody chose",
+  "story": "A follower holds an older ballot's value in a slot. The leader says the slot is chosen before its own value arrives, and the follower applies the wrong one.",
+  "kind": "state_machine_safety",
+  "faults": 7,
+  "faults_before": 37,
+  "fingerprint": "13b705227abcd3ad",
+  "s": "hZHRbsMgDEX_xc95CCRpSH5lmhAr3hqVQgRkalf133fJprSaKo0nG47t68uV3paPROMLzeYckk7ZONaOTfT0WtHeTewz3puK3s3iSvhyJZP1gqhtGrlTbUV2SkcaQbPxVNFx8rak0aRD6WU50q26lw2iEa3YOBvDjKp5PtEo1dA28gHuRC-k6rYZOUSvF58ufs_2_1md7OtedBsXGRvGrI1zj1jfDmpX908l1Q-cksMwKLlxUwrOZH4yWO1a2av7kgc2mAhLDyFOX8H_Ql2jJLw98gUp6JM56zCnYgQyz5nG66pG_2iBD8s9LrRlZy5rN1Hj4HLyfy5v6BQsFzuwUww57IODpvXLsWaEen0CsRqEGJL5jIfE8HjEup8hcyz1t28"
  }
 ]
