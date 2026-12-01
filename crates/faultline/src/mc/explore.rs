@@ -66,6 +66,9 @@ pub struct McConfig {
     /// applied when the read began.
     #[serde(skip_serializing_if = "is_zero")]
     pub reads: u8,
+    /// Synced log entries a crashed server's disk may damage (one per fault; Raft only).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub corruptions: u8,
     /// Followers answer reads too, and the model checker sends reads to any up node.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follower_reads: bool,
@@ -121,6 +124,7 @@ impl Default for McConfig {
             reconfigs: 0,
             transfers: 0,
             reads: 0,
+            corruptions: 0,
             follower_reads: false,
             learners: false,
             max_round: 0,

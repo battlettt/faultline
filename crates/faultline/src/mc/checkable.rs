@@ -46,6 +46,12 @@ pub trait Checkable:
     fn encode(&self, perm: &[NodeId], out: &mut Vec<u8>);
     fn encode_disk(d: &Self::Disk, perm: &[NodeId], out: &mut Vec<u8>);
     fn encode_msg(env: &Envelope<Self::Msg>, perm: &[NodeId], out: &mut Vec<u8>);
+    /// Log indexes a corrupting disk fault could damage on this crashed server (none: the
+    /// protocol has no such fault).
+    fn damageable(_d: &Self::Disk) -> std::ops::Range<u64> {
+        0..0
+    }
+    fn damage(_d: &mut Self::Disk, _i: u64) {}
     /// A summary that does not depend on node names, used to order the renamings tried.
     fn signature(&self) -> [u64; 7];
     fn disk_signature(d: &Self::Disk) -> [u64; 7];
@@ -85,6 +91,24 @@ impl Checkable for Node {
         put_id(s, perm, st.cur.voted_for);
         put_log(s, &st.cur.log);
         put(s, st.cur.snapshot.index);
+        // Only when set, so states without corruption hash as before.
+        if let Some(i) = st.cur.damaged {
+            s.push(0xF5);
+            put(s, i);
+        }
+        if let Some(t) = st.cur.repair_term {
+            s.push(0xF6);
+            put(s, t);
+        }
+    }
+    fn damageable(st: &Storage) -> std::ops::Range<u64> {
+        if st.cur.damaged.is_some() {
+            return 0..0;
+        }
+        st.cur.log.snap_index + 1..st.cur.log.last_index() + 1
+    }
+    fn damage(st: &mut Storage, i: u64) {
+        st.cur.damaged = Some(i);
     }
     fn encode_msg(env: &Envelope, perm: &[NodeId], out: &mut Vec<u8>) {
         env.encode(perm, out)

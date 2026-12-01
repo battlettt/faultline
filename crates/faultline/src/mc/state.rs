@@ -31,6 +31,8 @@ pub enum Action {
     Read(NodeId),
     /// The leader starts adding this server, which first catches up as a learner.
     Add(NodeId, NodeId),
+    /// This crashed server's disk damages the log entry at this index.
+    Damage(NodeId, u64),
 }
 
 /// The client id of the model checker's reads (writes come from client 0).
@@ -46,6 +48,7 @@ pub struct Used {
     pub reconfigs: u8,
     pub transfers: u8,
     pub reads: u8,
+    pub corruptions: u8,
     pub crashes: u8,
     pub drops: u8,
     pub dups: u8,
@@ -277,6 +280,10 @@ impl<R: Checkable> McState<R> {
             out.push(0xFA);
             out.push(self.used.transfers);
         }
+        if self.used.corruptions > 0 {
+            out.push(0xF5);
+            out.push(self.used.corruptions);
+        }
         if self.used.reads > 0 {
             out.push(0xF9);
             out.push(self.used.reads);
@@ -379,7 +386,16 @@ impl<R: Checkable> McState<R> {
                         }
                     }
                 }
-                None => v.push(Action::Restart(id)),
+                None => {
+                    v.push(Action::Restart(id));
+                    if self.used.corruptions < cfg.corruptions {
+                        if let Some(d) = &self.down[i] {
+                            for at in R::damageable(d) {
+                                v.push(Action::Damage(id, at));
+                            }
+                        }
+                    }
+                }
             }
         }
         v
@@ -509,6 +525,14 @@ impl<R: Checkable> McState<R> {
                 let n = Arc::try_unwrap(n).unwrap_or_else(|n| (*n).clone());
                 s.down[i as usize] = Some(n.crash(cfg.disk, &mut Rng::new(0)));
                 s.used.crashes += 1;
+                None
+            }
+            Action::Damage(i, at) => {
+                let d = s.down[i as usize]
+                    .as_mut()
+                    .expect("damage a down node's disk");
+                R::damage(d, at);
+                s.used.corruptions += 1;
                 None
             }
             Action::Restart(i) => {
@@ -730,6 +754,9 @@ impl<R: Checkable> McState<R> {
                 None => format!("n{i} times out"),
             },
             Action::Crash(i) => format!("n{i} loses power"),
+            Action::Damage(i, at) => {
+                format!("n{i}'s disk damages log entry {at}, which fails its checksum")
+            }
             Action::Restart(i) => R::describe_restart(i),
             Action::Propose(i) => {
                 format!("a client sends put k=v{} to n{i}", self.used.proposals + 1)

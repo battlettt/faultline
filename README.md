@@ -175,7 +175,8 @@ term and vote, which are checksummed apart from the log. The price is availabili
 three servers damaged at once, nobody can be elected again. The cluster stays safe and stops. The
 planted `corrupt_truncates` drops the entries and votes at once: 312 of 2,000 local runs (seed 6)
 and a hand-driven test where the follower that helped commit a write loses it and the third server
-asks for its vote. The correct build: 0 failures in 5,000 local runs.
+asks for its vote. The model checker finds it in 15 steps (see "Damaged disks" below). The correct
+build: 0 failures in 5,000 local runs.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
@@ -333,6 +334,7 @@ flight):
 | `stale_leader_read` | linearizability, 15 steps (1 read) | 21,672 | 0.1 s |
 | `follower_read_no_wait` | linearizability, 17 steps (1 read to a follower) | 2,780 | 0.0 s |
 | `learner_counts` | state machine safety, 21 steps (4 nodes, 1 learner catch-up) | 377,095 | 1.9 s |
+| `corrupt_truncates` | state machine safety, 15 steps (1 crash, 1 damaged entry) | 26,469 | 0.1 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,
@@ -374,6 +376,14 @@ through the checker's own state did break, with at most 3 messages in flight, wh
 gap showed. `stale_round_echo`, the bug the sweep found, needs a leader to lead, crash, restart,
 lead again and be cut off while another leader commits, about 28 steps: 30 million states with
 rounds bounded at 3 reach depth 23 without it. That one stays a sweep finding.
+
+**Damaged disks.** `--corruptions K` lets a crashed server's disk damage one synced log entry, K
+times, and the search branches on every entry it could hit. `corrupt_truncates` falls in 15 steps:
+n0 is elected and its no-op reaches n2, which acks it, so n0 commits it; n2 loses power and the
+entry is damaged; n2 restarts with an empty log, votes for n1, which never had the entry, and n1
+puts its own no-op at index 1. The correct build at that bound (term 3, one proposal, one crash, 3
+messages in flight) completes at 13,935,079 states, clean; the lab's smaller bound (term 2, no
+proposals) completes at 153,055 states in about a second.
 
 PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
 complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks

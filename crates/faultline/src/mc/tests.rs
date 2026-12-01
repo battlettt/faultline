@@ -573,3 +573,35 @@ fn a_learner_counted_toward_the_majority_loses_a_write() {
     let r = check(&cfg(None, 3));
     assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
 }
+
+/// Storage corruption in the model checker: with `corrupt_truncates`, a follower that acked the
+/// leader's first entry loses it to a damaged disk, votes for a candidate without it, and the
+/// new leader puts a different entry at that index. The correct build abstains, and is clean.
+#[test]
+fn a_damaged_follower_that_votes_at_once_loses_a_commit() {
+    let cfg = |bug: Option<Bug>| McConfig {
+        corruptions: 1,
+        max_term: 2,
+        proposals: 0,
+        crashes: 1,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 3,
+        max_states: 2_000_000,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    };
+    let v = check(&cfg(Some(Bug::CorruptTruncates)))
+        .violation
+        .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::StateMachineSafety);
+    assert_eq!(v.trace.len(), 15, "{:?}", v.trace);
+    assert!(
+        v.trace.iter().any(|t| t.contains("damages")),
+        "{:?}",
+        v.trace
+    );
+    let r = check(&cfg(None));
+    assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
+    assert_eq!(r.states, 153_055);
+}

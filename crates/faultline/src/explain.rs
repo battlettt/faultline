@@ -393,7 +393,10 @@ mod tests {
         let sc = Scenario::random(6, &FaultProfile::for_bug(Some(Bug::CorruptTruncates)));
         let beats = explain(&sc);
         assert_eq!(beats.last().unwrap().kind, "violation");
-        assert!(beats.iter().any(|b| b.text.contains("damaged)")), "{beats:?}");
+        assert!(
+            beats.iter().any(|b| b.text.contains("damaged)")),
+            "{beats:?}"
+        );
     }
 
     #[test]

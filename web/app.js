@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=34', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=35', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -55,7 +55,7 @@ const BUGS = {
   follower_read_no_wait: 'Follower reads (ReadIndex served by a follower): the follower asks the leader for its commit index, which the leader confirms with a quorum round, and must then wait until it has applied up to that index before answering. With this bug it answers at once from whatever it has applied, so a read that starts after a write finished can miss it. About one random run in twenty with reads spread across all servers catches it. The model checker, with reads sent to any node and heartbeats bounded at three rounds, finds it in 17 steps.',
   stale_round_echo: 'Faultline\'s own ReadIndex before v14, found by the 20,000-seed sweep. Leaders number their heartbeat rounds and confirm a read once a majority echoes a round sent after it. The counter lives in memory, so a leader that crashed and wins the next term counts from zero again. A follower that refused one of its delayed old-term heartbeats still echoed that round, and the leader took it as confirmation of every round up to it: cut off, it kept answering reads with an old value. One correct-build run in 20,000 hit it; a nemesis that bounces the leader while its heartbeats are held up in the network, then cuts off whoever leads, catches it 6 times in 20,000. The model checker does not reach it: the path is about 28 steps long. It is rare by nature: the cut-off leader steps down within an election timeout, and in that window another leader must win, commit a write, and a client must still read from the old one.',
   learner_counts: 'Learners (dissertation section 4.2.1): a new server first catches up without a vote, and joins only once it has caught up within an election timeout. With this bug the leader counts the learner\'s copy toward a majority sized by the voters alone, so with the other voters cut off, the leader and a server that is not yet a member commit a write that a later leader then overwrites. About 6 random runs in 1,000 with membership changes catch it, and the model checker finds it in 21 steps.',
-  corrupt_truncates: 'Storage faults (Alagappan et al., FAST 2018): a power loss also damages one synced log entry, which fails its checksum when the server restarts. Dropping it and everything after it is fine; carrying on as a normal voter is not, because the server may have acknowledged those entries and helped commit them. With this bug it votes at once, and with the leader gone it helps elect a server that never had a committed write. The correct server takes no part in elections until it holds an entry from a later term, which only a leader elected without it can send. About one random run in six with damaged entries catches it.',
+  corrupt_truncates: 'Storage faults (Alagappan et al., FAST 2018): a power loss also damages one synced log entry, which fails its checksum when the server restarts. Dropping it and everything after it is fine; carrying on as a normal voter is not, because the server may have acknowledged those entries and helped commit them. With this bug it votes at once, and with the leader gone it helps elect a server that never had a committed write. The correct server takes no part in elections until it holds an entry from a later term, which only a leader elected without it can send. About one random run in six with damaged entries catches it, and the model checker finds it in 15 steps.',
   removed_never_campaigns: 'A liveness bug in membership changes, and the old behaviour of Faultline\'s own Raft: a server that its newest configuration removes never campaigns, even before that configuration commits. If the leader removes itself and is deposed before C(new) spreads, its longer log keeps its vote from the others, and with one more server down nobody can win. Plain random schedules never caught it in 40,000 runs; a nemesis that removes the leader and then cuts it off catches it about 3 times in 10,000; the model checker\'s progress probe finds it in 13 steps.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
@@ -1174,6 +1174,8 @@ const MC = {
   reads_correct: { label: 'the correct build with follower reads', config: { reads: 1, follower_reads: true, max_round: 3, max_term: 1, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3 } },
   learners_correct: { label: 'the correct build with learner catch-ups', config: { learners: true, reconfigs: 1, nodes: 4, voters: 3, max_term: 2, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3 } },
   learner_counts: { label: 'learner_counts', bug: 'learner_counts', config: { learners: true, reconfigs: 1, nodes: 4, voters: 3, max_term: 2, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 4 } },
+  corruption_correct: { label: 'the correct build with a damaged disk', config: { corruptions: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3 } },
+  corrupt_truncates: { label: 'corrupt_truncates', bug: 'corrupt_truncates', config: { corruptions: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3 } },
   removed_never_campaigns: { label: 'removed_never_campaigns', bug: 'removed_never_campaigns', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
 };
 
@@ -1185,7 +1187,8 @@ function mcBound(c) {
   const how = c.learners ? 'adding a spare that first catches up as a learner' : 'by joint consensus';
   const change = c.reconfigs ? `, ${c.reconfigs} membership change${c.reconfigs === 1 ? '' : 's'} ${how}` : '';
   const nodes = c.voters ? `${c.nodes} nodes (${c.voters} voters)` : `${c.nodes || 3} nodes`;
-  return `${nodes}, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}${change}${handover}${reads}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight${probe}`;
+  const damage = c.corruptions ? `, ${c.corruptions} damaged log entr${c.corruptions === 1 ? 'y' : 'ies'} on a crashed disk` : '';
+  return `${nodes}, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}${change}${handover}${reads}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}${damage}, at most ${c.max_msgs} messages in flight${probe}`;
 }
 
 async function runMc(key) {
