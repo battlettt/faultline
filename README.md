@@ -635,6 +635,16 @@ bounces, with a delay spike that holds the last heartbeats in the network and a 
 whoever leads 0.5 to 1.5 s later. That catches it in 6 of 20,000 runs on Actions, about six times
 the plain rate, and the correct build passes all 20,000.
 
+**One deaf server stalls my Raft without PreVote.** The first run of a profile that leaves the
+leader deaf after the faults end (it sends but hears nothing; the other two are healthy) failed
+the liveness check in 224 of 1,000 runs. CheckQuorum did its job and the deaf leader stepped
+down. Then, as a follower that hears no leader, it timed out and asked for votes in a new term.
+Its log was as long as anyone's, so the others granted the vote, and granting a vote resets the
+election timer. The grants never reached it, so it timed out again one term higher, and the
+healthy pair never got to campaign. PreVote ends it, because a pre-vote changes no term and
+resets no timer; with it, 2,000 of 2,000 runs pass. Faultline keeps PreVote off by default so the
+v1 fingerprints still hold, so this profile turns it on, and seed 7 is a test both ways.
+
 ## Honest limits
 
 - **Rare bugs are rare.** `commit_prior_term`, `vote_not_persisted`, `stale_snapshot` and
