@@ -68,6 +68,10 @@ pub trait Replica: Sized {
     fn learner(&self) -> Option<NodeId> {
         None
     }
+    /// Whether the current snapshot was installed from a leader rather than taken locally.
+    fn snap_installed(&self) -> bool {
+        false
+    }
     /// The voter sets that each need a majority: one set, or old and new during joint consensus.
     fn quorum_sets(&self) -> Vec<Vec<NodeId>> {
         vec![self.members().to_vec()]
@@ -162,6 +166,9 @@ impl Replica for Node {
     }
     fn learner(&self) -> Option<NodeId> {
         Node::learner(self)
+    }
+    fn snap_installed(&self) -> bool {
+        Node::snap_installed(self)
     }
     fn clock_step(&mut self, us: i64) {
         Node::clock_step(self, us)

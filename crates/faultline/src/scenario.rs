@@ -1059,6 +1059,7 @@ impl FaultProfile {
                 p.disk_modes.push(DiskMode::Corrupt);
                 p.session_ttl_us = SESSION_TTL_US;
                 p.clock_steps = true;
+                p.snapshot_parts = 3;
             }
             // The other half: learners instead of joint consensus, lease reads instead of
             // follower reads.
@@ -1072,6 +1073,7 @@ impl FaultProfile {
                 p.disk_modes.push(DiskMode::Corrupt);
                 p.session_ttl_us = SESSION_TTL_US;
                 p.clock_steps = true;
+                p.snapshot_parts = 3;
             }
             "snapshot_parts" => p.snapshot_parts = 3,
             "clock_steps" => {

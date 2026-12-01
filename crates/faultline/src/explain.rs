@@ -106,6 +106,7 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
             .max()
             .unwrap_or(v.at_us)
     };
+    let snaps = v.kind == ViolationKind::StateMachineSafety && v.detail.contains("snapshot");
     let mut beats = Vec::new();
     let mut views = rec.initial.clone();
     // After the settle: elections started (a node turns candidate in a new term) and won.
@@ -199,6 +200,15 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
                     text: format!("n{n} becomes {leader} of {term} {}", view[2]),
                 });
             }
+            // When snapshots disagree: each snapshot a node installs from a leader.
+            if snaps && view[0] == 1 && view[5] > before[5] && view[9] & (1 << 32) != 0 {
+                beats.push(Beat {
+                    t: s.t,
+                    step,
+                    kind: "snapshot",
+                    text: format!("n{n} installs a snapshot up to index {}", view[5]),
+                });
+            }
             // A leader's learner catch-up (config bits 16 and up) starting and ending.
             if view[1] == 2 && before[1] == 2 && before[2] == view[2] {
                 let (was, now) = (before[9] >> 16, view[9] >> 16);
@@ -266,7 +276,15 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
         t: end,
         step: None,
         kind: "violation",
-        text: format!("{}: {}", violation_name(v.kind), v.detail),
+        text: format!(
+            "{}: {}",
+            if snaps {
+                "Two snapshots of one index hold different states"
+            } else {
+                violation_name(v.kind)
+            },
+            v.detail
+        ),
     });
     beats
 }
@@ -306,6 +324,17 @@ mod tests {
         assert!(beats.iter().any(|b| b.kind == "call"), "{beats:#?}");
         let summary = &beats[beats.len() - 2];
         assert!(summary.text.contains("no leader won"), "{beats:#?}");
+    }
+
+    /// Snapshots in parts mixed up: the story shows the installs and names the snapshots.
+    #[test]
+    fn mixed_snapshot_story_shows_the_installs() {
+        let mut sc = Scenario::random(1, &FaultProfile::for_bug(Some(Bug::SnapshotChunksMixed)));
+        sc.bugs = crate::bugs::BugSet::only(Bug::SnapshotChunksMixed);
+        let beats = explain(&sc);
+        let last = beats.last().unwrap();
+        assert!(last.text.starts_with("Two snapshots"), "{beats:#?}");
+        assert!(beats.iter().any(|b| b.kind == "snapshot"), "{beats:#?}");
     }
 
     /// The aimed membership fault names the leader it removes and then cuts off.

@@ -1644,9 +1644,11 @@ impl<R: Replica> Sim<R> {
                 v
             }
             Some(n) => {
-                // Voters in the low bits; a leader's learner, if any, at bit 16 + its id.
+                // Voters in the low bits; a leader's learner, if any, at bit 16 + its id; bit 32
+                // when the current snapshot came from a leader.
                 let bits = n.members().iter().fold(0i64, |b, &m| b | (1 << m))
-                    | n.learner().map_or(0, |l| 1 << (16 + l));
+                    | n.learner().map_or(0, |l| 1 << (16 + l))
+                    | if n.snap_installed() { 1 << 32 } else { 0 };
                 [
                     1,
                     match n.role() {

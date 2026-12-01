@@ -180,6 +180,9 @@ pub struct Node {
     follower_reads: Vec<FollowerRead>,
     /// Follower: the pieces of a snapshot arriving in parts (volatile).
     incoming: Option<Incoming>,
+    /// The current snapshot came from a leader, not from this node's own log (volatile; for the
+    /// lab's story only).
+    snap_installed: bool,
     /// How far this server's wall clock has been stepped from its monotonic clock (an NTP
     /// correction, say). Only the planted bug `lease_wall_clock` reads it.
     wall_skew: i64,
@@ -242,6 +245,7 @@ impl Node {
             follower_reads: Vec::new(),
             wall_skew: 0,
             incoming: None,
+            snap_installed: false,
         };
         n.read_back_log();
         n.refresh_config();
@@ -1494,6 +1498,7 @@ impl Node {
             state: kv_digest(&snap.kv),
         });
         self.st.cur.snapshot = snap;
+        self.snap_installed = true;
         if stale {
             // The planted bug: rewinds the state machine and forgets acknowledged entries.
             self.commit = index;
@@ -1582,6 +1587,7 @@ impl Node {
             state: kv_digest(&snap.kv),
         });
         self.st.cur.snapshot = snap;
+        self.snap_installed = false;
     }
 
     // ----- applying -------------------------------------------------------------------------
@@ -2156,6 +2162,11 @@ impl Node {
     }
 
     /// The server this leader is catching up as a learner, if any.
+    /// Whether the current snapshot was installed from a leader.
+    pub fn snap_installed(&self) -> bool {
+        self.snap_installed
+    }
+
     pub fn learner(&self) -> Option<NodeId> {
         self.catch_up.map(|c| c.node)
     }
