@@ -203,7 +203,8 @@ build does not notice: 0 failures in 5,000 local runs with lease reads. The plan
 its lease a second longer; the others elect a new leader and commit a write, and the old one, cut
 off, answers a read with the old value. It is caught in 90 of 5,000 local runs; seed 21 shrinks
 from 40 faults to 3 (isolate the leader, step the new leader's clock back 1.3 s, isolate it), and
-a hand-driven test steps a leader back 2 s and cuts it off.
+a hand-driven test steps a leader back 2 s and cuts it off. [`docs/time.md`](docs/time.md) puts the
+four bugs where time decides correctness side by side.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
