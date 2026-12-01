@@ -132,7 +132,9 @@ improvement can be named.
   states); c13 (joint plus a drop) in the mc workflow; canonical keys built in reused buffers (one worker
   26.2 s to 20.9 s). Leadership transfer and bug 20 `transfer_forces_vote` (9599be2): mc 18
   steps; sim 84 / 2,000 locally, seed 31; correct build complete at 18,473,475 states.
-  Next: Actions numbers for bug 20 and c13 to c15.
+  Bug 21 `transfer_keeps_lease` (1451e4c): a real bug in my transfer, leases kept after
+  TimeoutNow; fixed; aimed nemesis 53 / 4,000, seed 61. c13 clean, 8,389,244 states.
+  Next: Actions numbers for bugs 20 and 21, c14 to c17, hunt.
 
 ## Notes
 

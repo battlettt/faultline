@@ -295,7 +295,10 @@ runs of a level and compute canonical keys, one thread merges their successors i
 the progress probe runs on new states in parallel. A test checks that 1, 2, 3 and 8 workers give
 byte-identical reports. Canonical keys are built in reused per-thread buffers. On an 8-core laptop the
 1,738,160-state joint consensus search with the probe went from 26.2 s to 20.9 s on one worker
-and 11.2 s on eight; most of what is left is cloning states. At term 2 with one proposal the search
+and 11.2 s on eight; most of what is left is cloning states. On a 4-core Actions runner every bound gave the same
+state counts as before, in 1.1 to 1.5 times less time (term 4 with two proposals: 162 s to 108 s;
+VR at one view: 131 s to 92 s); the 40-million-state runs gain least, since they are bound by
+memory. At term 2 with one proposal the search
 completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
 one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states in 35 s,
 no violation. With one leadership transfer at the `transfer_forces_vote` bound it
@@ -353,7 +356,8 @@ campaigns until that configuration commits. The old behaviour is now `removed_ne
 Locally, four more membership bounds are clean: single-server changes at 4 nodes complete at
 1,031,389 states; joint consensus with PreVote, with two changes, and at 4 nodes each clean to
 2,000,000. Single-server changes at 4 nodes with PreVote complete at 1,538,854 states,
-confirmed on Actions (38 s). `fixed_election_timeout` is out of its reach by design, since timeouts in the
+confirmed on Actions (38 s). The `removed_never_campaigns` bound with one dropped message added
+completes at 8,389,244 states, no violation (57 s on Actions). `fixed_election_timeout` is out of its reach by design, since timeouts in the
 model checker are choices, not clocks.
 
 ### Transactions and an Elle-style checker
