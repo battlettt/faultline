@@ -1,5 +1,5 @@
 {
- "commit": "7146cd5d1754a22c406915098608954060507209",
+ "commit": "8c1a4feda7dcb8ea3c886ec7f6e23eb07d1a8531",
  "date": "2026-12-01",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
@@ -21,7 +21,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 9,
+   "peak_rss_mb": 17,
    "report": {
     "complete": true,
     "depth": 9,
@@ -45,7 +45,8 @@
     },
     "widest": 3386
    },
-   "seconds": 0.024595238
+   "seconds": 0.019530601,
+   "threads": 4
   },
   {
    "bug": "commit_needs_all",
@@ -82,7 +83,8 @@
     },
     "widest": 2
    },
-   "seconds": 0.000135953
+   "seconds": 0.000352051,
+   "threads": 4
   },
   {
    "bug": "vr_view_change_needs_all",
@@ -120,7 +122,8 @@
     },
     "widest": 2
    },
-   "seconds": 0.000111065
+   "seconds": 0.000258135,
+   "threads": 4
   },
   {
    "bug": "removed_never_campaigns",
@@ -143,7 +146,7 @@
     "reconfigs": 1,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 25,
+   "peak_rss_mb": 37,
    "report": {
     "complete": true,
     "depth": 13,
@@ -171,7 +174,8 @@
     },
     "widest": 11119
    },
-   "seconds": 0.146468597
+   "seconds": 0.114435024,
+   "threads": 4
   },
   {
    "bug": "ack_before_fsync",
@@ -191,7 +195,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 71,
+   "peak_rss_mb": 90,
    "report": {
     "complete": true,
     "depth": 13,
@@ -219,7 +223,8 @@
     },
     "widest": 31949
    },
-   "seconds": 0.434092545
+   "seconds": 0.333536194,
+   "threads": 4
   },
   {
    "bug": "commit_prior_term",
@@ -239,7 +244,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 161,
+   "peak_rss_mb": 172,
    "report": {
     "complete": true,
     "depth": 42,
@@ -296,7 +301,8 @@
     },
     "widest": 36731
    },
-   "seconds": 5.936161934
+   "seconds": 4.134649735,
+   "threads": 4
   },
   {
    "bug": "stale_snapshot",
@@ -316,7 +322,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 211,
+   "peak_rss_mb": 220,
    "report": {
     "complete": true,
     "depth": 24,
@@ -355,7 +361,8 @@
     },
     "widest": 36633
    },
-   "seconds": 18.328933301
+   "seconds": 15.86629833,
+   "threads": 4
   },
   {
    "bug": "prevote_as_vote",
@@ -376,7 +383,7 @@
     "proposals": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 3,
+   "peak_rss_mb": 5,
    "report": {
     "complete": true,
     "depth": 8,
@@ -399,7 +406,8 @@
     },
     "widest": 451
    },
-   "seconds": 0.0051163
+   "seconds": 0.004992994,
+   "threads": 4
   },
   {
    "bug": "vote_not_persisted",
@@ -420,7 +428,7 @@
     "proposals": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 72,
+   "peak_rss_mb": 95,
    "report": {
     "complete": true,
     "depth": 13,
@@ -448,7 +456,8 @@
     },
     "widest": 33165
    },
-   "seconds": 1.056537296
+   "seconds": 0.941148367,
+   "threads": 4
   },
   {
    "bug": "vr_skip_recovery",
@@ -469,7 +478,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 4,
+   "peak_rss_mb": 7,
    "report": {
     "complete": true,
     "depth": 6,
@@ -490,7 +499,8 @@
     },
     "widest": 1071
    },
-   "seconds": 0.005341917
+   "seconds": 0.005523639,
+   "threads": 4
   },
   {
    "bug": "vr_truncate_on_prepare",
@@ -511,7 +521,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 184,
+   "peak_rss_mb": 204,
    "report": {
     "complete": true,
     "depth": 20,
@@ -546,7 +556,8 @@
     },
     "widest": 34014
    },
-   "seconds": 7.716383756
+   "seconds": 7.7468629700000005,
+   "threads": 4
   },
   {
    "bug": "joint_single_majority",
@@ -569,7 +580,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 13,
+   "peak_rss_mb": 21,
    "report": {
     "complete": true,
     "depth": 14,
@@ -598,7 +609,8 @@
     },
     "widest": 3610
    },
-   "seconds": 0.059345203
+   "seconds": 0.039350866,
+   "threads": 4
   }
  ],
  "correct": [
@@ -618,7 +630,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1957,
+   "peak_rss_mb": 1983,
    "report": {
     "complete": false,
     "depth": 25,
@@ -628,7 +640,8 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 249.475893947
+   "seconds": 224.859813953,
+   "threads": 4
   },
   {
    "bug": null,
@@ -649,7 +662,7 @@
     "reconfigs": 1,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1955,
+   "peak_rss_mb": 1965,
    "report": {
     "complete": false,
     "depth": 21,
@@ -659,7 +672,8 @@
     "violation": null,
     "widest": 32377
    },
-   "seconds": 328.516519
+   "seconds": 291.618629379,
+   "threads": 4
   },
   {
    "bug": null,
@@ -679,7 +693,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 586,
+   "peak_rss_mb": 603,
    "report": {
     "complete": true,
     "depth": 51,
@@ -689,7 +703,8 @@
     "violation": null,
     "widest": 39197
    },
-   "seconds": 76.382587251
+   "seconds": 55.760873567,
+   "threads": 4
   },
   {
    "bug": null,
@@ -711,7 +726,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 166,
+   "peak_rss_mb": 228,
    "report": {
     "complete": true,
     "depth": 64,
@@ -721,7 +736,40 @@
     "violation": null,
     "widest": 38420
    },
-   "seconds": 37.912676957
+   "seconds": 34.644680373,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 1,
+    "duplicates": 0,
+    "joint": true,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 3,
+    "progress": 200,
+    "proposals": 0,
+    "reconfigs": 1,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 585,
+   "report": {
+    "complete": true,
+    "depth": 49,
+    "pruned": 5005629,
+    "states": 8389244,
+    "transitions": 38030635,
+    "violation": null,
+    "widest": 32833
+   },
+   "seconds": 56.816112,
+   "threads": 4
   },
   {
    "bug": null,
@@ -739,7 +787,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1084,
+   "peak_rss_mb": 1099,
    "report": {
     "complete": true,
     "depth": 75,
@@ -749,7 +797,8 @@
     "violation": null,
     "widest": 36914
    },
-   "seconds": 161.879810138
+   "seconds": 107.614158067,
+   "threads": 4
   },
   {
    "bug": null,
@@ -767,7 +816,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1969,
+   "peak_rss_mb": 2005,
    "report": {
     "complete": false,
     "depth": 31,
@@ -777,7 +826,8 @@
     "violation": null,
     "widest": 36633
    },
-   "seconds": 248.208203213
+   "seconds": 204.876428228,
+   "threads": 4
   },
   {
    "bug": null,
@@ -796,7 +846,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1977,
+   "peak_rss_mb": 1996,
    "report": {
     "complete": false,
     "depth": 30,
@@ -806,7 +856,8 @@
     "violation": null,
     "widest": 37842
    },
-   "seconds": 300.67020347
+   "seconds": 248.237991599,
+   "threads": 4
   },
   {
    "bug": null,
@@ -825,7 +876,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1033,
+   "peak_rss_mb": 1058,
    "report": {
     "complete": true,
     "depth": 48,
@@ -835,7 +886,8 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 130.913495418
+   "seconds": 91.724203059,
+   "threads": 4
   },
   {
    "bug": null,
@@ -854,7 +906,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1947,
+   "peak_rss_mb": 1968,
    "report": {
     "complete": false,
     "depth": 39,
@@ -864,7 +916,8 @@
     "violation": null,
     "widest": 34014
    },
-   "seconds": 248.975027461
+   "seconds": 187.852451252,
+   "threads": 4
   },
   {
    "bug": null,
@@ -885,7 +938,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 257,
+   "peak_rss_mb": 268,
    "report": {
     "complete": true,
     "depth": 64,
@@ -895,7 +948,8 @@
     "violation": null,
     "widest": 35541
    },
-   "seconds": 29.861857483
+   "seconds": 22.113457131,
+   "threads": 4
   },
   {
    "bug": null,
@@ -914,7 +968,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1957,
+   "peak_rss_mb": 1982,
    "report": {
     "complete": false,
     "depth": 25,
@@ -924,7 +978,8 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 345.441719054
+   "seconds": 272.066669119,
+   "threads": 4
   },
   {
    "bug": null,
@@ -944,7 +999,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1041,
+   "peak_rss_mb": 1058,
    "report": {
     "complete": true,
     "depth": 48,
@@ -954,7 +1009,8 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 179.7813238
+   "seconds": 127.239205567,
+   "threads": 4
   }
  ]
 }
