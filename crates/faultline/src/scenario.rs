@@ -1129,6 +1129,7 @@ impl FaultProfile {
                 p.session_ttl_us = SESSION_TTL_US;
                 p.clock_steps = true;
                 p.snapshot_parts = 3;
+                p.one_way = true;
             }
             // The other half: learners instead of joint consensus, lease reads instead of
             // follower reads.
@@ -1143,6 +1144,7 @@ impl FaultProfile {
                 p.session_ttl_us = SESSION_TTL_US;
                 p.clock_steps = true;
                 p.snapshot_parts = 3;
+                p.one_way = true;
             }
             "snapshot_parts" => p.snapshot_parts = 3,
             "one_way" => p.one_way = true,
