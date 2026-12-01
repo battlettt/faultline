@@ -50,6 +50,7 @@ rest of the nemesis.
 | `follower_read_no_wait` | 860 / 20,000 (4.3%) | linearizability | 0 | 37 to 4 |
 | `stale_round_echo` | 6 / 20,000 (0.03%) | linearizability | 1220 | 45 to 23 |
 | `learner_counts` | 152 / 20,000 (0.76%) | state machine safety | 122 | 33 to 4 |
+| `corrupt_truncates` | 2,849 / 20,000 (14.2%) | state machine safety | 6 | 43 to 5 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -58,10 +59,10 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 340,000 runs** (20,000 seeds on each of the mixed,
+**The correct build: 0 violations in 360,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
 liveness with PreVote, joint consensus liveness with and without PreVote, leadership transfer,
-transfer with lease reads, follower reads, leader restart, learners, and VR liveness profiles), 0 unknown verdicts. The
+transfer with lease reads, follower reads, leader restart, learners, damaged log entries, and VR liveness profiles), 0 unknown verdicts. The
 first run of the new transfer profiles failed once, and that failure was a real stale read in
 ReadIndex (see "The sweep found a stale read in my ReadIndex" below).
 Getting there took real fixes: the VR bug in "The sweep found a bug in my VR" below, and in v11 a
@@ -173,10 +174,10 @@ the one it was in. Only a leader elected without it can send such an entry, and 
 Completeness that leader holds every entry committed before. The repair term is stored with the
 term and vote, which are checksummed apart from the log. The price is availability: with two of
 three servers damaged at once, nobody can be elected again. The cluster stays safe and stops. The
-planted `corrupt_truncates` drops the entries and votes at once: 312 of 2,000 local runs (seed 6)
+planted `corrupt_truncates` drops the entries and votes at once: 2,849 of 20,000 runs on Actions (seed 6)
 and a hand-driven test where the follower that helped commit a write loses it and the third server
 asks for its vote. The model checker finds it in 15 steps (see "Damaged disks" below). The correct
-build: 0 failures in 5,000 local runs.
+build: 0 failures in 20,000 runs on Actions.
 
 **Sessions that expire** (dissertation, section 6.3). Exactly-once writes rest on a per-client
 cache of the last answer, which grows with every client ever seen. The `sessions` profile gives
@@ -588,7 +589,7 @@ the plain rate, and the correct build passes all 20,000.
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 340,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 360,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), so no leases (`transfer_keeps_lease` is out of its
