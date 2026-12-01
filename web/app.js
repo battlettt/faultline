@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=29', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=30', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1167,6 +1167,8 @@ const MC = {
   commit_needs_all: { label: 'commit_needs_all', bug: 'commit_needs_all', config: { max_term: 2, proposals: 1, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4, progress: 200 } },
   joint_correct: { label: 'the correct build under joint consensus', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
   transfer_forces_vote: { label: 'transfer_forces_vote', bug: 'transfer_forces_vote', config: { transfers: 1, max_term: 2, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3 } },
+  follower_read_no_wait: { label: 'follower_read_no_wait', bug: 'follower_read_no_wait', config: { reads: 1, follower_reads: true, max_round: 3, max_term: 1, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3 } },
+  reads_correct: { label: 'the correct build with follower reads', config: { reads: 1, follower_reads: true, max_round: 3, max_term: 1, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3 } },
   removed_never_campaigns: { label: 'removed_never_campaigns', bug: 'removed_never_campaigns', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
 };
 
@@ -1174,8 +1176,9 @@ function mcBound(c) {
   const what = c.protocol === 'vr' ? 'Viewstamped Replication, views' : 'terms';
   const probe = c.progress ? `, and from every state a ${c.progress}-step check that the cluster still progresses once the faults stop` : '';
   const handover = c.transfers ? `, ${c.transfers} leadership transfer${c.transfers === 1 ? '' : 's'}` : '';
+  const reads = c.reads ? `, ${c.reads} read${c.reads === 1 ? '' : 's'}${c.follower_reads ? ' to any node' : ' to the leader'}, heartbeats up to round ${c.max_round}` : '';
   const change = c.reconfigs ? `, ${c.reconfigs} membership change${c.reconfigs === 1 ? '' : 's'} by joint consensus` : '';
-  return `3 nodes, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}${change}${handover}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight${probe}`;
+  return `3 nodes, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}${change}${handover}${reads}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight${probe}`;
 }
 
 async function runMc(key) {
