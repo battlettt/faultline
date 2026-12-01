@@ -299,7 +299,9 @@ and 11.2 s on eight; most of what is left is cloning states. At term 2 with one 
 completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
 one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states in 35 s,
 no violation. With one leadership transfer at the `transfer_forces_vote` bound it
-completes at 18,473,475 states, no violation (106 s on a laptop). PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
+completes at 18,473,475 states, no violation (106 s on a laptop). Combined with joint consensus (one
+membership change, 3 messages in flight) it completes at 7,199,013 states; there the bug breaks
+election safety instead, in 19 steps. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
 complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks
 through why. The lab runs the same checker in the browser up to
 400,000 states. Its joint consensus button checks the correct build with one membership change and the

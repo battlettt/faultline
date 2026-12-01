@@ -64,6 +64,9 @@ jobs:
           # Leadership transfer at the transfer_forces_vote bound (b13), then with a crash.
           $F mc --transfers 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c14.json
           $F mc --transfers 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c15.json
+          # Leadership transfer with PreVote, and with joint consensus (one membership change).
+          $F mc --prevote --transfers 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c16.json
+          $F mc --joint --reconfigs 1 --transfers 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c17.json
       - name: merge
         run: |
           python3 - <<'PY'
