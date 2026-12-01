@@ -130,7 +130,9 @@ improvement can be named.
 - v14 (8c1a4fe): parallel model checker, report identical for any worker count (26.2 s to 12.0 s
   on 8 cores); lab button for the correct build under joint consensus with the probe (107,551
   states); c13 (joint plus a drop) in the mc workflow; canonical keys built in reused buffers (one worker
-  26.2 s to 20.9 s). Next: c13 results.
+  26.2 s to 20.9 s). Leadership transfer and bug 20 `transfer_forces_vote` (9599be2): mc 18
+  steps; sim 84 / 2,000 locally, seed 31; correct build complete at 18,473,475 states.
+  Next: Actions numbers for bug 20 and c13 to c15.
 
 ## Notes
 
