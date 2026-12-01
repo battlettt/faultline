@@ -58,6 +58,8 @@ jobs:
           $F mc --protocol vr --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --max-states $S --out c11.json
           # PreVote with single-server membership changes at 4 nodes, with the probe.
           $F mc --prevote --nodes 4 --voters 3 --reconfigs 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --progress 200 --max-states $S --out c12.json
+          # The removed_never_campaigns bound (b12) with one dropped message added.
+          $F mc --joint --reconfigs 1 --max-term 2 --proposals 0 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --progress 200 --max-states $S --out c13.json
       - name: merge
         run: |
           python3 - <<'PY'

@@ -1157,6 +1157,7 @@ const MC = {
   vr_correct: { label: 'the correct VR build', config: { protocol: 'vr', max_term: 1, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 4 } },
   vr_skip_recovery: { label: 'vr_skip_recovery', bug: 'vr_skip_recovery', config: { protocol: 'vr', max_term: 1, proposals: 2, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4 } },
   commit_needs_all: { label: 'commit_needs_all', bug: 'commit_needs_all', config: { max_term: 2, proposals: 1, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4, progress: 200 } },
+  joint_correct: { label: 'the correct build under joint consensus', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
   removed_never_campaigns: { label: 'removed_never_campaigns', bug: 'removed_never_campaigns', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
 };
 

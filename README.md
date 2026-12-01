@@ -284,7 +284,10 @@ one change to any voter set, term 2, one proposal) it completes too: 2,334,207 s
 no violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
 complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks
 through why. The lab runs the same checker in the browser up to
-400,000 states.
+400,000 states. Its joint consensus button checks the correct build with one membership change and the
+progress probe and no crash: 107,551 states, no violation, about 1.5 s. Add the one crash that
+`removed_never_campaigns` needs and the correct build's search grows to 1,738,160 states (28 s
+natively, complete, no violation), past the browser's limit.
 
 The checker is generic over a `Checkable` trait, so VR gets the same search (`--protocol vr`). VR
 names its primary by position (`members[v % n]`), so renaming nodes is not a symmetry and no
