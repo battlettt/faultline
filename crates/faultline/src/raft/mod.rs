@@ -995,6 +995,11 @@ impl Node {
         round: u64,
     ) {
         let cur = self.st.cur.term;
+        let stale_round = if self.bug(Bug::StaleRoundEcho) {
+            round
+        } else {
+            0
+        };
         if term < cur {
             // The reply tells a stale leader about the newer term. It must not echo the round:
             // rounds are numbered per leader incarnation, and a server that crashed and leads
@@ -1008,7 +1013,7 @@ impl Node {
                     match_index: 0,
                     conflict_index: 0,
                     conflict_term: None,
-                    round: 0,
+                    round: stale_round,
                 },
             );
             return;
@@ -1189,12 +1194,17 @@ impl Node {
     fn on_snapshot(&mut self, from: NodeId, term: Term, snap: Arc<Snapshot>, round: u64) {
         let cur = self.st.cur.term;
         if term < cur {
+            let round = if self.bug(Bug::StaleRoundEcho) {
+                round
+            } else {
+                0
+            };
             self.send(
                 from,
                 Msg::SnapResp {
                     term: cur,
                     index: 0,
-                    round: 0,
+                    round,
                 },
             );
             return;

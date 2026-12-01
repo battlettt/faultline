@@ -74,10 +74,14 @@ pub enum Bug {
     /// Follower reads: a follower answers as soon as the leader's read index arrives, from
     /// whatever it has applied, without waiting to apply up to that index.
     FollowerReadNoWait,
+    /// Faultline's own ReadIndex before v14: a follower refusing an append from an older term
+    /// echoes the request's heartbeat round. A leader that crashed counts rounds from zero in
+    /// its next term, so an old round echoed back confirms reads it never confirmed.
+    StaleRoundEcho,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 22] = [
+    pub const ALL: [Bug; 23] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -100,6 +104,7 @@ impl Bug {
         Bug::TransferForcesVote,
         Bug::TransferKeepsLease,
         Bug::FollowerReadNoWait,
+        Bug::StaleRoundEcho,
     ];
 
     pub fn name(self) -> &'static str {
@@ -126,6 +131,7 @@ impl Bug {
             Bug::TransferForcesVote => "transfer_forces_vote",
             Bug::TransferKeepsLease => "transfer_keeps_lease",
             Bug::FollowerReadNoWait => "follower_read_no_wait",
+            Bug::StaleRoundEcho => "stale_round_echo",
         }
     }
 

@@ -39,6 +39,8 @@ jobs:
           $F mc --protocol vr --bug vr_view_change_needs_all --max-term 1 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --out b11.json
           $F mc --bug removed_never_campaigns --joint --reconfigs 1 --max-term 2 --proposals 0 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --progress 200 --out b12.json
           $F mc --bug transfer_forces_vote --transfers 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b13.json
+          # Reads: a leader that answers without a quorum round.
+          $F mc --bug stale_leader_read --reads 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b14.json
       - name: correct build at the same bounds
         run: |
           F="/usr/bin/time -v ./target/release/faultline"
@@ -67,6 +69,9 @@ jobs:
           # Leadership transfer with PreVote, and with joint consensus (one membership change).
           $F mc --prevote --transfers 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c16.json
           $F mc --joint --reconfigs 1 --transfers 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c17.json
+          # Reads on the correct build: one read and one write, then with a crash (where stale_round_echo lives).
+          $F mc --reads 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c18.json
+          $F mc --reads 1 --max-term 3 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c19.json
       - name: merge
         run: |
           python3 - <<'PY'

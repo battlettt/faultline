@@ -19,6 +19,14 @@ pub trait Checkable:
     /// a term before `t`. Off for Raft, so its v3 results stay comparable.
     const CHECK_COMPLETENESS: bool = false;
 
+    /// The sequence number of the newest client write this node has applied to key `k` (the
+    /// model checker's writes are `put k=v<seq>`), or 0. Session dedup ignores a write older
+    /// than the client's last one, so this only grows, and a read must never return less than
+    /// the largest such number any node had reached when the read began.
+    fn write_seen(&self) -> u64 {
+        0
+    }
+
     /// Digest of the entry at `index`, if this node holds one there.
     fn entry_digest(&self, _index: crate::Index) -> Option<u64> {
         None
@@ -85,4 +93,14 @@ impl Checkable for Node {
     fn disk_signature(st: &Storage) -> [u64; 7] {
         [1, 0, st.cur.term, 0, st.cur.log.last_index(), 0, 0]
     }
+    fn write_seen(&self) -> u64 {
+        written_seq(self.kv.read("k").as_deref())
+    }
+}
+
+/// `v<seq>` to `seq`; nothing written is 0.
+pub fn written_seq(v: Option<&str>) -> u64 {
+    v.and_then(|v| v.strip_prefix('v'))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
 }

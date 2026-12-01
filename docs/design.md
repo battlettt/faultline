@@ -202,6 +202,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `removed_never_campaigns` | a server removed by its newest, uncommitted config never campaigns | liveness only; found by the model checker's probe, not the nemesis |
 | `transfer_forces_vote` | a transfer vote is granted without the log check | overwritten commit; two leaders in one term under joint consensus |
 | `transfer_keeps_lease` | a leader keeps serving lease reads after sending `TimeoutNow` | stale read; needs the nemesis that cuts off the old leader |
+| `stale_round_echo` | a reply to an older-term append echoes the request's heartbeat round, which a restarted leader counts as a quorum ack | stale read; found by the sweep in Faultline's own ReadIndex |
 | `follower_read_no_wait` | a follower answers a read as soon as it has the read index, without applying up to it | stale read; needs the `follower_reads` profile |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
 

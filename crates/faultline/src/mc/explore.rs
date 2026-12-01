@@ -62,6 +62,10 @@ pub struct McConfig {
     /// Leadership transfers a leader may start (to any other voter).
     #[serde(skip_serializing_if = "is_zero")]
     pub transfers: u8,
+    /// Reads a client may send to a leader; each answer must include every write some node had
+    /// applied when the read began.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub reads: u8,
     /// Membership changes go through joint consensus.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub joint: bool,
@@ -101,6 +105,7 @@ impl Default for McConfig {
             voters: 0,
             reconfigs: 0,
             transfers: 0,
+            reads: 0,
             joint: false,
             progress: 0,
         }

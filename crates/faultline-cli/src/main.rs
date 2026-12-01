@@ -24,6 +24,7 @@ USAGE:
                    [--prevote] [--joint] [--voters V] [--reconfigs R] [--max-states S] [--out FILE]   (--drops 255: any message may be lost)
                    [--progress K]   (from every state, stop the faults; K fair steps must apply something new)
                    [--transfers X]   (leadership transfers a leader may start)
+                   [--reads K]   (reads a client may send a leader; each must see every write applied before it began)
                    [--threads N]   (workers; default every core; the result does not depend on N)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
@@ -33,7 +34,8 @@ BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_rea
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
           prevote_as_vote vr_truncate_on_prepare joint_single_majority
           commit_needs_all vr_view_change_needs_all fixed_election_timeout
-          removed_never_campaigns transfer_forces_vote transfer_keeps_lease follower_read_no_wait";
+          removed_never_campaigns transfer_forces_vote transfer_keeps_lease follower_read_no_wait
+          stale_round_echo";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -624,6 +626,7 @@ fn cmd_mc(args: &[String]) {
         voters: num("--voters", base.voters as u64) as u8,
         reconfigs: num("--reconfigs", base.reconfigs as u64) as u8,
         transfers: num("--transfers", base.transfers as u64) as u8,
+        reads: num("--reads", base.reads as u64) as u8,
         joint: args.iter().any(|a| a == "--joint") || base.joint,
         progress: num("--progress", base.progress as u64) as u16,
         protocol: arg(args, "--protocol").map_or(base.protocol, |p| {

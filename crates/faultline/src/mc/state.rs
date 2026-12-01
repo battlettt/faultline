@@ -1,10 +1,11 @@
 //! One state of the model checker, its enabled actions, successors and canonical key.
 
+use super::checkable::written_seq;
 use super::checkable::Checkable;
 use super::explore::McConfig;
 use crate::check::ViolationKind;
-use crate::kv::Op;
-use crate::raft::message::{ClientRequest, Envelope};
+use crate::kv::{Op, Response};
+use crate::raft::message::{ClientRequest, Envelope, Reply};
 use crate::raft::{put, Output, Role};
 use crate::replica::WireMsg;
 use crate::rng::Rng;
@@ -26,7 +27,12 @@ pub enum Action {
     Reconfigure(NodeId, u8),
     /// The leader starts handing leadership to this voter.
     Transfer(NodeId, NodeId),
+    /// A client asks this node for the value of `k`.
+    Read(NodeId),
 }
+
+/// The client id of the model checker's reads (writes come from client 0).
+const READER: u32 = 1;
 
 /// How much of each bounded action has been used on the path to this state.
 /// A `drops` bound meaning "any message may be lost".
@@ -37,6 +43,7 @@ pub struct Used {
     pub proposals: u8,
     pub reconfigs: u8,
     pub transfers: u8,
+    pub reads: u8,
     pub crashes: u8,
     pub drops: u8,
     pub dups: u8,
@@ -58,6 +65,9 @@ pub struct McState<R: Checkable> {
     /// The lowest term in which each index was applied (Leader Completeness history; kept only
     /// when the protocol checks it).
     pub applied_in: BTreeMap<Index, Term>,
+    /// Reads not yet answered: (sequence number, newest write some node had applied when the
+    /// read began). An answer older than that write breaks linearizability.
+    pub reads: Vec<(u8, u8)>,
     pub used: Used,
 }
 
@@ -71,6 +81,7 @@ impl<R: Checkable> Clone for McState<R> {
             leaders: self.leaders.clone(),
             applied: self.applied.clone(),
             applied_in: self.applied_in.clone(),
+            reads: self.reads.clone(),
             used: self.used,
         }
     }
@@ -169,6 +180,7 @@ impl<R: Checkable> McState<R> {
             leaders: BTreeMap::new(),
             applied: BTreeMap::new(),
             applied_in: BTreeMap::new(),
+            reads: Vec::new(),
             used: Used::default(),
         };
         for i in 0..n {
@@ -253,6 +265,15 @@ impl<R: Checkable> McState<R> {
             out.push(0xFA);
             out.push(self.used.transfers);
         }
+        if self.used.reads > 0 {
+            out.push(0xF9);
+            out.push(self.used.reads);
+            out.push(self.reads.len() as u8);
+            for &(seq, floor) in &self.reads {
+                out.push(seq);
+                out.push(floor);
+            }
+        }
     }
 
     /// Key used to deduplicate states: the smallest hash over every renaming of the nodes, so
@@ -322,6 +343,9 @@ impl<R: Checkable> McState<R> {
                             v.push(Action::Reconfigure(id, mask as u8));
                         }
                     }
+                    if n.role() == Role::Leader && self.used.reads < cfg.reads {
+                        v.push(Action::Read(id));
+                    }
                     if n.role() == Role::Leader && self.used.transfers < cfg.transfers {
                         for &t in n.members() {
                             if t != id {
@@ -363,6 +387,25 @@ impl<R: Checkable> McState<R> {
         for o in outs {
             match o {
                 Output::Send(env) => self.push_msg(env),
+                Output::Reply(r) if r.client == READER => {
+                    let Some(k) = self.reads.iter().position(|&(seq, _)| seq as u64 == r.seq)
+                    else {
+                        continue;
+                    };
+                    let (seq, floor) = self.reads.remove(k);
+                    if let Reply::Ok(Response::Value(v)) = &r.reply {
+                        let got = written_seq(v.as_deref());
+                        if got < floor as u64 && bad.is_none() {
+                            bad = Some((
+                                ViolationKind::Linearizability,
+                                format!(
+                                    "n{i} answered read {seq} with {}, but v{floor} was applied before the read began",
+                                    v.as_deref().map_or("nothing".to_string(), |v| v.to_string())
+                                ),
+                            ));
+                        }
+                    }
+                }
                 Output::Reply(_) => {}
                 Output::Applied { index, digest, .. } => {
                     if R::CHECK_COMPLETENESS {
@@ -463,6 +506,24 @@ impl<R: Checkable> McState<R> {
                 s.step(i as usize, |n| {
                     let _ = n.transfer_leadership(0, t);
                 })
+            }
+            Action::Read(i) => {
+                s.used.reads += 1;
+                let seq = s.used.reads;
+                let floor = s
+                    .nodes
+                    .iter()
+                    .flatten()
+                    .map(|n| n.write_seen())
+                    .max()
+                    .unwrap_or(0);
+                s.reads.push((seq, floor as u8));
+                let req = ClientRequest {
+                    client: READER,
+                    seq: seq as u64,
+                    op: Op::Get { key: "k".into() },
+                };
+                s.step(i as usize, |n| n.handle_client(0, req))
             }
             Action::Propose(i) => {
                 s.used.proposals += 1;
@@ -650,6 +711,7 @@ impl<R: Checkable> McState<R> {
                 format!("n{i} proposes the voter set {{{}}}", set.join(","))
             }
             Action::Transfer(i, t) => format!("n{i} starts handing leadership to n{t}"),
+            Action::Read(i) => format!("a client sends get k to n{i}"),
         }
     }
 }

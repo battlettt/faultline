@@ -838,6 +838,9 @@ impl FaultProfile {
                 }
                 Bug::TransferForcesVote => p.transfers = true,
                 Bug::FollowerReadNoWait => p.follower_reads = true,
+                // Found by the sweep of the transfer profile; it needs a leader restart and a
+                // delayed heartbeat, which any profile can produce, but this is where it showed.
+                Bug::StaleRoundEcho => p.transfers = true,
                 Bug::TransferKeepsLease => {
                     p.transfers = true;
                     p.aim_transfer = true;

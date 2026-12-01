@@ -483,3 +483,29 @@ fn a_transfer_vote_without_the_log_check_loses_a_committed_write() {
     let r = check(&cfg(None));
     assert!(r.violation.is_none(), "{:?}", r.violation);
 }
+
+/// Reads in the model checker: each answer must include every write some node had applied when
+/// the read began. A leader that answers from its own state without a quorum round fails.
+#[test]
+fn a_read_without_a_quorum_round_misses_an_applied_write() {
+    let cfg = |bug: Option<Bug>| McConfig {
+        reads: 1,
+        max_term: 2,
+        proposals: 1,
+        crashes: 0,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 3,
+        max_states: 3_000_000,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    };
+    let v = check(&cfg(Some(Bug::StaleLeaderRead)))
+        .violation
+        .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::Linearizability);
+    assert!(v.trace.iter().any(|t| t.contains("get k")), "{:?}", v.trace);
+    let r = check(&cfg(None));
+    assert!(r.complete, "{} states", r.states);
+    assert!(r.violation.is_none(), "{:?}", r.violation);
+}

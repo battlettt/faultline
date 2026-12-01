@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Twenty-two bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Twenty-three bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -112,7 +112,7 @@ sessions for exactly-once writes. Linearizable reads three ways, chosen per scen
   far, then answers from its own state. The `follower_reads` profile sends each read to a random
   server. `follower_read_no_wait` skips the wait: the follower answers from whatever it has
   applied, so a read that starts after a write finished can miss it. Random runs catch it about
-  once in 21 (142 of 3,000 locally); the model checker sends no reads, so it cannot.
+  once in 21 (142 of 3,000 locally); the model checker sends its reads only to leaders, so it cannot.
 
 **PreVote** (Raft thesis, section 9.6) is a switch: before raising its term a node asks whether a
 majority would vote for it, and voters say yes only when no leader is known to be alive. On the
@@ -321,7 +321,17 @@ completes at 18,473,475 states, no violation (106 s on a laptop, 129 s on a 4-co
 runner). With PreVote on as well it completes at 23,902,417 states; with joint consensus (one
 membership change, 3 messages in flight) at 7,199,013 states, and there the bug breaks election
 safety instead, in 19 steps. Adding one crash to the transfer bound is too big to finish: 40
-million states, no violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
+million states, no violation.
+
+**Reads.** `--reads K` lets a client send up to K reads to a leader. A ghost records, when each
+read starts, the newest write any up node has applied, and an answer older than that is a
+linearizability violation. Session dedup ignores a client's older writes, so the value only moves
+forward and the check never cries wolf. `stale_leader_read` falls in 15 steps (25,748 states); the
+correct build with one read and one write completes at 86,754 states, clean. `stale_round_echo`,
+the bug the sweep found, needs a leader to lead, crash, restart, lead again and be cut off, about
+28 steps: 30 million states reach depth 23 without it. That one stays a sweep finding.
+
+PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
 complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks
 through why. The lab runs the same checker in the browser up to
 400,000 states. Its joint consensus button checks the correct build with one membership change and the
@@ -487,7 +497,7 @@ but echoed round 48 with term 2 on the reply. n0 took that as an ack for every r
 after it was cut off it kept answering reads with an old value for the half second until
 CheckQuorum would have stepped it down. Lease reads, which use the same rounds, had the same hole. The fix
 is one field: a reply to an older term echoes round 0. Seed 19083 is now a regression test, along
-with a hand-driven test of the reply.
+with a hand-driven test of the reply, and the old behaviour is planted bug 23, `stale_round_echo`.
 
 ## Honest limits
 
@@ -502,11 +512,11 @@ with a hand-driven test of the reply.
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 240,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 300,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
-  timers (time is a choice, not a clock), no reads (so no leases, and `transfer_keeps_lease` and
-  `follower_read_no_wait` are out of its reach), and membership changes only as one joint
+  timers (time is a choice, not a clock), so no leases, and reads only to the leader
+  (`transfer_keeps_lease` and `follower_read_no_wait` are out of its reach), and membership changes only as one joint
   change on four nodes. VR's state space grows fast without symmetry. A clean result without
   "complete" means nothing was found in that many states.
 - **Real time is the client's view.** The real-time edges use call and return times as the clients
