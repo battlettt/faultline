@@ -165,8 +165,14 @@ improvement can be named.
   isolate-the-leader fault after shrinking); correct 0 / 5,000 with 10 to 25 expiries per run.
 - v17: wall clock steps (c86d308). ClockStep / ClockStepLeader move the wall clock only. Bug 27
   `lease_wall_clock`: 90 / 5,000 locally, seed 21 (40 faults to 3); correct 0 / 5,000.
-  Next: sweep 46594480337 and hunt 46594502495 (both c86d308) for bugs 26 and 27; mc again
-  at HEAD for b16, b17, c21, c22; site card.
+  Combined profiles (aaa4a11): combined, combined_lease, 0 / 10,000 each.
+- v18: snapshots in parts (Raft paper Figure 13). Leader sends one part per ack; follower
+  collects per (index, term), asks for part 0 on a stray middle part. New invariant: every
+  snapshot at one index holds the same state (Output::Snapshot, not in the fingerprint). Bug 28
+  `snapshot_chunks_mixed` (parts by number only): 108 / 3,000 locally, seed 1 (51 faults to 7);
+  correct 0 / 3,000 on snapshot_parts. Profile snapshot_parts snapshots every 8 entries.
+  Next: sweep 46594846597 (aaa4a11) rows for bugs 26 and 27; a sweep at HEAD for bug 28;
+  mc at HEAD for b16, b17, c21, c22; site card.
 
 ## Notes
 

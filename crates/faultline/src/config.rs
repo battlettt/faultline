@@ -49,6 +49,9 @@ pub struct RaftConfig {
     /// applied up to it, and answer from their own state (Raft dissertation, section 6.4).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follower_reads: bool,
+    /// Snapshots go to a follower in this many parts (0 or 1: whole).
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub snapshot_parts: u8,
     /// Client sessions expire after this long without a command, judged by the leader's stamps
     /// in the log (Raft dissertation, section 6.3); 0 keeps them forever.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
@@ -77,10 +80,15 @@ impl Default for RaftConfig {
             follower_reads: false,
             encode_reads: false,
             session_ttl_us: 0,
+            snapshot_parts: 0,
         }
     }
 }
 
 fn is_zero_u64(x: &u64) -> bool {
+    *x == 0
+}
+
+fn is_zero_u8(x: &u8) -> bool {
     *x == 0
 }

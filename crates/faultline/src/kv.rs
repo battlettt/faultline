@@ -204,6 +204,41 @@ impl Kv {
         }
     }
 
+    /// Part `i` of `n` of this state, for sending a snapshot in pieces: every `n`-th key from
+    /// the `i`-th, and the sessions with part 0.
+    pub fn part(&self, i: u8, n: u8) -> Kv {
+        let data = self
+            .data
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| k % n as usize == i as usize)
+            .map(|(_, (k, v))| (k.clone(), v.clone()))
+            .collect();
+        let mut out = Kv {
+            data: Arc::new(data),
+            ..Kv::default()
+        };
+        if i == 0 {
+            out.sessions = self.sessions.clone();
+            out.active = self.active.clone();
+            out.clock = self.clock;
+            out.retired = self.retired.clone();
+        }
+        out
+    }
+
+    /// Put the parts back together (part 0 first).
+    pub fn merge(parts: &[Kv]) -> Kv {
+        let mut out = parts[0].clone();
+        let data = Arc::make_mut(&mut out.data);
+        for p in &parts[1..] {
+            for (k, v) in p.data.iter() {
+                data.insert(k.clone(), v.clone());
+            }
+        }
+        out
+    }
+
     /// A key's value as a list of integers (empty when absent).
     pub fn list(&self, key: &str) -> Vec<u32> {
         self.data.get(key).map_or_else(Vec::new, |v| {
@@ -333,5 +368,27 @@ mod tests {
         // A new session (a new id) works.
         assert_eq!(kv.apply(&at(3, 1, "c", 200), true), Response::Done);
         assert_eq!(kv.read("k").as_deref(), Some("a x c"));
+    }
+
+    #[test]
+    fn a_state_split_into_parts_merges_back() {
+        let mut kv = Kv::default();
+        for (i, v) in ["a", "b", "c", "d", "e"].iter().enumerate() {
+            kv.apply(
+                &Command {
+                    client: 1,
+                    seq: i as u64 + 1,
+                    op: Op::Put {
+                        key: format!("k{i}"),
+                        value: v.to_string(),
+                    },
+                    at: 0,
+                },
+                true,
+            );
+        }
+        let parts: Vec<Kv> = (0..3).map(|i| kv.part(i, 3)).collect();
+        assert_eq!(Kv::merge(&parts), kv);
+        assert_eq!(parts[1].len(), 2);
     }
 }

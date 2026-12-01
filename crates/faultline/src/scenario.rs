@@ -257,6 +257,9 @@ pub struct Scenario {
     /// of the JSON when 0.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub session_ttl_us: u64,
+    /// Raft sends snapshots in this many parts (0: whole). Left out of the JSON when 0.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub snapshot_parts: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -335,6 +338,7 @@ impl Default for Scenario {
             follower_reads: false,
             learners: false,
             session_ttl_us: 0,
+            snapshot_parts: 0,
         }
     }
 }
@@ -349,6 +353,10 @@ impl Scenario {
             follower_reads: self.follower_reads,
             learners: self.learners,
             session_ttl_us: self.session_ttl_us,
+            snapshot_parts: self.snapshot_parts,
+            // Snapshots in parts are tested with frequent snapshots, so that a transfer is often
+            // overtaken by the next one.
+            snapshot_threshold: if self.snapshot_parts > 1 { 8 } else { 64 },
             ..RaftConfig::default()
         }
     }
@@ -397,6 +405,7 @@ impl Scenario {
             follower_reads: profile.follower_reads,
             learners: profile.learners,
             session_ttl_us: profile.session_ttl_us,
+            snapshot_parts: profile.snapshot_parts,
             ..Scenario::default()
         };
         let horizon = s.horizon_us;
@@ -827,6 +836,8 @@ pub struct FaultProfile {
     /// Wall clocks are stepped, mostly the leader's and mostly backwards, and the leader is
     /// sometimes cut off soon after.
     pub clock_steps: bool,
+    /// Raft sends snapshots in this many parts (0: whole).
+    pub snapshot_parts: u8,
 }
 
 /// Session lifetime in the `sessions` profile: shorter than a client's 1.5 s deadline, so a
@@ -869,6 +880,7 @@ impl Default for FaultProfile {
             learners: false,
             session_ttl_us: 0,
             clock_steps: false,
+            snapshot_parts: 0,
         }
     }
 }
@@ -961,6 +973,7 @@ impl FaultProfile {
                 }
                 Bug::CorruptTruncates => p.disk_modes.push(DiskMode::Corrupt),
                 Bug::SessionExpiryLocalClock => p.session_ttl_us = SESSION_TTL_US,
+                Bug::SnapshotChunksMixed => p.snapshot_parts = 3,
                 Bug::LeaseWallClock => {
                     p.clock_steps = true;
                     p.read_mode = ReadMode::Lease;
@@ -1060,6 +1073,7 @@ impl FaultProfile {
                 p.session_ttl_us = SESSION_TTL_US;
                 p.clock_steps = true;
             }
+            "snapshot_parts" => p.snapshot_parts = 3,
             "clock_steps" => {
                 p.clock_steps = true;
                 p.read_mode = ReadMode::Lease;
@@ -1086,4 +1100,8 @@ fn step_text(us: i64) -> String {
     } else {
         format!("forward {ms} ms")
     }
+}
+
+fn is_zero_u8(x: &u8) -> bool {
+    *x == 0
 }

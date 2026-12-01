@@ -64,6 +64,7 @@ impl Cluster {
                     }
                 }
                 Output::Reply(r) => self.replies.push(r),
+                Output::Snapshot { .. } => {}
             }
         }
     }

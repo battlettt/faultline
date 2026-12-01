@@ -74,6 +74,10 @@ acknowledging a snapshot). Leaders sync their own log before counting themselves
 - Snapshots: each node compacts once `applied - snapshot_index >= 64`. The snapshot holds the KV
   map, the session table and the membership config. Leaders send InstallSnapshot in one message
   when a follower is behind the snapshot. Followers ignore snapshots at or below their commit index.
+  With `snapshot_parts` set, the leader sends the snapshot in that many parts, one per ack; the
+  follower collects them per (index, term) and asks for part 0 again when a part of another
+  snapshot arrives. Every snapshot taken or installed is reported with a digest of its state, and
+  the simulator checks that all snapshots at one index agree.
 - Membership: single-server add/remove (thesis §4.1). A config takes effect when appended. The
   leader proposes a change only after committing an entry of its own term and only with no other
   change uncommitted. A removed leader steps down once the config that removes it commits. A
@@ -217,6 +221,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `corrupt_truncates` | a server that finds a damaged log entry on restart drops it and the rest, and votes at once | overwritten commit; needs the `corruption` profile |
 | `session_expiry_local_clock` | the state machine expires client sessions by the applying server's clock, not the leader's stamps in the log | stale read or lost write; needs the `sessions` profile |
 | `lease_wall_clock` | lease reads are timed on the wall clock, which a step backwards stretches | stale read; needs the `clock_steps` profile |
+| `snapshot_chunks_mixed` | a follower collects snapshot parts by number alone, so parts of two snapshots install as one | snapshot state mismatch; needs the `snapshot_parts` profile |
 | `stale_round_echo` | a reply to an older-term append echoes the request's heartbeat round, which a restarted leader counts as a quorum ack | stale read; found by the sweep in Faultline's own ReadIndex |
 | `follower_read_no_wait` | a follower answers a read as soon as it has the read index, without applying up to it | stale read; needs the `follower_reads` profile |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |

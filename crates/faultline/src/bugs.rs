@@ -95,10 +95,13 @@ pub enum Bug {
     /// wall clock backwards (an NTP correction) stretches its lease past the point where the
     /// others may elect a new leader.
     LeaseWallClock,
+    /// Snapshots in parts: the follower collects parts by number alone, not by which snapshot
+    /// they belong to, so parts of an older and a newer snapshot can be installed as one.
+    SnapshotChunksMixed,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 27] = [
+    pub const ALL: [Bug; 28] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -126,6 +129,7 @@ impl Bug {
         Bug::CorruptTruncates,
         Bug::SessionExpiryLocalClock,
         Bug::LeaseWallClock,
+        Bug::SnapshotChunksMixed,
     ];
 
     pub fn name(self) -> &'static str {
@@ -157,6 +161,7 @@ impl Bug {
             Bug::CorruptTruncates => "corrupt_truncates",
             Bug::SessionExpiryLocalClock => "session_expiry_local_clock",
             Bug::LeaseWallClock => "lease_wall_clock",
+            Bug::SnapshotChunksMixed => "snapshot_chunks_mixed",
         }
     }
 

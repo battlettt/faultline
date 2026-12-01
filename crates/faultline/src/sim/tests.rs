@@ -117,6 +117,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::CorruptTruncates, 6),
         (Bug::SessionExpiryLocalClock, 0),
         (Bug::LeaseWallClock, 21),
+        // Needs snapshots sent in parts (`snapshot_parts`).
+        (Bug::SnapshotChunksMixed, 1),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

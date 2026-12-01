@@ -53,6 +53,7 @@ impl Net {
                 match o {
                     Output::Send(e) => self.q.push_back(e),
                     Output::Reply(c) => self.replies.push(c),
+                    Output::Snapshot { .. } => {}
                     Output::Applied { index, digest, .. } => {
                         let prev = self.applied.insert((i as NodeId, index), digest);
                         assert!(prev.is_none() || prev == Some(digest));

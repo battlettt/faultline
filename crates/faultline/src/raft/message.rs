@@ -46,14 +46,21 @@ pub enum Msg {
         conflict_term: Option<Term>,
         round: u64,
     },
+    /// Part `part` of `parts` of a snapshot (one part unless `RaftConfig::snapshot_parts`).
+    /// The whole snapshot rides along by pointer; the receiver takes only its part of the state.
     Snap {
         term: Term,
         snap: Arc<Snapshot>,
         round: u64,
+        part: u8,
+        parts: u8,
     },
     SnapResp {
         term: Term,
+        /// The snapshot index now installed (0: none). With `got` above 0, nothing is installed
+        /// yet: the follower holds the first `got` parts of the snapshot at `index`.
         index: Index,
+        got: u8,
         round: u64,
     },
     /// Leadership transfer (Raft dissertation, section 3.10): the leader tells a caught-up
@@ -177,9 +184,25 @@ impl Msg {
                     format!("Nack t{term} retry from {conflict_index}")
                 }
             }
+            Msg::Snap {
+                term,
+                snap,
+                part,
+                parts,
+                ..
+            } if *parts > 1 => {
+                format!(
+                    "InstallSnapshot t{term} up to {}, part {} of {parts}",
+                    snap.index,
+                    part + 1
+                )
+            }
             Msg::Snap { term, snap, .. } => {
                 format!("InstallSnapshot t{term} up to {}", snap.index)
             }
+            Msg::SnapResp {
+                term, index, got, ..
+            } if *got > 0 => format!("Snapshot ack t{term}: {got} parts of {index}"),
             Msg::SnapResp { term, index, .. } => format!("Snapshot ack t{term} {index}"),
         }
     }

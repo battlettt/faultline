@@ -978,6 +978,12 @@ impl<R: Replica> Sim<R> {
                         self.violation.get_or_insert(v);
                     }
                 }
+                // Not part of the fingerprint: only checked.
+                Output::Snapshot { index, state } => {
+                    if let Some(v) = self.inv.snapshot(self.now, i as NodeId, index, state) {
+                        self.violation.get_or_insert(v);
+                    }
+                }
             }
         }
         self.reschedule(i);

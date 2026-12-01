@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 pub struct Invariants {
     leaders: BTreeMap<Term, NodeId>,
     applied: BTreeMap<Index, (Term, u64, NodeId)>,
+    snapshots: BTreeMap<Index, (u64, NodeId)>,
 }
 
 impl Invariants {
@@ -36,6 +37,24 @@ impl Invariants {
             at_us: now,
             detail: format!(
                 "n{n0} applied a term-{t0} entry at index {index}, n{node} applied a different term-{term} entry there"
+            ),
+        })
+    }
+
+    /// A snapshot as of `index` with state digest `state`: every one at that index must match.
+    pub fn snapshot(
+        &mut self,
+        now: u64,
+        node: NodeId,
+        index: Index,
+        state: u64,
+    ) -> Option<Violation> {
+        let (s0, n0) = *self.snapshots.entry(index).or_insert((state, node));
+        (s0 != state).then(|| Violation {
+            kind: ViolationKind::StateMachineSafety,
+            at_us: now,
+            detail: format!(
+                "n{node} holds a snapshot at index {index} whose state differs from n{n0}'s"
             ),
         })
     }

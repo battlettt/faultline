@@ -52,6 +52,12 @@ pub enum Output<M = Msg> {
         term: Term,
         digest: u64,
     },
+    /// The node took or installed a snapshot of its state machine as of `index`; `state` is a
+    /// digest of that state. Every snapshot at one index must hold the same state.
+    Snapshot {
+        index: Index,
+        state: u64,
+    },
 }
 
 /// The voters (old and new together while joint) and the joint (old, new) pair, if any.
@@ -84,6 +90,9 @@ struct Progress {
     matched: Index,
     acked_round: u64,
     last_ack: u64,
+    /// Snapshots in parts: the snapshot index being streamed, and the next part to send.
+    snap_at: Index,
+    snap_part: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -169,9 +178,21 @@ pub struct Node {
     lease_given_up: bool,
     /// Follower: reads waiting on a read index from the leader, or on applying up to it.
     follower_reads: Vec<FollowerRead>,
+    /// Follower: the pieces of a snapshot arriving in parts (volatile).
+    incoming: Option<Incoming>,
     /// How far this server's wall clock has been stepped from its monotonic clock (an NTP
     /// correction, say). Only the planted bug `lease_wall_clock` reads it.
     wall_skew: i64,
+}
+
+/// `SnapResp::got` asking the leader to send a snapshot from its first part again.
+const RESTART: u8 = u8::MAX;
+
+/// A snapshot arriving in parts: which one (index, term), and the parts so far.
+#[derive(Clone, Debug)]
+struct Incoming {
+    id: (Index, Term),
+    parts: Vec<Option<Kv>>,
 }
 
 impl Node {
@@ -220,6 +241,7 @@ impl Node {
             lease_given_up: false,
             follower_reads: Vec::new(),
             wall_skew: 0,
+            incoming: None,
         };
         n.read_back_log();
         n.refresh_config();
@@ -402,8 +424,19 @@ impl Node {
                 conflict_term,
                 round,
             ),
-            Msg::Snap { term, snap, round } => self.on_snapshot(from, term, snap, round),
-            Msg::SnapResp { term, index, round } => self.on_snapshot_resp(from, term, index, round),
+            Msg::Snap {
+                term,
+                snap,
+                round,
+                part,
+                parts,
+            } => self.on_snapshot_part(from, term, snap, round, part, parts),
+            Msg::SnapResp {
+                term,
+                index,
+                got,
+                round,
+            } => self.on_snapshot_resp(from, term, index, got, round),
         }
         self.end();
     }
@@ -637,6 +670,8 @@ impl Node {
                     matched: 0,
                     acked_round: 0,
                     last_ack: now,
+                    snap_at: 0,
+                    snap_part: 0,
                 });
             }
         }
@@ -685,6 +720,8 @@ impl Node {
                         matched: 0,
                         acked_round: 0,
                         last_ack: self.now,
+                        snap_at: 0,
+                        snap_part: 0,
                     },
                 );
                 self.send_append(n);
@@ -1045,7 +1082,25 @@ impl Node {
         let log = &self.st.cur.log;
         if next <= log.snap_index {
             let snap = self.st.cur.snapshot.clone();
-            self.send(peer, Msg::Snap { term, snap, round });
+            let parts = self.cfg.snapshot_parts.max(1);
+            // In parts, one at a time: the follower's ack of each asks for the next. A new
+            // snapshot starts again from the first part.
+            let pr = self.progress.get_mut(&peer).unwrap();
+            if pr.snap_at != snap.index || pr.snap_part >= parts {
+                pr.snap_at = snap.index;
+                pr.snap_part = 0;
+            }
+            let part = pr.snap_part;
+            self.send(
+                peer,
+                Msg::Snap {
+                    term,
+                    snap,
+                    round,
+                    part,
+                    parts,
+                },
+            );
             return;
         }
         let prev_index = next - 1;
@@ -1319,6 +1374,80 @@ impl Node {
 
     // ----- snapshots ------------------------------------------------------------------------
 
+    /// A piece of a snapshot. Pieces are collected per snapshot, named by its index and term; a
+    /// piece of another snapshot starts the collection over. Once every piece is in, the
+    /// snapshot they make up is installed. The planted bug `snapshot_chunks_mixed` keeps pieces
+    /// by number alone, so a collection can hold pieces of two snapshots.
+    fn on_snapshot_part(
+        &mut self,
+        from: NodeId,
+        term: Term,
+        snap: Arc<Snapshot>,
+        round: u64,
+        part: u8,
+        parts: u8,
+    ) {
+        if parts <= 1 || term < self.st.cur.term {
+            self.on_snapshot(from, term, snap, round);
+            return;
+        }
+        let id = (snap.index, snap.term);
+        let mixed = self.bug(Bug::SnapshotChunksMixed);
+        let fresh = match &self.incoming {
+            // The bug follows the paper's Figure 13 to the letter: a new file at offset 0, and
+            // every other piece written at its offset into whatever file is open.
+            Some(inc) if mixed => part == 0 || inc.parts.len() != parts as usize,
+            Some(inc) => inc.id != id || inc.parts.len() != parts as usize,
+            None => true,
+        };
+        if !mixed && fresh && part != 0 {
+            // A piece from the middle of a snapshot we are not collecting: ask for the start.
+            self.send(
+                from,
+                Msg::SnapResp {
+                    term,
+                    index: snap.index,
+                    got: RESTART,
+                    round,
+                },
+            );
+            return;
+        }
+        if fresh {
+            self.incoming = Some(Incoming {
+                id,
+                parts: vec![None; parts as usize],
+            });
+        }
+        let inc = self.incoming.as_mut().unwrap();
+        inc.id = id;
+        inc.parts[part as usize] = Some(snap.kv.part(part, parts));
+        let got = inc.parts.iter().take_while(|p| p.is_some()).count() as u8;
+        if got < parts {
+            self.send(
+                from,
+                Msg::SnapResp {
+                    term,
+                    index: snap.index,
+                    got,
+                    round,
+                },
+            );
+            return;
+        }
+        let pieces: Vec<Kv> = self
+            .incoming
+            .take()
+            .unwrap()
+            .parts
+            .into_iter()
+            .flatten()
+            .collect();
+        let mut whole = (*snap).clone();
+        whole.kv = Kv::merge(&pieces);
+        self.on_snapshot(from, term, Arc::new(whole), round);
+    }
+
     fn on_snapshot(&mut self, from: NodeId, term: Term, snap: Arc<Snapshot>, round: u64) {
         let cur = self.st.cur.term;
         if term < cur {
@@ -1332,6 +1461,7 @@ impl Node {
                 Msg::SnapResp {
                     term: cur,
                     index: 0,
+                    got: 0,
                     round,
                 },
             );
@@ -1341,7 +1471,15 @@ impl Node {
         let index = snap.index;
         let stale = index <= self.commit;
         if stale && !self.bug(Bug::StaleSnapshot) {
-            self.send(from, Msg::SnapResp { term, index, round });
+            self.send(
+                from,
+                Msg::SnapResp {
+                    term,
+                    index,
+                    got: 0,
+                    round,
+                },
+            );
             return;
         }
         let log = &mut self.st.cur.log;
@@ -1351,6 +1489,10 @@ impl Node {
             *log = Log::new(index, snap.term);
         }
         self.kv = snap.kv.clone();
+        self.outbox.push(Output::Snapshot {
+            index,
+            state: kv_digest(&snap.kv),
+        });
         self.st.cur.snapshot = snap;
         if stale {
             // The planted bug: rewinds the state machine and forgets acknowledged entries.
@@ -1363,17 +1505,41 @@ impl Node {
         self.split_queue.clear();
         self.refresh_config();
         self.need_sync = true;
-        self.send(from, Msg::SnapResp { term, index, round });
+        self.send(
+            from,
+            Msg::SnapResp {
+                term,
+                index,
+                got: 0,
+                round,
+            },
+        );
         self.apply();
     }
 
-    fn on_snapshot_resp(&mut self, from: NodeId, term: Term, index: Index, round: u64) {
+    fn on_snapshot_resp(&mut self, from: NodeId, term: Term, index: Index, got: u8, round: u64) {
         if term > self.st.cur.term {
             self.become_follower(term, None);
             self.reset_election();
             return;
         }
         if self.role != Role::Leader || term != self.st.cur.term {
+            return;
+        }
+        if got > 0 {
+            // A part acknowledged: send the next one if it is still the same snapshot. `RESTART`
+            // asks for the first part again.
+            if let Some(p) = self.progress.get_mut(&from) {
+                p.last_ack = self.now;
+                p.acked_round = p.acked_round.max(round);
+                if got == RESTART {
+                    p.snap_part = 0;
+                } else if p.snap_at == index {
+                    p.snap_part = got;
+                }
+            }
+            self.update_lease();
+            self.send_append(from);
             return;
         }
         let last = self.st.cur.log.last_index();
@@ -1411,6 +1577,10 @@ impl Node {
             joint,
         });
         self.st.cur.log.compact_to(index, term);
+        self.outbox.push(Output::Snapshot {
+            index,
+            state: kv_digest(&snap.kv),
+        });
         self.st.cur.snapshot = snap;
     }
 
@@ -1802,6 +1972,17 @@ pub(crate) fn put_ids(out: &mut Vec<u8>, perm: &[NodeId], ids: &[NodeId]) {
     out.extend_from_slice(&v);
 }
 
+/// A digest of a state machine's whole state.
+fn kv_digest(kv: &Kv) -> u64 {
+    let mut out = Vec::new();
+    put_kv(&mut out, kv);
+    let mut h = crate::sim::trace::Fnv::new();
+    for b in out {
+        h.u8(b);
+    }
+    h.finish()
+}
+
 pub(crate) fn put_kv(out: &mut Vec<u8>, kv: &Kv) {
     use std::hash::Hash;
     kv.hash(&mut Sink(out));
@@ -1890,6 +2071,21 @@ impl Node {
         }
         if self.transfer_campaign {
             out.push(0xFB);
+        }
+        // Only while a snapshot arrives in parts, so states without parts hash as before.
+        if let Some(inc) = &self.incoming {
+            out.push(0xF4);
+            put(out, inc.id.0);
+            put(out, inc.id.1);
+            for p in &inc.parts {
+                match p {
+                    Some(kv) => {
+                        out.push(1);
+                        put_kv(out, kv);
+                    }
+                    None => out.push(0),
+                }
+            }
         }
         // Only while repairing a damaged log, so states without corruption hash as before.
         if let Some(t) = self.st.cur.repair_term {
@@ -2029,15 +2225,30 @@ impl Envelope {
                 put(out, *conflict_index);
                 put(out, conflict_term.unwrap_or(u64::MAX));
             }
-            Msg::Snap { term, snap, .. } => {
+            Msg::Snap {
+                term,
+                snap,
+                part,
+                parts,
+                ..
+            } => {
                 out.push(4);
                 put(out, *term);
                 put_snapshot(out, perm, snap);
+                if *parts > 1 {
+                    out.push(*part);
+                    out.push(*parts);
+                }
             }
-            Msg::SnapResp { term, index, .. } => {
+            Msg::SnapResp {
+                term, index, got, ..
+            } => {
                 out.push(5);
                 put(out, *term);
                 put(out, *index);
+                if *got > 0 {
+                    out.push(*got);
+                }
             }
             Msg::PreVote {
                 term,

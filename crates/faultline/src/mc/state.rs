@@ -447,7 +447,7 @@ impl<R: Checkable> McState<R> {
                         }
                     }
                 }
-                Output::Reply(_) => {}
+                Output::Reply(_) | Output::Snapshot { .. } => {}
                 Output::Applied { index, digest, .. } => {
                     if R::CHECK_COMPLETENESS {
                         let t = self.applied_in.entry(index).or_insert(term);
