@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=43', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=44', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1379,6 +1379,7 @@ function bind() {
       case 'dup': inject({ kind: 'duplicate', ppm: 200000 }); break;
       case 'crash_leader': inject({ kind: 'crash_leader', disk: 'lose_unsynced' }); break;
       case 'isolate_leader': inject({ kind: 'isolate_leader' }); break;
+      case 'deafen_leader': inject({ kind: 'deafen_leader' }); break;
       case 'transfer_leader': inject({ kind: 'transfer_leader', pick: 0 }); break;
     }
   };
