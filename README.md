@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Twenty-six bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Twenty-seven bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -193,6 +193,17 @@ others kept and refuses that client's next write, and its data diverges. Shrinki
 single fault, one isolation of the leader. It is caught in 1,888 of 2,000 local runs, and a
 hand-driven test shows a late follower ending with `a b` where the leader has `a b c`. The
 model checker has no clocks, so sessions never expire there.
+
+**Wall clocks that jump.** Drift changes how fast a clock runs; an NTP correction steps the wall
+clock at once, by any amount, in either direction. The `clock_steps` profile steps wall clocks
+by 100 ms to 2 s, mostly the leader's and mostly backwards, and half the time cuts the leader off
+soon after. The lease is timed on the monotonic clock, which only drift moves, so the correct
+build does not notice: 0 failures in 5,000 local runs with lease reads. The planted
+`lease_wall_clock` times the lease on the wall clock. Stepped back by a second, a leader believes
+its lease a second longer; the others elect a new leader and commit a write, and the old one, cut
+off, answers a read with the old value. It is caught in 90 of 5,000 local runs; seed 21 shrinks
+from 40 faults to 3 (isolate the leader, step the new leader's clock back 1.3 s, isolate it), and
+a hand-driven test steps a leader back 2 s and cuts it off.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable

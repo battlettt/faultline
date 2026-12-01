@@ -169,6 +169,9 @@ pub struct Node {
     lease_given_up: bool,
     /// Follower: reads waiting on a read index from the leader, or on applying up to it.
     follower_reads: Vec<FollowerRead>,
+    /// How far this server's wall clock has been stepped from its monotonic clock (an NTP
+    /// correction, say). Only the planted bug `lease_wall_clock` reads it.
+    wall_skew: i64,
 }
 
 impl Node {
@@ -216,6 +219,7 @@ impl Node {
             catch_up: None,
             lease_given_up: false,
             follower_reads: Vec::new(),
+            wall_skew: 0,
         };
         n.read_back_log();
         n.refresh_config();
@@ -1017,7 +1021,8 @@ impl Node {
     fn broadcast(&mut self, new_round: bool) {
         if new_round {
             self.round += 1;
-            self.round_sent.push_back((self.round, self.now));
+            let sent = self.lease_clock();
+            self.round_sent.push_back((self.round, sent));
             if self.round_sent.len() > 256 {
                 self.round_sent.pop_front();
             }
@@ -1527,7 +1532,7 @@ impl Node {
                 let committed_in_term = self.commit >= self.term_start;
                 if self.cfg.read_mode == ReadMode::Lease
                     && committed_in_term
-                    && self.now < self.lease_until
+                    && self.lease_clock() < self.lease_until
                     && self.applied >= self.commit
                 {
                     self.lease_reads += 1;
@@ -1927,6 +1932,21 @@ impl Node {
                 put(out, r.index.unwrap_or(u64::MAX));
             }
         }
+    }
+
+    /// The clock a lease is timed on: the monotonic one. The planted bug `lease_wall_clock`
+    /// uses the wall clock, which a step backwards turns into a longer lease.
+    fn lease_clock(&self) -> u64 {
+        if self.bug(Bug::LeaseWallClock) {
+            (self.now as i64 + self.wall_skew).max(0) as u64
+        } else {
+            self.now
+        }
+    }
+
+    /// The wall clock was stepped by `us` (positive: forward).
+    pub fn clock_step(&mut self, us: i64) {
+        self.wall_skew += us;
     }
 
     /// A command's stamp: the leader's clock when sessions expire, else 0 (entries hash as

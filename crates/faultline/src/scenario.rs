@@ -86,6 +86,16 @@ pub enum Fault {
     Settle {
         down: Vec<NodeId>,
     },
+    /// Step one node's wall clock by `us` (an NTP correction; negative goes back). Monotonic
+    /// time, which drift affects, does not move.
+    ClockStep {
+        node: NodeId,
+        us: i64,
+    },
+    /// Step the wall clock of whichever node is leader with the highest term.
+    ClockStepLeader {
+        us: i64,
+    },
     /// Every message `node` sends to another server before `until_us` arrives `extra_us` later.
     /// A PCT-style priority change: one node's view of the world falls behind everyone else's.
     Stall {
@@ -132,6 +142,12 @@ impl Fault {
                 format!("delay {}-{} ms", min_us / 1000, max_us / 1000)
             }
             Fault::Drift { node, ppm } => format!("n{node} clock drift {ppm} ppm"),
+            Fault::ClockStep { node, us } => {
+                format!("step n{node}'s wall clock {}", step_text(*us))
+            }
+            Fault::ClockStepLeader { us } => {
+                format!("step the wall clock of the leader {}", step_text(*us))
+            }
             Fault::AddServer { node } => format!("add server n{node}"),
             Fault::RemoveServer { node } => format!("remove server n{node}"),
             Fault::Reconfigure { members } => format!(
@@ -505,6 +521,32 @@ impl Scenario {
                         fault: Fault::Drift { node, ppm },
                     });
                 }
+                Kind::ClockStep => {
+                    // Mostly the leader, mostly back by 100 ms to 2 s; then, half the time,
+                    // cut the leader off while its lease would still look long.
+                    let size = rng.range(100_000, 2_000_001) as i64;
+                    let us = if rng.chance_ppm(750_000) { -size } else { size };
+                    let fault = if rng.chance_ppm(750_000) {
+                        Fault::ClockStepLeader { us }
+                    } else {
+                        Fault::ClockStep {
+                            node: rng.below(nodes as u64) as NodeId,
+                            us,
+                        }
+                    };
+                    faults.push(TimedFault { at_us: t, fault });
+                    if rng.chance_ppm(500_000) {
+                        let cut = t + rng.range(1_000, 200_001);
+                        faults.push(TimedFault {
+                            at_us: cut,
+                            fault: Fault::IsolateLeader,
+                        });
+                        faults.push(TimedFault {
+                            at_us: cut + rng.range(300_000, 1_500_001),
+                            fault: Fault::Heal,
+                        });
+                    }
+                }
                 Kind::LeaderIsolate => {
                     faults.push(TimedFault {
                         at_us: t,
@@ -733,6 +775,7 @@ pub(crate) enum Kind {
     LeaderCrash,
     Rolling,
     Transfer,
+    ClockStep,
 }
 
 /// Which faults a random scenario may contain.
@@ -781,6 +824,9 @@ pub struct FaultProfile {
     pub learners: bool,
     /// Client sessions expire after this long without a command (Raft only; 0: never).
     pub session_ttl_us: u64,
+    /// Wall clocks are stepped, mostly the leader's and mostly backwards, and the leader is
+    /// sometimes cut off soon after.
+    pub clock_steps: bool,
 }
 
 /// Session lifetime in the `sessions` profile: shorter than a client's 1.5 s deadline, so a
@@ -822,6 +868,7 @@ impl Default for FaultProfile {
             aim_restart: false,
             learners: false,
             session_ttl_us: 0,
+            clock_steps: false,
         }
     }
 }
@@ -877,6 +924,7 @@ impl FaultProfile {
         add(self.crashes, Kind::LeaderCrash, 2);
         add(self.crashes, Kind::Rolling, 1);
         add(self.transfers, Kind::Transfer, 3);
+        add(self.clock_steps, Kind::ClockStep, 3);
         k
     }
 
@@ -913,6 +961,10 @@ impl FaultProfile {
                 }
                 Bug::CorruptTruncates => p.disk_modes.push(DiskMode::Corrupt),
                 Bug::SessionExpiryLocalClock => p.session_ttl_us = SESSION_TTL_US,
+                Bug::LeaseWallClock => {
+                    p.clock_steps = true;
+                    p.read_mode = ReadMode::Lease;
+                }
                 Bug::TransferKeepsLease => {
                     p.transfers = true;
                     p.aim_transfer = true;
@@ -984,6 +1036,10 @@ impl FaultProfile {
             }
             "corruption" => p.disk_modes.push(DiskMode::Corrupt),
             "sessions" => p.session_ttl_us = SESSION_TTL_US,
+            "clock_steps" => {
+                p.clock_steps = true;
+                p.read_mode = ReadMode::Lease;
+            }
             "out_of_model" => {
                 p.disk_modes = vec![DiskMode::Wipe];
                 p.read_mode = ReadMode::Lease;
@@ -997,4 +1053,13 @@ impl FaultProfile {
 
 fn is_zero_u64(x: &u64) -> bool {
     *x == 0
+}
+
+fn step_text(us: i64) -> String {
+    let ms = us.unsigned_abs() / 1_000;
+    if us < 0 {
+        format!("back {ms} ms")
+    } else {
+        format!("forward {ms} ms")
+    }
 }

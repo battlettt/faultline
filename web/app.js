@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=36', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=37', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -57,6 +57,7 @@ const BUGS = {
   learner_counts: 'Learners (dissertation section 4.2.1): a new server first catches up without a vote, and joins only once it has caught up within an election timeout. With this bug the leader counts the learner\'s copy toward a majority sized by the voters alone, so with the other voters cut off, the leader and a server that is not yet a member commit a write that a later leader then overwrites. About 6 random runs in 1,000 with membership changes catch it, and the model checker finds it in 21 steps.',
   corrupt_truncates: 'Storage faults (Alagappan et al., FAST 2018): a power loss also damages one synced log entry, which fails its checksum when the server restarts. Dropping it and everything after it is fine; carrying on as a normal voter is not, because the server may have acknowledged those entries and helped commit them. With this bug it votes at once, and with the leader gone it helps elect a server that never had a committed write. The correct server takes no part in elections until it holds an entry from a later term, which only a leader elected without it can send. About one random run in seven with damaged entries catches it, and the model checker finds it in 15 steps.',
   session_expiry_local_clock: 'Client sessions with a lifetime (dissertation section 6.3): a session that has sent nothing for 400 ms expires, and a command from it is refused, so the client opens a new session and the op stays unknown. Which sessions are gone must be judged by the leader\'s timestamps in the log, so every server decides the same. With this bug each server reads its own clock when it applies: a leader cut off for a moment, or any server catching up late, expires a session the others kept, refuses that client\'s next write, and its copy of the data diverges. Isolating the leader once is enough; nearly every random run with expiring sessions catches it.',
+  lease_wall_clock: 'Lease reads timed on the wall clock instead of the monotonic one. The wall clock can be stepped (an NTP correction): stepped back by a second, a leader believes its lease a second longer than it holds. The others time their elections on their own clocks, so they elect a new leader and commit a write while the old one, cut off, still answers reads from its lease. The correct lease is measured on the monotonic clock, which a step does not move, so the same faults do nothing to it. About one random run in fifty with clock steps catches it.',
   removed_never_campaigns: 'A liveness bug in membership changes, and the old behaviour of Faultline\'s own Raft: a server that its newest configuration removes never campaigns, even before that configuration commits. If the leader removes itself and is deposed before C(new) spreads, its longer log keeps its vote from the others, and with one more server down nobody can win. Plain random schedules never caught it in 40,000 runs; a nemesis that removes the leader and then cuts it off catches it about 3 times in 10,000; the model checker\'s progress probe finds it in 13 steps.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
@@ -64,7 +65,7 @@ const BUGS = {
 const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
-  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3], ['transfer_forces_vote', 31], ['transfer_keeps_lease', 61], ['follower_read_no_wait', 0], ['stale_round_echo', 1220], ['learner_counts', 122], ['corrupt_truncates', 6], ['session_expiry_local_clock', 0],
+  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3], ['transfer_forces_vote', 31], ['transfer_keeps_lease', 61], ['follower_read_no_wait', 0], ['stale_round_echo', 1220], ['learner_counts', 122], ['corrupt_truncates', 6], ['session_expiry_local_clock', 0], ['lease_wall_clock', 21],
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
 const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety', leader_completeness: 'Leader completeness', liveness: 'Liveness' };
@@ -94,6 +95,9 @@ function groupsText(groups, n) {
   if (rest.length) parts.push(rest.map(nodeName).join(','));
   return parts.join(' | ');
 }
+function stepText(us) {
+  return (us < 0 ? 'back ' : 'forward ') + fmtInt(Math.round(Math.abs(us) / 1000)) + ' ms';
+}
 function describeFault(f, n) {
   switch (f.kind) {
     case 'partition': return 'partition ' + groupsText(f.groups, n);
@@ -116,6 +120,8 @@ function describeFault(f, n) {
     case 'crash_leader': return 'crash the leader, ' + DISK[f.disk];
     case 'restart_all': return 'restart every node';
     case 'settle': return f.down.length ? 'faults end; ' + f.down.map(nodeName).join(', ') + ' stays down' : 'faults end, everything heals';
+    case 'clock_step': return 'step ' + nodeName(f.node) + '\'s wall clock ' + stepText(f.us);
+    case 'clock_step_leader': return 'step the leader\'s wall clock ' + stepText(f.us);
     case 'stall': return 'stall ' + nodeName(f.node) + ' +' + (f.extra_us / 1000).toFixed(0) + ' ms until ' + (f.until_us / 1e6).toFixed(2) + ' s';
     default: return f.kind;
   }

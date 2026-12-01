@@ -202,6 +202,8 @@ pub struct Sim<R: Replica> {
     down_storage: Vec<Option<R::Disk>>,
     incarnation: Vec<u64>,
     clocks: Vec<Clock>,
+    /// How far each node's wall clock has been stepped (it survives a restart, like the OS's).
+    wall_steps: Vec<i64>,
     wake_epoch: Vec<u64>,
     wake_at: Vec<u64>,
     net: Net,
@@ -292,6 +294,7 @@ impl<R: Replica> Sim<R> {
             down_storage: (0..n).map(|_| None).collect(),
             incarnation: vec![0; n],
             clocks: vec![Clock::new(); n],
+            wall_steps: vec![0; n],
             wake_epoch: vec![0; n],
             wake_at: vec![u64::MAX; n],
             net,
@@ -847,6 +850,7 @@ impl<R: Replica> Sim<R> {
                     if matches!(
                         f,
                         Fault::IsolateLeader
+                            | Fault::ClockStepLeader { .. }
                             | Fault::CrashLeader { .. }
                             | Fault::RemoveLeader
                             | Fault::TransferLeader { .. }
@@ -1484,7 +1488,11 @@ impl<R: Replica> Sim<R> {
                     self.incarnation[i] += 1;
                     let rng = self.root.fork(0x100 + i as u64).fork(self.incarnation[i]);
                     let local = self.clocks[i].local(self.now);
-                    self.nodes[i] = Some(R::boot(node, &self.cfg, st, rng, local));
+                    let mut booted = R::boot(node, &self.cfg, st, rng, local);
+                    if self.wall_steps[i] != 0 {
+                        booted.clock_step(self.wall_steps[i]);
+                    }
+                    self.nodes[i] = Some(booted);
                     self.stats.restarts += 1;
                     self.reschedule(i);
                 }
@@ -1503,6 +1511,23 @@ impl<R: Replica> Sim<R> {
             Fault::Delay { min_us, max_us } => {
                 self.net.min_delay = min_us;
                 self.net.max_delay = max_us.max(min_us);
+            }
+            Fault::ClockStep { node, us } => {
+                let i = node as usize;
+                if i < self.n {
+                    self.wall_steps[i] += us;
+                    if let Some(n) = self.nodes[i].as_mut() {
+                        n.clock_step(us);
+                    }
+                }
+            }
+            Fault::ClockStepLeader { us } => {
+                if let Some(l) = self.current_leader() {
+                    self.apply_fault(Fault::ClockStep {
+                        node: l as NodeId,
+                        us,
+                    });
+                }
             }
             Fault::Drift { node, ppm } => {
                 let i = node as usize;

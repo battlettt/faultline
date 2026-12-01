@@ -149,6 +149,9 @@ entries (`TimedFault { at, fault }`):
 `TransferLeader(pick)` (the leader hands over to another voter) and `IsolateHandedOver` (cut off
 the leader the last transfer asked to hand over).
 
+`ClockStep(node, us)` and `ClockStepLeader(us)` step a wall clock (an NTP correction); only
+the wall clock moves, not the monotonic time that timers and correct leases use.
+
 Disk modes on crash: `Clean` (process kill, page cache survives), `LoseUnsynced`,
 `TornUnsynced` (a random prefix of unsynced log appends survives), `Corrupt` (power loss, and one
 synced log entry fails its checksum on restart; the server drops it and the rest, and abstains
@@ -213,6 +216,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `learner_counts` | the leader counts a learner's copy toward a majority sized by the voters alone | overwritten commit; needs the `learners` profile |
 | `corrupt_truncates` | a server that finds a damaged log entry on restart drops it and the rest, and votes at once | overwritten commit; needs the `corruption` profile |
 | `session_expiry_local_clock` | the state machine expires client sessions by the applying server's clock, not the leader's stamps in the log | stale read or lost write; needs the `sessions` profile |
+| `lease_wall_clock` | lease reads are timed on the wall clock, which a step backwards stretches | stale read; needs the `clock_steps` profile |
 | `stale_round_echo` | a reply to an older-term append echoes the request's heartbeat round, which a restarted leader counts as a quorum ack | stale read; found by the sweep in Faultline's own ReadIndex |
 | `follower_read_no_wait` | a follower answers a read as soon as it has the read index, without applying up to it | stale read; needs the `follower_reads` profile |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |

@@ -819,3 +819,47 @@ fn a_late_follower_expires_sessions_by_the_log_not_its_clock() {
         Some("a b")
     );
 }
+
+/// A lease is timed on the monotonic clock. With `lease_wall_clock` it is timed on the wall
+/// clock: stepped back two seconds, the cut-off leader still believes its lease a second later,
+/// after the others have elected a new leader and committed a write, and serves the old value.
+#[test]
+fn a_wall_clock_step_back_does_not_stretch_the_lease() {
+    use crate::bugs::{Bug, BugSet};
+    let run = |bugs: BugSet| {
+        let cfg = RaftConfig {
+            read_mode: crate::config::ReadMode::Lease,
+            bugs,
+            ..RaftConfig::default()
+        };
+        let mut c = Cluster::with(3, cfg);
+        let l = c.elect();
+        c.put(l, 1, "a");
+        c.fire(l); // a heartbeat round: the lease is valid
+        c.nodes[l].clock_step(-2_000_000);
+        c.cut = vec![l as NodeId];
+        let z = (l + 1) % 3;
+        for _ in 0..6 {
+            if c.nodes[z].role != Role::Leader {
+                c.fire(z);
+            }
+        }
+        assert_eq!(c.nodes[z].role, Role::Leader);
+        c.put(z, 2, "b");
+        let req = ClientRequest {
+            client: 2,
+            seq: 1,
+            op: Op::Get { key: "k".into() },
+        };
+        c.nodes[l].handle_client(c.now, req);
+        c.nodes[l].take_outbox().into_iter().any(|o| {
+            matches!(o, Output::Reply(r) if matches!(&r.reply,
+                message::Reply::Ok(crate::kv::Response::Value(Some(v))) if v == "a"))
+        })
+    };
+    assert!(
+        !run(BugSet::NONE),
+        "the lease is over by the monotonic clock"
+    );
+    assert!(run(BugSet::only(Bug::LeaseWallClock)));
+}

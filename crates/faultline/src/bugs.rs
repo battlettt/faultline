@@ -91,10 +91,14 @@ pub enum Bug {
     /// the leader's stamps in the log. Servers disagree on which sessions are gone, so one
     /// applies a client's next command and another refuses it: the replicas diverge.
     SessionExpiryLocalClock,
+    /// Lease reads timed on the wall clock instead of the monotonic one. A step of the leader's
+    /// wall clock backwards (an NTP correction) stretches its lease past the point where the
+    /// others may elect a new leader.
+    LeaseWallClock,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 26] = [
+    pub const ALL: [Bug; 27] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -121,6 +125,7 @@ impl Bug {
         Bug::LearnerCounts,
         Bug::CorruptTruncates,
         Bug::SessionExpiryLocalClock,
+        Bug::LeaseWallClock,
     ];
 
     pub fn name(self) -> &'static str {
@@ -151,6 +156,7 @@ impl Bug {
             Bug::LearnerCounts => "learner_counts",
             Bug::CorruptTruncates => "corrupt_truncates",
             Bug::SessionExpiryLocalClock => "session_expiry_local_clock",
+            Bug::LeaseWallClock => "lease_wall_clock",
         }
     }
 

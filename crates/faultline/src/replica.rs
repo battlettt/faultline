@@ -62,6 +62,8 @@ pub trait Replica: Sized {
     fn last_index(&self) -> Index;
     fn snap_index(&self) -> Index;
     fn members(&self) -> &[NodeId];
+    /// The wall clock was stepped by `us` (positive: forward). Most protocols ignore it.
+    fn clock_step(&mut self, _us: i64) {}
     /// A leader's server that is catching up as a learner before it joins, if any.
     fn learner(&self) -> Option<NodeId> {
         None
@@ -160,6 +162,9 @@ impl Replica for Node {
     }
     fn learner(&self) -> Option<NodeId> {
         Node::learner(self)
+    }
+    fn clock_step(&mut self, us: i64) {
+        Node::clock_step(self, us)
     }
     fn quorum_sets(&self) -> Vec<Vec<NodeId>> {
         match &self.joint {

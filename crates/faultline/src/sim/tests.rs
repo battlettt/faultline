@@ -116,6 +116,7 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::LearnerCounts, 122),
         (Bug::CorruptTruncates, 6),
         (Bug::SessionExpiryLocalClock, 0),
+        (Bug::LeaseWallClock, 21),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {
