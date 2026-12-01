@@ -1,5 +1,5 @@
 {
- "commit": "f8c73f077bbbc52d7f70969c3e17be1915900575",
+ "commit": "e970ff442f1a38f05dc7733def270e6d446dfe03",
  "date": "2026-12-01",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
@@ -45,7 +45,7 @@
     },
     "widest": 3386
    },
-   "seconds": 0.020427848,
+   "seconds": 0.024058394,
    "threads": 4
   },
   {
@@ -83,7 +83,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000371748,
+   "seconds": 0.000418687,
    "threads": 4
   },
   {
@@ -122,7 +122,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000274542,
+   "seconds": 0.000354177,
    "threads": 4
   },
   {
@@ -146,7 +146,7 @@
     "reconfigs": 1,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 37,
+   "peak_rss_mb": 39,
    "report": {
     "complete": true,
     "depth": 13,
@@ -174,7 +174,7 @@
     },
     "widest": 11119
    },
-   "seconds": 0.114282368,
+   "seconds": 0.131268311,
    "threads": 4
   },
   {
@@ -196,7 +196,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 136,
+   "peak_rss_mb": 146,
    "report": {
     "complete": true,
     "depth": 18,
@@ -229,7 +229,116 @@
     },
     "widest": 36311
    },
-   "seconds": 0.81416409,
+   "seconds": 1.247071803,
+   "threads": 4
+  },
+  {
+   "bug": "stale_leader_read",
+   "config": {
+    "bugs": [
+     "stale_leader_read"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_round": 3,
+    "max_states": 2000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 1,
+    "reads": 1,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 50,
+   "report": {
+    "complete": true,
+    "depth": 15,
+    "pruned": 27721,
+    "states": 21672,
+    "transitions": 81550,
+    "violation": {
+     "detail": "n1 answered read 1 with nothing, but v1 was applied before the read began",
+     "kind": "linearizability",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n0 to n2: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n1: Append t1 [1..1] commit 0",
+      "deliver n1 to n0: Ack t1 match 1",
+      "deliver n2 to n0: Vote t1 granted",
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n1: Append t1 [2..2] commit 1",
+      "deliver n1 to n0: Ack t1 match 2",
+      "n1 times out and campaigns for term 2",
+      "deliver n1 to n0: RequestVote t2 last 2@t1",
+      "deliver n1 to n2: RequestVote t2 last 2@t1",
+      "deliver n2 to n1: Vote t2 granted",
+      "a client sends get k to n1"
+     ]
+    },
+    "widest": 13211
+   },
+   "seconds": 0.169154608,
+   "threads": 4
+  },
+  {
+   "bug": "follower_read_no_wait",
+   "config": {
+    "bugs": [
+     "follower_read_no_wait"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "follower_reads": true,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_round": 3,
+    "max_states": 2000000,
+    "max_term": 1,
+    "nodes": 3,
+    "proposals": 1,
+    "reads": 1,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 9,
+   "report": {
+    "complete": true,
+    "depth": 17,
+    "pruned": 3725,
+    "states": 2780,
+    "transitions": 9345,
+    "violation": {
+     "detail": "n1 answered read 1 with nothing, but v1 was applied before the read began",
+     "kind": "linearizability",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n0 to n2: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n1: Append t1 [1..1] commit 0",
+      "deliver n0 to n2: Append t1 [1..1] commit 0",
+      "deliver n1 to n0: Ack t1 match 1",
+      "deliver n2 to n0: Vote t1 granted",
+      "deliver n2 to n0: Ack t1 match 1",
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n1: Append t1 [2..2] commit 1",
+      "deliver n1 to n0: Ack t1 match 2",
+      "a client sends get k to n1",
+      "deliver n1 to n0: ReadIndex t1 for c1",
+      "deliver n0 to n2: InstallSnapshot t1 up to 2",
+      "deliver n2 to n0: Snapshot ack t1 2",
+      "deliver n0 to n1: ReadIndex t1 for c1: 2"
+     ]
+    },
+    "widest": 1287
+   },
+   "seconds": 0.017118353,
    "threads": 4
   },
   {
@@ -250,7 +359,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 90,
+   "peak_rss_mb": 94,
    "report": {
     "complete": true,
     "depth": 13,
@@ -278,7 +387,7 @@
     },
     "widest": 31949
    },
-   "seconds": 0.299868617,
+   "seconds": 0.369064958,
    "threads": 4
   },
   {
@@ -299,7 +408,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 173,
+   "peak_rss_mb": 178,
    "report": {
     "complete": true,
     "depth": 42,
@@ -356,7 +465,7 @@
     },
     "widest": 36731
    },
-   "seconds": 3.8834537620000003,
+   "seconds": 5.157297151,
    "threads": 4
   },
   {
@@ -377,7 +486,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 221,
+   "peak_rss_mb": 219,
    "report": {
     "complete": true,
     "depth": 24,
@@ -416,7 +525,7 @@
     },
     "widest": 36633
    },
-   "seconds": 13.630994568,
+   "seconds": 17.575088816,
    "threads": 4
   },
   {
@@ -438,7 +547,7 @@
     "proposals": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 5,
+   "peak_rss_mb": 6,
    "report": {
     "complete": true,
     "depth": 8,
@@ -461,7 +570,7 @@
     },
     "widest": 451
    },
-   "seconds": 0.004936694,
+   "seconds": 0.005883789,
    "threads": 4
   },
   {
@@ -483,7 +592,7 @@
     "proposals": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 96,
+   "peak_rss_mb": 99,
    "report": {
     "complete": true,
     "depth": 13,
@@ -511,7 +620,7 @@
     },
     "widest": 33165
    },
-   "seconds": 0.683891082,
+   "seconds": 0.810977856,
    "threads": 4
   },
   {
@@ -554,7 +663,7 @@
     },
     "widest": 1071
    },
-   "seconds": 0.006078668,
+   "seconds": 0.007208839,
    "threads": 4
   },
   {
@@ -576,7 +685,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 204,
+   "peak_rss_mb": 206,
    "report": {
     "complete": true,
     "depth": 20,
@@ -611,7 +720,7 @@
     },
     "widest": 34014
    },
-   "seconds": 6.163247045,
+   "seconds": 7.409434671,
    "threads": 4
   },
   {
@@ -635,7 +744,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 21,
+   "peak_rss_mb": 22,
    "report": {
     "complete": true,
     "depth": 14,
@@ -664,7 +773,7 @@
     },
     "widest": 3610
    },
-   "seconds": 0.036393267,
+   "seconds": 0.043939,
    "threads": 4
   }
  ],
@@ -685,7 +794,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1983,
+   "peak_rss_mb": 1988,
    "report": {
     "complete": false,
     "depth": 25,
@@ -695,7 +804,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 196.315602053,
+   "seconds": 244.424886826,
    "threads": 4
   },
   {
@@ -717,7 +826,7 @@
     "reconfigs": 1,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1966,
+   "peak_rss_mb": 1968,
    "report": {
     "complete": false,
     "depth": 21,
@@ -727,7 +836,7 @@
     "violation": null,
     "widest": 32377
    },
-   "seconds": 301.840862966,
+   "seconds": 352.235266865,
    "threads": 4
   },
   {
@@ -748,7 +857,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 602,
+   "peak_rss_mb": 612,
    "report": {
     "complete": true,
     "depth": 51,
@@ -758,7 +867,7 @@
     "violation": null,
     "widest": 39197
    },
-   "seconds": 65.419116732,
+   "seconds": 75.346119385,
    "threads": 4
   },
   {
@@ -781,7 +890,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 227,
+   "peak_rss_mb": 232,
    "report": {
     "complete": true,
     "depth": 64,
@@ -791,7 +900,7 @@
     "violation": null,
     "widest": 38420
    },
-   "seconds": 29.37858578,
+   "seconds": 34.996043471,
    "threads": 4
   },
   {
@@ -813,7 +922,7 @@
     "reconfigs": 1,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 586,
+   "peak_rss_mb": 574,
    "report": {
     "complete": true,
     "depth": 49,
@@ -823,7 +932,7 @@
     "violation": null,
     "widest": 32833
    },
-   "seconds": 68.929952146,
+   "seconds": 71.667405894,
    "threads": 4
   },
   {
@@ -843,7 +952,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 1086,
+   "peak_rss_mb": 1090,
    "report": {
     "complete": true,
     "depth": 63,
@@ -853,7 +962,7 @@
     "violation": null,
     "widest": 36343
    },
-   "seconds": 129.184749344,
+   "seconds": 169.779774889,
    "threads": 4
   },
   {
@@ -873,7 +982,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 1980,
+   "peak_rss_mb": 1983,
    "report": {
     "complete": false,
     "depth": 27,
@@ -883,7 +992,7 @@
     "violation": null,
     "widest": 31247
    },
-   "seconds": 208.711185632,
+   "seconds": 259.795003609,
    "threads": 4
   },
   {
@@ -904,7 +1013,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 1080,
+   "peak_rss_mb": 1088,
    "report": {
     "complete": true,
     "depth": 67,
@@ -914,7 +1023,7 @@
     "violation": null,
     "widest": 33841
    },
-   "seconds": 156.840487989,
+   "seconds": 219.732289594,
    "threads": 4
   },
   {
@@ -936,7 +1045,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 381,
+   "peak_rss_mb": 370,
    "report": {
     "complete": true,
     "depth": 62,
@@ -946,7 +1055,69 @@
     "violation": null,
     "widest": 34774
    },
-   "seconds": 45.412042067,
+   "seconds": 66.021169585,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_round": 3,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 1,
+    "reads": 1,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 1097,
+   "report": {
+    "complete": true,
+    "depth": 58,
+    "pruned": 9265185,
+    "states": 18001697,
+    "transitions": 69652157,
+    "violation": null,
+    "widest": 33636
+   },
+   "seconds": 183.469465231,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_round": 3,
+    "max_states": 40000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 1,
+    "reads": 1,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 1976,
+   "report": {
+    "complete": false,
+    "depth": 24,
+    "pruned": 53014453,
+    "states": 40000001,
+    "transitions": 162058163,
+    "violation": null,
+    "widest": 32711
+   },
+   "seconds": 230.038258846,
    "threads": 4
   },
   {
@@ -965,7 +1136,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1100,
+   "peak_rss_mb": 1101,
    "report": {
     "complete": true,
     "depth": 75,
@@ -975,7 +1146,39 @@
     "violation": null,
     "widest": 36914
    },
-   "seconds": 105.146165478,
+   "seconds": 145.416506814,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "follower_reads": true,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_round": 3,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 1,
+    "reads": 1,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 2018,
+   "report": {
+    "complete": false,
+    "depth": 42,
+    "pruned": 24747622,
+    "states": 40000001,
+    "transitions": 159198376,
+    "violation": null,
+    "widest": 33770
+   },
+   "seconds": 378.209051345,
    "threads": 4
   },
   {
@@ -994,7 +1197,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2004,
+   "peak_rss_mb": 2003,
    "report": {
     "complete": false,
     "depth": 31,
@@ -1004,7 +1207,7 @@
     "violation": null,
     "widest": 36633
    },
-   "seconds": 186.755791098,
+   "seconds": 253.530006273,
    "threads": 4
   },
   {
@@ -1024,7 +1227,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1996,
+   "peak_rss_mb": 2000,
    "report": {
     "complete": false,
     "depth": 30,
@@ -1034,7 +1237,7 @@
     "violation": null,
     "widest": 37842
    },
-   "seconds": 221.816049967,
+   "seconds": 283.37514513,
    "threads": 4
   },
   {
@@ -1054,7 +1257,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1058,
+   "peak_rss_mb": 1060,
    "report": {
     "complete": true,
     "depth": 48,
@@ -1064,7 +1267,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 101.846915909,
+   "seconds": 122.228982558,
    "threads": 4
   },
   {
@@ -1084,7 +1287,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1967,
+   "peak_rss_mb": 1970,
    "report": {
     "complete": false,
     "depth": 39,
@@ -1094,7 +1297,7 @@
     "violation": null,
     "widest": 34014
    },
-   "seconds": 181.061772484,
+   "seconds": 217.448091984,
    "threads": 4
   },
   {
@@ -1116,7 +1319,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 271,
+   "peak_rss_mb": 273,
    "report": {
     "complete": true,
     "depth": 64,
@@ -1126,7 +1329,7 @@
     "violation": null,
     "widest": 35541
    },
-   "seconds": 16.545913221,
+   "seconds": 22.799643983,
    "threads": 4
   },
   {
@@ -1146,7 +1349,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1983,
+   "peak_rss_mb": 1990,
    "report": {
     "complete": false,
     "depth": 25,
@@ -1156,7 +1359,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 290.127573108,
+   "seconds": 349.449240294,
    "threads": 4
   },
   {
@@ -1177,7 +1380,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1058,
+   "peak_rss_mb": 1059,
    "report": {
     "complete": true,
     "depth": 48,
@@ -1187,7 +1390,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 138.090946707,
+   "seconds": 166.678538285,
    "threads": 4
   }
  ]
