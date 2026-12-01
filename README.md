@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Twenty-four bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Twenty-five bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -49,6 +49,7 @@ rest of the nemesis.
 | `transfer_keeps_lease` | 338 / 20,000 (1.7%) | linearizability | 61 | 39 to 13 |
 | `follower_read_no_wait` | 860 / 20,000 (4.3%) | linearizability | 0 | 37 to 4 |
 | `stale_round_echo` | 6 / 20,000 (0.03%) | linearizability | 1220 | 45 to 23 |
+| `learner_counts` | 152 / 20,000 (0.76%) | state machine safety | 122 | 33 to 4 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -57,10 +58,10 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 320,000 runs** (20,000 seeds on each of the mixed,
+**The correct build: 0 violations in 340,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
 liveness with PreVote, joint consensus liveness with and without PreVote, leadership transfer,
-transfer with lease reads, follower reads, leader restart, and VR liveness profiles), 0 unknown verdicts. The
+transfer with lease reads, follower reads, leader restart, learners, and VR liveness profiles), 0 unknown verdicts. The
 first run of the new transfer profiles failed once, and that failure was a real stale read in
 ReadIndex (see "The sweep found a stale read in my ReadIndex" below).
 Getting there took real fixes: the VR bug in "The sweep found a bug in my VR" below, and in v11 a
@@ -154,12 +155,27 @@ profile runs the membership nemesis with the switch on: 0 failures in 2,000 loca
 more completed client operations than plain single-server changes on the same seeds, a smaller
 gain than I expected, because the nemesis rarely adds a server that is far behind. The planted
 `learner_counts` counts the learner's copy toward a majority sized by the voters alone; with the
-other voters cut off, the leader and a non-member commit a write a later leader overwrites (19 of
-3,000 local runs, seed 122, and a hand-driven test). The model checker, given one learner
+other voters cut off, the leader and a non-member commit a write a later leader overwrites (152 of
+20,000 runs on Actions, seed 122, and a hand-driven test). The model checker, given one learner
 catch-up on four nodes, finds it in 21 steps (377,095 states): the old leader takes a write,
 the other two voters elect a new leader that puts its no-op at the same index, and the learner's
 single ack lets the old leader commit and apply its write there. The correct build at that bound
 completes at 11,292,457 states, clean.
+
+**Damaged log entries** (after Alagappan et al., "Protocol-Aware Recovery for Consensus-Based
+Storage", FAST 2018). The `corruption` profile adds a fifth crash mode: a power loss that also
+damages one synced log entry, so it fails its checksum when the server restarts. The server drops
+that entry and everything after it, which on its own is the usual fix and is not safe: it may have
+acknowledged those entries and helped commit them. If it then votes, two servers that both lack a
+committed write can elect a leader. So a server that found damage takes no part in elections (no
+votes, no pre-votes, no campaigns, no `TimeoutNow`) until its log holds an entry from a term above
+the one it was in. Only a leader elected without it can send such an entry, and by Leader
+Completeness that leader holds every entry committed before. The repair term is stored with the
+term and vote, which are checksummed apart from the log. The price is availability: with two of
+three servers damaged at once, nobody can be elected again. The cluster stays safe and stops. The
+planted `corrupt_truncates` drops the entries and votes at once: 312 of 2,000 local runs (seed 6)
+and a hand-driven test where the follower that helped commit a write loses it and the third server
+asks for its vote. The correct build: 0 failures in 5,000 local runs.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
@@ -172,8 +188,8 @@ not shift the randomness of anything else. A binary heap ordered by (time, seque
 is folded into an FNV-1a fingerprint.
 
 Faults: partitions (including bridge partitions where one node sees both sides), message loss,
-delay, reordering and duplication, crashes with four disk modes (process only, power loss of
-unsynced writes, torn write, disk wipe), restarts, per-node clock drift, membership changes,
+delay, reordering and duplication, crashes with five disk modes (process only, power loss of
+unsynced writes, torn write, power loss that also damages a synced log entry, disk wipe), restarts, per-node clock drift, membership changes,
 leader-targeted crashes and isolations, rolling restarts.
 
 **Same seed, same run, byte for byte.** CI builds the native binary and the WebAssembly module on
@@ -547,12 +563,12 @@ the plain rate, and the correct build passes all 20,000.
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 320,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 340,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
-  timers (time is a choice, not a clock), so no leases, and reads only to the leader
-  (`transfer_keeps_lease` and `follower_read_no_wait` are out of its reach), and membership changes only as one joint
-  change on four nodes. VR's state space grows fast without symmetry. A clean result without
+  timers (time is a choice, not a clock), so no leases (`transfer_keeps_lease` is out of its
+  reach), reads only with heartbeat rounds bounded, and membership changes only as one joint
+  change or one learner catch-up on four nodes. VR's state space grows fast without symmetry. A clean result without
   "complete" means nothing was found in that many states.
 - **Real time is the client's view.** The real-time edges use call and return times as the clients
   saw them, which in the simulator are exact; a real deployment would need clock bounds.
