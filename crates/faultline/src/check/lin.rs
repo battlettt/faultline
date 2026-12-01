@@ -8,6 +8,10 @@
 //! Ops that never returned get a return time of infinity: they may be linearized at any point
 //! after their call, including "after everything", which is the same as never taking effect.
 //! Reads that never returned have no effect and no observation, so they are dropped.
+//! Writes that never returned and whose value no read on their key ever saw are dropped too:
+//! any order that has one take effect can leave it out instead, since nothing after it read it
+//! (a put was overwritten first, an append would have shown in every later read). They are
+//! exactly what blows the search up, since each may sit anywhere after its call.
 
 use super::history::{HOp, History, OpKind};
 use serde::{Deserialize, Serialize};
@@ -48,8 +52,27 @@ pub struct LinReport {
 pub fn check(history: &History, budget: u64) -> LinReport {
     let mut by_key: Vec<(String, Vec<&HOp>)> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
+    // Every value any read saw, per key: whole values and the space-separated parts of an
+    // appended list (written values never contain spaces).
+    let mut seen: HashSet<(&str, &str)> = HashSet::new();
+    for op in &history.ops {
+        if let (OpKind::Get, Some(Some(out))) = (op.kind, &op.output) {
+            for part in out.split(' ') {
+                seen.insert((op.key.as_str(), part));
+            }
+        }
+    }
     for op in &history.ops {
         if op.kind == OpKind::Get && op.ret.is_none() {
+            continue;
+        }
+        if op.ret.is_none()
+            && matches!(op.kind, OpKind::Put | OpKind::Append)
+            && op
+                .value
+                .as_deref()
+                .is_some_and(|v| !seen.contains(&(op.key.as_str(), v)))
+        {
             continue;
         }
         let k = *index.entry(op.key.as_str()).or_insert_with(|| {

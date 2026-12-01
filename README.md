@@ -289,6 +289,10 @@ The lab's Replay button does the same check in your browser.
   a brute-force checker on 3,000 random histories.
 - **Unknown is not pass.** The search has a step budget. If it runs out, the verdict is `unknown`,
   and CI fails the correct-build sweep on any non-pass.
+- **Writes nobody saw are dropped.** A Put or Append that never returned, whose value appears in
+  no read of its key, can be placed last or never, so it cannot make a history illegal. The checker
+  drops it before the search. One combined-profile history (seed 10426) ran out of budget at four
+  million steps with those writes in; without them it passes in 192.
 - **Liveness.** Safety says nothing bad happens; a cluster that never answers again is safe. The
   `liveness` profile runs the usual 10 seconds of faults and then a `Settle`: the network heals,
   loss, delay, stalls and drift reset, and every crashed server restarts except up to a minority,
@@ -667,8 +671,9 @@ v1 fingerprints still hold, so this profile turns it on, and seed 7 is a test bo
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 460,000
-  correct-build runs above came back unknown, but a longer history could.
+- **The checker can say unknown.** The budget keeps the browser responsive. One correct-build
+  run did come back unknown, before writes no read saw were dropped (see above); a longer history
+  could still do it.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), so no leases, session expiry or clock steps
   (`transfer_keeps_lease`, `session_expiry_local_clock` and `lease_wall_clock` are out of its

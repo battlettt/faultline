@@ -190,6 +190,10 @@ rule: keep going; never stop at "done" while an improvement can be named.
   0 / 1,000 (26 out of model: a deaf node counts as down after the settle). Bug 29 in VR 494 / 500.
   Sweep 46644502272 (28dbd33): 1 unknown in combined (checker budget), no failure; finding the
   seed. Next: fold mc 46640815016; sweep again; site card.
+- v21: the unknown was combined seed 10426: indeterminate Puts/Appends kept the search above 4M
+  steps. Checker now drops an indeterminate write whose value no read of its key ever shows (it
+  can always be placed "never"); the seed passes in 192 steps, catch rates unchanged
+  (stale_leader_read 418 / 1,500, lease_from_ack 256 / 1,500). Sweep re-dispatched at HEAD.
 
 ## Notes
 

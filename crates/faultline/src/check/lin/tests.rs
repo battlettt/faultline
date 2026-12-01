@@ -112,6 +112,28 @@ fn duplicated_append_is_rejected() {
     assert!(matches!(r, LinResult::Violation(_)));
 }
 
+/// A write that never returned and that no read saw is left out: it might as well never have
+/// taken effect. Without the pruning these 30 unknown appends would cost the search millions of
+/// steps.
+#[test]
+fn unobserved_unknown_writes_are_pruned() {
+    let mut ops = vec![app(100, "a", 0, Some(10))];
+    for i in 0..30 {
+        ops.push(app(i, &format!("x{i}"), 5, None));
+        ops.push(put(200 + i, &format!("p{i}"), 5, None));
+    }
+    ops.push(get(99, Some("a"), 20, 30));
+    let r = check(
+        &History {
+            ops,
+            txns: Vec::new(),
+        },
+        1_000,
+    );
+    assert_eq!(r.result, LinResult::Ok);
+    assert!(r.steps < 100, "{}", r.steps);
+}
+
 #[test]
 fn keys_are_checked_independently() {
     let mut y = put(2, "q", 0, Some(5));
@@ -126,7 +148,11 @@ fn budget_exhaustion_is_unknown_not_ok() {
     for i in 0..40 {
         ops.push(app(i, &format!("v{i}"), 0, None));
     }
-    ops.push(get(99, Some("nope"), 1, 2_000));
+    // The read saw every value (so none is pruned as unobserved), in an order no interleaving
+    // can produce: the search has to try orders until the budget runs out.
+    let seen: Vec<String> = (0..40).rev().map(|i| format!("v{i}")).collect();
+    let seen = format!("{} nope", seen.join(" "));
+    ops.push(get(99, Some(&seen), 1, 2_000));
     let r = check(
         &History {
             ops,
