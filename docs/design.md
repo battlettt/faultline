@@ -226,6 +226,19 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `follower_read_no_wait` | a follower answers a read as soon as it has the read index, without applying up to it | stale read; needs the `follower_reads` profile |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
 
+A bug that was tried and dropped: a follower that acknowledges an append up to the end of its own
+log, not up to the last entry the append checked, with a leader that takes the ack as given (the
+paper's Figure 2 sets `matchIndex` from the reply without a bound). The follower's log past that
+point can hold entries from an older term, so the leader would count copies it does not have. It
+never fired: 0 in 3,000 random runs, 0 in 2,000 each with appends cut to 1, 2, 4 and 8 entries, and
+the model checker explored all 1,592,031 states at term 3 with two proposals and 5 million more
+with three. The reason is structural. A new leader appends its no-op before its first append, so
+the first append that succeeds starts at the highest index both logs agree on, and its first entry
+is the first one they disagree on; the follower truncates there, and nothing stale is left past
+the ack. Conflict hints jump to that boundary exactly, so a batch limit does not stop short of it.
+The leader in Faultline also caps a `matchIndex` at its own last index, a second guard. A planted
+bug that cannot fire proves nothing, so it is not in the list.
+
 ## Shrinking
 
 A scenario is `(seed, cluster size, bug, read mode, workload, fault schedule, horizon)`. The
