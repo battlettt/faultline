@@ -14,8 +14,11 @@
 //!   an older ballot that was never chosen.
 //! - So a follower learns that a slot is chosen only when it holds that slot's value in the
 //!   ballot of the leader that says so (or in any later one). Holding *a* value is not enough.
-//! - The promised ballot and the accepted slots are synced before every reply; what is chosen is
-//!   not stored, and a restarted replica learns it again from the leader.
+//! - The promised ballot and the accepted slots are synced before every reply. Applied slots are
+//!   compacted into a snapshot of the state machine, which is synced too; past it, what is
+//!   chosen is not stored, and a restarted replica learns it again from the leader. A Promise
+//!   from an acceptor that compacted slots the candidate lacks carries its snapshot, and a leader
+//!   sends its snapshot to an acceptor that needs a compacted slot.
 //! - Reads go through the log like writes.
 
 pub mod message;
@@ -26,11 +29,11 @@ use crate::kv::{Command, Kv};
 use crate::raft::log::{Entry, EntryData};
 use crate::raft::message::{ClientReply, ClientRequest, Envelope, Reply};
 use crate::raft::storage::DiskMode;
-use crate::raft::{put, put_kv, Output, Role};
+use crate::raft::{kv_digest, put, put_kv, Output, Role};
 use crate::replica::Replica;
 use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
-pub use message::{Msg, PaxosLog, Slot};
+pub use message::{Msg, PaxosLog, Slot, SnapKv};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -47,6 +50,8 @@ pub enum Status {
 pub struct PaxosDisk {
     members: Vec<NodeId>,
     promised: u64,
+    snap: u64,
+    snap_kv: Arc<Kv>,
     log: PaxosLog,
     syncs: u64,
 }
@@ -63,6 +68,10 @@ pub struct PaxosReplica {
     pub status: Status,
     /// Heard an Accept from the owner of `promised`.
     pub leader_known: bool,
+    /// Every slot up to here is chosen, applied and compacted into `snap_kv`.
+    pub snap: u64,
+    snap_kv: Arc<Kv>,
+    /// Slots `snap + 1` on.
     pub log: PaxosLog,
     /// Every slot up to here is chosen, and this replica holds its chosen value.
     pub commit: u64,
@@ -70,7 +79,7 @@ pub struct PaxosReplica {
     pub kv: Kv,
     /// Candidate: phase 1 covers slots from here on; the promises so far.
     from: u64,
-    promises: BTreeMap<NodeId, Vec<Slot>>,
+    promises: BTreeMap<NodeId, (SnapKv, Vec<Slot>)>,
     /// Leader: the highest slot each acceptor holds in this ballot, and the next slot to send.
     acked: BTreeMap<NodeId, u64>,
     sent: BTreeMap<NodeId, u64>,
@@ -111,8 +120,14 @@ impl PaxosReplica {
         b
     }
 
-    fn len(&self) -> u64 {
-        self.log.len() as u64
+    /// The highest slot this replica holds.
+    fn last(&self) -> u64 {
+        self.snap + self.log.len() as u64
+    }
+
+    /// Slot `s`, which must lie in `snap + 1 ..= last()`.
+    fn slot(&self, s: u64) -> &Slot {
+        &self.log[(s - self.snap - 1) as usize]
     }
 
     fn send(&mut self, to: NodeId, msg: Msg) {
@@ -154,28 +169,67 @@ impl PaxosReplica {
 
     /// The longest prefix in which every slot is known chosen here or was accepted in `ballot`.
     fn upto(&self, ballot: u64) -> u64 {
-        let mut u = self.commit.min(self.len());
-        while u < self.len() && self.log[u as usize].ballot == ballot {
+        let mut u = self.commit.min(self.last());
+        while u < self.last() && self.slot(u + 1).ballot == ballot {
             u += 1;
         }
         u
     }
 
+    /// The slots from `from` on, or from just past the snapshot if that is later.
     fn tail(&self, from: u64) -> Vec<Slot> {
-        let start = (from.max(1) - 1) as usize;
+        let start = (from.max(self.snap + 1) - self.snap - 1) as usize;
         self.log
             .get(start..)
             .map(<[Slot]>::to_vec)
             .unwrap_or_default()
     }
 
+    /// Compact applied slots once enough of them sit above the snapshot.
+    fn maybe_compact(&mut self) {
+        let t = self.cfg.snapshot_threshold;
+        if t == 0 || self.applied < self.snap + t {
+            return;
+        }
+        let k = (self.applied - self.snap) as usize;
+        Arc::make_mut(&mut self.log).drain(..k);
+        self.snap = self.applied;
+        self.snap_kv = Arc::new(self.kv.clone());
+        self.sync();
+        self.outbox.push(Output::Snapshot {
+            index: self.snap,
+            state: kv_digest(&self.kv),
+        });
+    }
+
+    /// Adopt a snapshot of chosen slots up to `index`, if it is ahead of what is known chosen
+    /// here. Slots past it stay: each is its own instance.
+    fn install(&mut self, index: u64, kv: Arc<Kv>) {
+        if index <= self.commit {
+            return;
+        }
+        let drop = (index.min(self.last()) - self.snap) as usize;
+        Arc::make_mut(&mut self.log).drain(..drop);
+        self.snap = index;
+        self.kv = (*kv).clone();
+        self.snap_kv = kv;
+        self.commit = index;
+        self.applied = index;
+        self.pending.retain(|&s, _| s > index);
+        self.sync();
+        self.outbox.push(Output::Snapshot {
+            index,
+            state: kv_digest(&self.kv),
+        });
+    }
+
     // ----- execution ------------------------------------------------------------------------
 
     fn execute(&mut self) {
         let dedup = !self.cfg.bugs.has(Bug::NoDedup);
-        while self.applied < self.commit.min(self.len()) {
+        while self.applied < self.commit.min(self.last()) {
             let s = self.applied + 1;
-            let e = self.log[(s - 1) as usize].entry.clone();
+            let e = self.slot(s).entry.clone();
             self.applied = s;
             if let EntryData::Cmd(c) = &e.data {
                 let resp = self.kv.apply(c, dedup);
@@ -191,6 +245,7 @@ impl PaxosReplica {
                 digest: e.digest(),
             });
         }
+        self.maybe_compact();
     }
 
     /// A higher ballot exists: follow it.
@@ -222,7 +277,7 @@ impl PaxosReplica {
         self.from = self.commit + 1;
         self.promises.clear();
         let mine = self.tail(self.from);
-        self.promises.insert(self.id, mine);
+        self.promises.insert(self.id, (None, mine));
         self.reset_timer();
         let from = self.from;
         for m in self.others() {
@@ -255,22 +310,31 @@ impl PaxosReplica {
         if ballot > self.promised {
             self.step_down(ballot);
         }
+        let snap = (self.snap >= from).then(|| (self.snap, self.snap_kv.clone()));
         let accepted = self.tail(from);
         self.send(
             from_node,
             Msg::Promise {
                 ballot,
                 from,
+                snap,
                 accepted,
             },
         );
     }
 
-    fn on_promise(&mut self, from_node: NodeId, ballot: u64, from: u64, accepted: Vec<Slot>) {
+    fn on_promise(
+        &mut self,
+        from_node: NodeId,
+        ballot: u64,
+        from: u64,
+        snap: SnapKv,
+        accepted: Vec<Slot>,
+    ) {
         if self.status != Status::Candidate || ballot != self.promised || from != self.from {
             return;
         }
-        self.promises.insert(from_node, accepted);
+        self.promises.insert(from_node, (snap, accepted));
         self.maybe_lead();
     }
 
@@ -280,18 +344,40 @@ impl PaxosReplica {
         }
         let b = self.promised;
         let from = self.from;
-        let longest = self.promises.values().map(Vec::len).max().unwrap_or(0);
-        let mut merged: Vec<Slot> = Vec::with_capacity(longest);
-        for k in 0..longest {
+        // The newest snapshot a promise carries holds every slot up to it, chosen.
+        let newest = self
+            .promises
+            .values()
+            .filter_map(|(sn, _)| sn.clone())
+            .max_by_key(|(i, _)| *i);
+        if let Some((i, kv)) = newest {
+            self.install(i, kv);
+        }
+        let base = self.commit.max(from - 1);
+        // Each promise's slots start at `from`, or just past its own snapshot.
+        let spans: Vec<(u64, &Vec<Slot>)> = self
+            .promises
+            .values()
+            .map(|(sn, v)| (sn.as_ref().map_or(from, |(i, _)| i + 1), v))
+            .collect();
+        let top = spans
+            .iter()
+            .map(|(st, v)| st + v.len() as u64 - 1)
+            .fold(base, u64::max);
+        let at = |s: u64| {
+            spans
+                .iter()
+                .filter(move |(st, v)| s >= *st && s < st + v.len() as u64)
+                .map(move |(st, v)| &v[(s - st) as usize])
+        };
+        let mut merged: Vec<Slot> = Vec::with_capacity((top - base) as usize);
+        for s in base + 1..=top {
             let pick = if self.cfg.bugs.has(Bug::PaxosFirstValue) {
                 // Bug: take the value of the first acceptor (by id) that holds one, not the one
                 // accepted in the highest ballot.
-                self.promises.values().find_map(|v| v.get(k))
+                at(s).next()
             } else {
-                self.promises
-                    .values()
-                    .filter_map(|v| v.get(k))
-                    .max_by_key(|s| s.ballot)
+                at(s).max_by_key(|x| x.ballot)
             };
             let entry = pick
                 .expect("some promise covers every slot below the longest")
@@ -299,17 +385,18 @@ impl PaxosReplica {
                 .clone();
             merged.push(Slot { ballot: b, entry });
         }
+        let keep = (base - self.snap) as usize;
         let log = Arc::make_mut(&mut self.log);
-        log.truncate((from - 1) as usize);
+        log.truncate(keep);
         log.extend(merged);
         self.sync();
         self.promises.clear();
         self.status = Status::Leader;
         self.leader_known = true;
-        let n = self.len();
+        let n = self.last();
         self.acked = self.others().into_iter().map(|m| (m, 0)).collect();
         self.acked.insert(self.id, n);
-        self.sent = self.others().into_iter().map(|m| (m, from - 1)).collect();
+        self.sent = self.others().into_iter().map(|m| (m, base)).collect();
         self.heard.clear();
         self.quorum_at = if self.cfg.timeless || !self.cfg.vr_check_quorum {
             u64::MAX
@@ -324,7 +411,7 @@ impl PaxosReplica {
     // ----- phase 2 --------------------------------------------------------------------------
 
     fn broadcast_accept(&mut self, resend: bool) {
-        let n = self.len();
+        let n = self.last();
         for m in self.others() {
             let from = if resend {
                 self.acked.get(&m).copied().unwrap_or(0)
@@ -332,7 +419,19 @@ impl PaxosReplica {
                 self.sent.get(&m).copied().unwrap_or(0)
             };
             let start = from.min(n) + 1;
-            let entries: Vec<Arc<Entry>> = self.log[(start - 1) as usize..]
+            if start <= self.snap {
+                // It needs a slot this leader has compacted: send the snapshot instead.
+                self.sent.insert(m, self.snap);
+                let msg = Msg::Snap {
+                    ballot: self.promised,
+                    index: self.snap,
+                    kv: self.snap_kv.clone(),
+                    commit: self.commit,
+                };
+                self.send(m, msg);
+                continue;
+            }
+            let entries: Vec<Arc<Entry>> = self.log[(start - self.snap - 1) as usize..]
                 .iter()
                 .map(|s| s.entry.clone())
                 .collect();
@@ -366,6 +465,22 @@ impl PaxosReplica {
         }
     }
 
+    /// Phase 2 from `ballot`'s leader: refuse it if a higher ballot is promised, else follow it.
+    fn follow(&mut self, from_node: NodeId, ballot: u64) -> bool {
+        if ballot < self.promised {
+            let promised = self.promised;
+            self.send(from_node, Msg::Nack { ballot, promised });
+            return false;
+        }
+        if ballot > self.promised || self.status != Status::Follower {
+            self.step_down(ballot);
+        }
+        self.leader_known = true;
+        self.contact = self.now;
+        self.reset_timer();
+        true
+    }
+
     fn on_accept(
         &mut self,
         from_node: NodeId,
@@ -374,21 +489,18 @@ impl PaxosReplica {
         entries: Vec<Arc<Entry>>,
         commit: u64,
     ) {
-        if ballot < self.promised {
-            let promised = self.promised;
-            self.send(from_node, Msg::Nack { ballot, promised });
+        if !self.follow(from_node, ballot) {
             return;
         }
-        if ballot > self.promised || self.status != Status::Follower {
-            self.step_down(ballot);
-        }
-        self.leader_known = true;
-        self.contact = self.now;
-        self.reset_timer();
-        if start <= self.len() + 1 && !entries.is_empty() {
+        if start <= self.last() + 1 && !entries.is_empty() {
+            let snap = self.snap;
             let log = Arc::make_mut(&mut self.log);
             for (k, entry) in entries.into_iter().enumerate() {
-                let i = (start - 1) as usize + k;
+                let s = start + k as u64;
+                if s <= snap {
+                    continue; // already chosen and compacted here
+                }
+                let i = (s - snap - 1) as usize;
                 let slot = Slot { ballot, entry };
                 if i < log.len() {
                     log[i] = slot;
@@ -398,10 +510,24 @@ impl PaxosReplica {
             }
             self.sync();
         }
+        self.learn(from_node, ballot, commit);
+    }
+
+    fn on_snap(&mut self, from_node: NodeId, ballot: u64, index: u64, kv: Arc<Kv>, commit: u64) {
+        if !self.follow(from_node, ballot) {
+            return;
+        }
+        self.install(index, kv);
+        self.learn(from_node, ballot, commit);
+    }
+
+    /// Apply what the leader says is chosen, as far as this acceptor holds it in that ballot,
+    /// and answer.
+    fn learn(&mut self, from_node: NodeId, ballot: u64, commit: u64) {
         let upto = self.upto(ballot);
         let known = if self.cfg.bugs.has(Bug::PaxosStaleLearn) {
             // Bug: any value held in a slot the leader says is chosen counts as the chosen one.
-            commit.min(self.len())
+            commit.min(self.last())
         } else {
             commit.min(upto)
         };
@@ -450,7 +576,7 @@ impl PaxosReplica {
             entry: Arc::new(Entry::new(b, EntryData::Cmd(cmd))),
         });
         self.sync();
-        let n = self.len();
+        let n = self.last();
         self.pending.insert(n, (req.client, req.seq));
         self.acked.insert(self.id, n);
         self.broadcast_accept(false);
@@ -466,6 +592,8 @@ impl Replica for PaxosReplica {
         PaxosDisk {
             members: initial.to_vec(),
             promised: 0,
+            snap: 0,
+            snap_kv: Arc::new(Kv::default()),
             log: Arc::new(Vec::new()),
             syncs: 0,
         }
@@ -481,10 +609,12 @@ impl Replica for PaxosReplica {
             promised: disk.promised,
             status: Status::Follower,
             leader_known: false,
+            snap: disk.snap,
+            kv: (*disk.snap_kv).clone(),
+            snap_kv: disk.snap_kv,
             log: disk.log,
-            commit: 0,
-            applied: 0,
-            kv: Kv::default(),
+            commit: disk.snap,
+            applied: disk.snap,
             from: 0,
             promises: BTreeMap::new(),
             acked: BTreeMap::new(),
@@ -518,6 +648,8 @@ impl Replica for PaxosReplica {
         PaxosDisk {
             members: self.members,
             promised,
+            snap: self.snap,
+            snap_kv: self.snap_kv,
             log: self.log,
             syncs: self.syncs,
         }
@@ -566,8 +698,15 @@ impl Replica for PaxosReplica {
             Msg::Promise {
                 ballot,
                 from: f,
+                snap,
                 accepted,
-            } => self.on_promise(from, ballot, f, accepted),
+            } => self.on_promise(from, ballot, f, snap, accepted),
+            Msg::Snap {
+                ballot,
+                index,
+                kv,
+                commit,
+            } => self.on_snap(from, ballot, index, kv, commit),
             Msg::Accept {
                 ballot,
                 start,
@@ -613,10 +752,10 @@ impl Replica for PaxosReplica {
         self.applied
     }
     fn last_index(&self) -> Index {
-        self.len()
+        self.last()
     }
     fn snap_index(&self) -> Index {
-        0
+        self.snap
     }
     fn members(&self) -> &[NodeId] {
         &self.members
@@ -643,14 +782,11 @@ impl Replica for PaxosReplica {
     /// Status, and whether the slot past the commit point still holds a value from an older
     /// ballot than the one promised (a value a new leader may yet replace).
     fn coverage_extra(&self) -> Option<u8> {
-        let stale = self
-            .log
-            .get(self.commit as usize)
-            .is_some_and(|s| s.ballot < self.promised);
+        let stale = self.commit < self.last() && self.slot(self.commit + 1).ballot < self.promised;
         Some(self.status as u8 | (stale as u8) << 2 | (self.leader_known as u8) << 3)
     }
     fn disk_summary(d: &PaxosDisk) -> (Term, Index, Index, u64) {
-        (d.promised, d.log.len() as u64, 0, d.syncs)
+        (d.promised, d.snap + d.log.len() as u64, d.snap, d.syncs)
     }
 }
 
@@ -661,6 +797,17 @@ fn put_slots(out: &mut Vec<u8>, slots: &[Slot]) {
     for s in slots {
         put(out, s.ballot);
         put(out, s.entry.digest());
+    }
+}
+
+fn put_snap(out: &mut Vec<u8>, snap: &SnapKv) {
+    match snap {
+        Some((i, kv)) => {
+            out.push(1);
+            put(out, *i);
+            put(out, kv_digest(kv));
+        }
+        None => out.push(0),
     }
 }
 
@@ -683,7 +830,7 @@ impl crate::mc::Checkable for PaxosReplica {
     const CHECK_COMPLETENESS: bool = true;
 
     fn entry_digest(&self, index: Index) -> Option<u64> {
-        let i = index.checked_sub(1)? as usize;
+        let i = index.checked_sub(self.snap + 1)? as usize;
         self.log.get(i).map(|s| s.entry.digest())
     }
 
@@ -694,20 +841,23 @@ impl crate::mc::Checkable for PaxosReplica {
         put(out, self.promised);
         out.push(self.status as u8);
         out.push(self.leader_known as u8);
+        put(out, self.snap);
+        put(out, kv_digest(&self.snap_kv));
         put_slots(out, &self.log);
         put(out, self.commit);
         put(out, self.applied);
         put_kv(out, &self.kv);
         put(out, self.from);
-        let mut ps: Vec<(u8, &Vec<Slot>)> = self
+        let mut ps: Vec<(u8, &(SnapKv, Vec<Slot>))> = self
             .promises
             .iter()
             .map(|(&k, v)| (perm[k as usize], v))
             .collect();
         ps.sort_unstable_by_key(|(k, _)| *k);
         out.push(ps.len() as u8);
-        for (k, v) in ps {
+        for (k, (sn, v)) in ps {
             out.push(k);
+            put_snap(out, sn);
             put_slots(out, v);
         }
         let ids = |out: &mut Vec<u8>, m: &BTreeMap<NodeId, u64>| {
@@ -732,6 +882,8 @@ impl crate::mc::Checkable for PaxosReplica {
     fn encode_disk(d: &PaxosDisk, perm: &[NodeId], out: &mut Vec<u8>) {
         put_members(out, perm, &d.members);
         put(out, d.promised);
+        put(out, d.snap);
+        put(out, kv_digest(&d.snap_kv));
         put_slots(out, &d.log);
     }
 
@@ -747,12 +899,26 @@ impl crate::mc::Checkable for PaxosReplica {
             Msg::Promise {
                 ballot,
                 from,
+                snap,
                 accepted,
             } => {
                 out.push(1);
                 put(out, *ballot);
                 put(out, *from);
+                put_snap(out, snap);
                 put_slots(out, accepted);
+            }
+            Msg::Snap {
+                ballot,
+                index,
+                kv,
+                commit,
+            } => {
+                out.push(5);
+                put(out, *ballot);
+                put(out, *index);
+                put(out, kv_digest(kv));
+                put(out, *commit);
             }
             Msg::Accept {
                 ballot,
@@ -785,14 +951,14 @@ impl crate::mc::Checkable for PaxosReplica {
             self.status as u64,
             self.promised,
             self.commit,
-            self.len(),
+            self.last(),
             self.applied,
             self.leader_known as u64,
         ]
     }
 
     fn disk_signature(d: &PaxosDisk) -> [u64; 7] {
-        [1, d.promised, d.log.len() as u64, 0, 0, 0, 0]
+        [1, d.promised, d.snap + d.log.len() as u64, d.snap, 0, 0, 0]
     }
 
     fn describe_restart(i: NodeId) -> String {

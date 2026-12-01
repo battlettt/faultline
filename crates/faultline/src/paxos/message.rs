@@ -1,5 +1,6 @@
 //! Multi-Paxos messages. Requests, replies and the client table are shared with Raft.
 
+use crate::kv::Kv;
 use crate::raft::log::Entry;
 use crate::Term;
 use std::sync::Arc;
@@ -11,18 +12,23 @@ pub struct Slot {
     pub entry: Arc<Entry>,
 }
 
-/// An acceptor's slots from 1 on, shared between messages without copying.
+/// An acceptor's slots past its snapshot, shared between messages without copying.
 pub type PaxosLog = Arc<Vec<Slot>>;
+
+/// A snapshot of the state machine as of a slot, shared without copying.
+pub type SnapKv = Option<(u64, Arc<Kv>)>;
 
 #[derive(Clone, Debug)]
 pub enum Msg {
     /// Phase 1a: promise to ignore lower ballots, and say what you accepted from slot `from` on.
     Prepare { ballot: u64, from: u64 },
     /// Phase 1b: the slots this acceptor holds from `from` on, each with the ballot it was
-    /// accepted in.
+    /// accepted in. If it has compacted chosen slots at or past `from`, its snapshot comes too,
+    /// and `accepted` starts just after it.
     Promise {
         ballot: u64,
         from: u64,
+        snap: SnapKv,
         accepted: Vec<Slot>,
     },
     /// Phase 2a, batched: accept these values in slots `start..`, and the slots up to `commit`
@@ -31,6 +37,14 @@ pub enum Msg {
         ballot: u64,
         start: u64,
         entries: Vec<Arc<Entry>>,
+        commit: u64,
+    },
+    /// The leader has compacted slots this acceptor lacks: its state machine as of `index`
+    /// (every slot up to there is chosen).
+    Snap {
+        ballot: u64,
+        index: u64,
+        kv: Arc<Kv>,
         commit: u64,
     },
     /// Phase 2b: every slot up to `upto` holds a value accepted in `ballot` or known chosen.
@@ -45,6 +59,7 @@ impl crate::replica::WireMsg for Msg {
             Msg::Prepare { .. } => "prepare",
             Msg::Promise { .. } => "promise",
             Msg::Accept { .. } => "accept",
+            Msg::Snap { .. } => "snap",
             Msg::Accepted { .. } => "accepted",
             Msg::Nack { .. } => "nack",
         }
@@ -55,6 +70,7 @@ impl crate::replica::WireMsg for Msg {
             Msg::Prepare { ballot, .. }
             | Msg::Promise { ballot, .. }
             | Msg::Accept { ballot, .. }
+            | Msg::Snap { ballot, .. }
             | Msg::Accepted { ballot, .. } => *ballot,
             Msg::Nack { promised, .. } => *promised,
         }
@@ -66,17 +82,28 @@ impl crate::replica::WireMsg for Msg {
             Msg::Promise {
                 ballot,
                 from,
+                snap,
                 accepted,
             } => {
+                let (start, pre) = match snap {
+                    Some((i, _)) => (i + 1, format!(" snapshot to slot {i},")),
+                    None => (*from, String::new()),
+                };
                 if accepted.is_empty() {
-                    format!("Promise b{ballot} (nothing accepted from slot {from})")
+                    format!("Promise b{ballot}{pre} nothing accepted from slot {start}")
                 } else {
                     format!(
-                        "Promise b{ballot} slots {from}..{}",
-                        from + accepted.len() as u64 - 1
+                        "Promise b{ballot}{pre} slots {start}..{}",
+                        start + accepted.len() as u64 - 1
                     )
                 }
             }
+            Msg::Snap {
+                ballot,
+                index,
+                commit,
+                ..
+            } => format!("Snapshot b{ballot} to slot {index} commit {commit}"),
             Msg::Accept {
                 ballot,
                 start,

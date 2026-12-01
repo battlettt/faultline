@@ -125,7 +125,7 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         // from the older ballot: 2 in 5,000 random runs.
         (Bug::PaxosForgetPromise, 2898),
         (Bug::PaxosFirstValue, 1),
-        (Bug::PaxosStaleLearn, 2),
+        (Bug::PaxosStaleLearn, 0),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

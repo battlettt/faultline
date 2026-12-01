@@ -88,6 +88,8 @@ jobs:
           $F mc --snapshot-parts 2 --max-term 2 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --max-states $S --out c23.json
           $F mc --protocol paxos --max-term 2 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c24.json
           $F mc --protocol paxos --max-term 3 --proposals 2 --crashes 0 --drops 1 --dups 0 --max-msgs 4 --max-states $S --out c25.json
+          # Three proposals with compaction at two applied slots: snapshots in phase 1 and phase 2.
+          $F mc --protocol paxos --max-term 3 --proposals 3 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c26.json
       - name: merge
         run: |
           python3 - <<'PY'

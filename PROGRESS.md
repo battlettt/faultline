@@ -200,8 +200,12 @@ rule: keep going; never stop at "done" while an improvement can be named.
   paxos_first_value (386 / 3,000, seed 1; mc 18), paxos_stale_learn (1,600 / 3,000, seed 2; mc 14).
   Finding: a deaf leader stalls Paxos twice (no quorum check 300 / 300; quorum check only
   103 / 300, the deposed leader's Prepares depose each new leader); sticky leader under `prevote`
-  ends it. Invariant details now say term, view or ballot. Next: Actions sweep and mc for the
-  Paxos rows; README tables; site card.
+  ends it. Invariant details now say term, view or ballot. Lab gallery: two Paxos cards; compare
+  runs all three protocols.
+- v22: Paxos snapshots (compaction at the Raft threshold; Promise carries a snapshot when the
+  acceptor compacted past `from`; Snap to lagging acceptors). Correct 0 / 3,000 on five profiles;
+  mc correct complete at 1,311,194 states (max-term 3, 3 proposals, compaction at 2). Pinned
+  stale_learn seed moved 2 to 0. Next: Actions sweep and mc at HEAD; README tables; site card.
 
 ## Notes
 

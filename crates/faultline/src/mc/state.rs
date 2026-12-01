@@ -492,7 +492,10 @@ impl<R: Checkable> McState<R> {
         if role == Role::Leader && R::CHECK_COMPLETENESS && bad.is_none() {
             let node = self.nodes[i].as_deref()?;
             let lost = self.applied_in.iter().find(|&(&ix, &t)| {
-                t < term && node.entry_digest(ix) != self.applied.get(&ix).copied()
+                // A compacted index is checked by the snapshot invariant instead.
+                t < term
+                    && ix > node.snap_index()
+                    && node.entry_digest(ix) != self.applied.get(&ix).copied()
             });
             if let Some((ix, t)) = lost {
                 bad = Some((

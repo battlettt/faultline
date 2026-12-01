@@ -304,7 +304,13 @@ impl Inspect for faultline::paxos::PaxosReplica {
         let entries: Vec<Value> = n.log[first..]
             .iter()
             .enumerate()
-            .map(|(i, s)| json!([first + i + 1, s.ballot, entry_text(&s.entry)]))
+            .map(|(i, s)| {
+                json!([
+                    n.snap as usize + first + i + 1,
+                    s.ballot,
+                    entry_text(&s.entry)
+                ])
+            })
             .collect();
         let kv: Vec<Value> = n.kv.entries().map(|(k, v)| json!([k, v])).collect();
         json!({
@@ -317,7 +323,7 @@ impl Inspect for faultline::paxos::PaxosReplica {
             "commit": n.commit,
             "applied": n.applied,
             "config": n.members,
-            "snapshot": 0,
+            "snapshot": n.snap,
             "log": entries,
             "kv": kv,
         })

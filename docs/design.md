@@ -156,8 +156,11 @@ follower may apply: the leader's commit point says which slots are chosen, but o
 the leader's ballot (or a later one) holds the chosen value. A Nack carries the higher promise and
 deposes a stale leader or candidate.
 
-The disk holds the promise and the slots, synced before any reply; the commit point and the state
-machine are rebuilt from the leader after a restart. With `prevote` on, an acceptor that heard its
+The disk holds the promise, the slots and a snapshot, synced before any reply. Applied slots are
+compacted into the snapshot at the same threshold as Raft; past it the commit point is rebuilt from
+the leader after a restart. A Promise carries the acceptor's snapshot when it has compacted a slot
+at or past the candidate's `from`, and the candidate installs the newest one and merges slots from
+just past it. A leader that would send a compacted slot sends `Snap` instead. With `prevote` on, an acceptor that heard its
 leader within the minimum election timeout, and a sitting leader, ignore Prepares; with
 `vr_check_quorum` on, a leader without a majority of Accepted replies for that long stops leading.
 Both default off, like Raft's PreVote.

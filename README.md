@@ -579,7 +579,10 @@ chosen, in one round, and the new leader proposes, per slot, the value accepted 
 ballot among a majority's promises. Every slot is its own instance, so there is no log matching:
 a follower can hold, below the leader's commit point, a value from an older ballot that was never
 chosen. It may apply a slot only when it holds that slot in the reporting leader's ballot (or a
-later one). Acceptors sync their promise and their accepted slots before every reply.
+later one). Acceptors sync their promise and their accepted slots before every reply, and
+compact applied slots into a snapshot like Raft does. A Promise from an acceptor that compacted
+slots the candidate lacks carries its snapshot, and a leader sends its snapshot to an acceptor that
+needs a compacted slot; the simulator checks that every snapshot at one slot holds the same state.
 
 Three bugs are planted: `paxos_forget_promise` keeps the promise in memory only (the classic:
 after a restart the acceptor takes a value from a ballot it promised to ignore),
@@ -725,9 +728,9 @@ leader itself included) ended it: 0 of 3,000.
 - **Session expiry trades certainty for memory.** An op that meets an expired session is
   recorded as unknown, which the checker must allow either way; with a 400 ms lifetime, 10 to 25
   ops per correct run end that way.
-- **Multi-Paxos is the core protocol only.** No snapshots (logs grow for the whole run), no
-  membership changes and no leadership transfer, and its disk is all or nothing: a crash keeps
-  every synced promise and slot, and the damaged-entry fault does not apply to it.
+- **Multi-Paxos is the core protocol plus snapshots.** No membership changes and no leadership
+  transfer, and its disk is all or nothing: a crash keeps every synced promise, slot and
+  snapshot, and the damaged-entry fault does not apply to it.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
   Faultline counts that as unavailable, not unsafe, and the liveness check counts it as outside
   VR's model.

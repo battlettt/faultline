@@ -44,7 +44,7 @@ const finds = [
     'Every server waits the same election timeout, so candidates time out together, split the vote and try again together. After the faults end no leader is ever elected, and nothing is served.'],
   ['paxos_forget_promise', 2898, 'Paxos: an acceptor forgets its promise',
     'An acceptor promises a new ballot, restarts, and comes back with only what it accepted. It takes a value from the older ballot it had promised to ignore, and two values are chosen for one slot.'],
-  ['paxos_stale_learn', 2, 'Paxos: a follower trusts a value nobody chose',
+  ['paxos_stale_learn', 0, 'Paxos: a follower trusts a value nobody chose',
     'A follower holds an older ballot\'s value in a slot. The leader says the slot is chosen before its own value arrives, and the follower applies the wrong one.'],
 ];
 const out = [];

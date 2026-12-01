@@ -210,13 +210,13 @@
  },
  {
   "bug": "paxos_stale_learn",
-  "seed": 2,
+  "seed": 0,
   "title": "Paxos: a follower trusts a value nobody chose",
   "story": "A follower holds an older ballot's value in a slot. The leader says the slot is chosen before its own value arrives, and the follower applies the wrong one.",
   "kind": "state_machine_safety",
-  "faults": 7,
-  "faults_before": 37,
-  "fingerprint": "13b705227abcd3ad",
-  "s": "hZHRbsMgDEX_xc95CCRpSH5lmhAr3hqVQgRkalf133fJprSaKo0nG47t68uV3paPROMLzeYckk7ZONaOTfT0WtHeTewz3puK3s3iSvhyJZP1gqhtGrlTbUV2SkcaQbPxVNFx8rak0aRD6WU50q26lw2iEa3YOBvDjKp5PtEo1dA28gHuRC-k6rYZOUSvF58ufs_2_1md7OtedBsXGRvGrI1zj1jfDmpX908l1Q-cksMwKLlxUwrOZH4yWO1a2av7kgc2mAhLDyFOX8H_Ql2jJLw98gUp6JM56zCnYgQyz5nG66pG_2iBD8s9LrRlZy5rN1Hj4HLyfy5v6BQsFzuwUww57IODpvXLsWaEen0CsRqEGJL5jIfE8HjEup8hcyz1t28"
+  "faults": 6,
+  "faults_before": 54,
+  "fingerprint": "59cf6df4350bd16e",
+  "s": "dZHdbsMgDIXfxde5gPyWvEo1IRa8FZVCBKRqF-XdZ9IJRdOWK8f-bJ9jVnhfPiOMZ5jVw0cZk7IoLarg4K2CyRp0iepNBR9qsTk8r6CSXChqa8FYSyVt4hVGsD6iXFx8ugk1VHA1TlN6Cipe8kyNAbaqtHe8bnkjCheQtodEjc5rhLE-sP1JtE3dF1YvszWTSkj0PN9IYMdZ3x46hq7johuKuOSD-09cWXkccOJs4KIupIne0sI_jIj-1LKGF_KCysJG57v4YL68-4EEKWQE4ZN-ib6ph_RzPu7QkQBMMK6gg5_l7ohQclniTGu06rlP44w-Shr3K7m9rOTz0mWCT37yljTtz0s-A6mXt93sKybJ-KBCRDpLXnT3CUPu374B"
  }
 ]

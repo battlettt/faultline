@@ -1979,7 +1979,7 @@ pub(crate) fn put_ids(out: &mut Vec<u8>, perm: &[NodeId], ids: &[NodeId]) {
 }
 
 /// A digest of a state machine's whole state.
-fn kv_digest(kv: &Kv) -> u64 {
+pub(crate) fn kv_digest(kv: &Kv) -> u64 {
     let mut out = Vec::new();
     put_kv(&mut out, kv);
     let mut h = crate::sim::trace::Fnv::new();
