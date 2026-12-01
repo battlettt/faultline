@@ -40,6 +40,10 @@ pub struct RaftConfig {
     /// Membership changes go through joint consensus C(old,new), then C(new) (Raft paper,
     /// section 6), which also allows replacing several servers in one change.
     pub joint: bool,
+    /// Followers answer reads too: they ask the leader for a read index, wait until they have
+    /// applied up to it, and answer from their own state (Raft dissertation, section 6.4).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follower_reads: bool,
 }
 
 impl Default for RaftConfig {
@@ -56,6 +60,7 @@ impl Default for RaftConfig {
             timeless: false,
             prevote: false,
             joint: false,
+            follower_reads: false,
         }
     }
 }

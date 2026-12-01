@@ -1236,9 +1236,16 @@ impl<R: Replica> Sim<R> {
         let Some(p) = cl.cur.as_mut() else {
             return;
         };
-        let target = cl.guess;
-        // Next time, try somewhere else unless a reply tells us better.
-        cl.guess = (cl.guess + 1) % n;
+        // With follower reads, a read goes to any server; everything else follows the guess.
+        let spread = self.sc.follower_reads && matches!(p.op, Op::Get { .. });
+        let target = if spread {
+            cl.rng.below(n as u64) as NodeId
+        } else {
+            let t = cl.guess;
+            // Next time, try somewhere else unless a reply tells us better.
+            cl.guess = (cl.guess + 1) % n;
+            t
+        };
         p.attempt_deadline = now + client::ATTEMPT_US;
         let wake = p.attempt_deadline.min(p.deadline);
         let req = ClientRequest {
@@ -1273,7 +1280,10 @@ impl<R: Replica> Sim<R> {
                     }
                 }
                 self.clients[c].cur = None;
-                self.clients[c].guess = r.from;
+                // A follower that answered a read is no guide to the leader.
+                if !(self.sc.follower_reads && matches!(p.op, Op::Get { .. })) {
+                    self.clients[c].guess = r.from;
+                }
                 let think = self.clients[c].rng.below(client::THINK_US);
                 self.schedule_client(c, now + think);
                 Some(p.hist as u32)

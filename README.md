@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Twenty-one bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Twenty-two bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -94,13 +94,20 @@ web/                    the lab: vanilla JS, SVG and canvas, core in a Web Worke
 
 Leader election with CheckQuorum and leader stickiness, log replication with conflict hints,
 snapshots and log compaction, membership changes (single-server, or joint consensus), and a KV state machine with client
-sessions for exactly-once writes. Linearizable reads two ways, chosen per scenario:
+sessions for exactly-once writes. Linearizable reads three ways, chosen per scenario:
 
 - **ReadIndex** (default): the leader records its commit index, confirms leadership with a round of
   heartbeats, waits for apply, then answers.
 - **Lease**: the leader answers locally while its lease holds. The lease is timed from when the
   heartbeat was *sent*, not acknowledged, and shortened by the configured clock drift bound. It is
   only safe while real drift stays inside that bound, which the scenario declares.
+- **Follower reads** (dissertation, section 6.4): any server can answer a read. A follower asks
+  the leader for a read index; the leader confirms leadership with a quorum round as for its own
+  ReadIndex reads and replies with its commit index; the follower waits until it has applied that
+  far, then answers from its own state. The `follower_reads` profile sends each read to a random
+  server. `follower_read_no_wait` skips the wait: the follower answers from whatever it has
+  applied, so a read that starts after a write finished can miss it. Random runs catch it about
+  once in 21 (142 of 3,000 locally); the model checker sends no reads, so it cannot.
 
 **PreVote** (Raft thesis, section 9.6) is a switch: before raising its term a node asks whether a
 majority would vote for it, and voters say yes only when no leader is known to be alive. On the
@@ -476,8 +483,8 @@ build passes all 4,000. The model checker has no clocks, so leases are outside i
 - **The checker can say unknown.** The budget keeps the browser responsive. None of the 240,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
-  timers (time is a choice, not a clock), no reads (so no leases, and `transfer_keeps_lease` is
-  out of its reach), and membership changes only as one joint
+  timers (time is a choice, not a clock), no reads (so no leases, and `transfer_keeps_lease` and
+  `follower_read_no_wait` are out of its reach), and membership changes only as one joint
   change on four nodes. VR's state space grows fast without symmetry. A clean result without
   "complete" means nothing was found in that many states.
 - **Real time is the client's view.** The real-time edges use call and return times as the clients

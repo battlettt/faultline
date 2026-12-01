@@ -71,10 +71,13 @@ pub enum Bug {
     /// so the target can take office and commit while the old leader, cut off, still answers
     /// reads from its lease.
     TransferKeepsLease,
+    /// Follower reads: a follower answers as soon as the leader's read index arrives, from
+    /// whatever it has applied, without waiting to apply up to that index.
+    FollowerReadNoWait,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 21] = [
+    pub const ALL: [Bug; 22] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -96,6 +99,7 @@ impl Bug {
         Bug::RemovedNeverCampaigns,
         Bug::TransferForcesVote,
         Bug::TransferKeepsLease,
+        Bug::FollowerReadNoWait,
     ];
 
     pub fn name(self) -> &'static str {
@@ -121,6 +125,7 @@ impl Bug {
             Bug::RemovedNeverCampaigns => "removed_never_campaigns",
             Bug::TransferForcesVote => "transfer_forces_vote",
             Bug::TransferKeepsLease => "transfer_keeps_lease",
+            Bug::FollowerReadNoWait => "follower_read_no_wait",
         }
     }
 

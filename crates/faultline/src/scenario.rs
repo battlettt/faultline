@@ -230,6 +230,10 @@ pub struct Scenario {
     /// Raft changes membership through joint consensus. Left out of the JSON when off.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub joint: bool,
+    /// Raft followers answer reads, and clients send each read to a random server. Left out of
+    /// the JSON when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follower_reads: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -305,6 +309,7 @@ impl Default for Scenario {
             protocol: Protocol::Raft,
             prevote: false,
             joint: false,
+            follower_reads: false,
         }
     }
 }
@@ -316,6 +321,7 @@ impl Scenario {
             bugs: self.bugs,
             prevote: self.prevote,
             joint: self.joint,
+            follower_reads: self.follower_reads,
             ..RaftConfig::default()
         }
     }
@@ -361,6 +367,7 @@ impl Scenario {
             protocol: profile.protocol,
             prevote: profile.prevote,
             joint: profile.joint,
+            follower_reads: profile.follower_reads,
             ..Scenario::default()
         };
         let horizon = s.horizon_us;
@@ -712,6 +719,8 @@ pub struct FaultProfile {
     /// Half of the transfers are followed 1 to 40 ms later by cutting off the old leader
     /// (`IsolateHandedOver`), while it may still think it leads.
     pub aim_transfer: bool,
+    /// Followers answer reads (Raft only).
+    pub follower_reads: bool,
 }
 
 impl Default for FaultProfile {
@@ -745,6 +754,7 @@ impl Default for FaultProfile {
             aim_membership: false,
             transfers: false,
             aim_transfer: false,
+            follower_reads: false,
         }
     }
 }
@@ -827,6 +837,7 @@ impl FaultProfile {
                     p.joint = true;
                 }
                 Bug::TransferForcesVote => p.transfers = true,
+                Bug::FollowerReadNoWait => p.follower_reads = true,
                 Bug::TransferKeepsLease => {
                     p.transfers = true;
                     p.aim_transfer = true;
@@ -859,6 +870,7 @@ impl FaultProfile {
             }
             "lease" => p.read_mode = ReadMode::Lease,
             "transfer" => p.transfers = true,
+            "follower_reads" => p.follower_reads = true,
             "lease_transfer" => {
                 p.transfers = true;
                 p.aim_transfer = true;

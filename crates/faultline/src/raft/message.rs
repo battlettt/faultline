@@ -61,6 +61,21 @@ pub enum Msg {
     TimeoutNow {
         term: Term,
     },
+    /// Follower read (dissertation, section 6.4): a follower asks the leader for a read index on
+    /// behalf of client `client`'s request `seq`.
+    ReadIndex {
+        term: Term,
+        client: u32,
+        seq: u64,
+    },
+    /// The leader's answer, once a heartbeat round has confirmed it still leads: the follower
+    /// may answer the read after applying up to `index`.
+    ReadIndexResp {
+        term: Term,
+        client: u32,
+        seq: u64,
+        index: Index,
+    },
 }
 
 impl Msg {
@@ -74,7 +89,9 @@ impl Msg {
             | Msg::AppendResp { term, .. }
             | Msg::Snap { term, .. }
             | Msg::SnapResp { term, .. }
-            | Msg::TimeoutNow { term } => *term,
+            | Msg::TimeoutNow { term }
+            | Msg::ReadIndex { term, .. }
+            | Msg::ReadIndexResp { term, .. } => *term,
         }
     }
 
@@ -90,6 +107,8 @@ impl Msg {
             Msg::Snap { .. } => "snapshot",
             Msg::SnapResp { .. } => "snapshot_resp",
             Msg::TimeoutNow { .. } => "timeout_now",
+            Msg::ReadIndex { .. } => "read_index",
+            Msg::ReadIndexResp { .. } => "read_index_resp",
         }
     }
 
@@ -106,6 +125,13 @@ impl Msg {
                 if *transfer { " (transfer)" } else { "" }
             ),
             Msg::TimeoutNow { term } => format!("TimeoutNow t{term}"),
+            Msg::ReadIndex { term, client, .. } => format!("ReadIndex t{term} for c{client}"),
+            Msg::ReadIndexResp {
+                term,
+                client,
+                index,
+                ..
+            } => format!("ReadIndex t{term} for c{client}: {index}"),
             Msg::VoteResp { term, granted } => {
                 format!(
                     "Vote t{term} {}",

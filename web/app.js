@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=26', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=27', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -52,6 +52,7 @@ const BUGS = {
   fixed_election_timeout: 'A liveness bug in the timing: every server waits the same election timeout instead of a random one. When a leader is lost, the candidates time out together, split the vote and try again together. The cluster usually gets lucky; in about one run in six it does not recover in time.',
   transfer_forces_vote: 'Leadership transfer: a voter grants a vote marked as a transfer without checking the candidate\'s log, trusting that the old leader only hands over to a caught-up server. But the old leader keeps committing while its TimeoutNow is in flight, so the target can win with a log that lacks a committed write and overwrite it. The model checker finds it in 18 steps.',
   transfer_keeps_lease: 'Faultline\'s own first version of leadership transfer: a leader keeps answering reads from its lease after sending TimeoutNow. A lease is safe only because voters ignore candidates while they hear from the leader, and transfer votes skip exactly that. The target takes office and commits a write while the old leader, cut off, still serves the old value. Random runs missed it; a nemesis that cuts off the old leader right after the handover catches it about once in 75 runs. The model checker has no clocks, so leases are out of its reach.',
+  follower_read_no_wait: 'Follower reads (ReadIndex served by a follower): the follower asks the leader for its commit index, which the leader confirms with a quorum round, and must then wait until it has applied up to that index before answering. With this bug it answers at once from whatever it has applied, so a read that starts after a write finished can miss it. About one random run in twenty with reads spread across all servers catches it. The model checker sends no reads, so this one is the random search\'s alone.',
   removed_never_campaigns: 'A liveness bug in membership changes, and the old behaviour of Faultline\'s own Raft: a server that its newest configuration removes never campaigns, even before that configuration commits. If the leader removes itself and is deposed before C(new) spreads, its longer log keeps its vote from the others, and with one more server down nobody can win. Plain random schedules never caught it in 40,000 runs; a nemesis that removes the leader and then cuts it off catches it about 3 times in 10,000; the model checker\'s progress probe finds it in 13 steps.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
@@ -59,7 +60,7 @@ const BUGS = {
 const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
-  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3], ['transfer_forces_vote', 31], ['transfer_keeps_lease', 61],
+  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3], ['transfer_forces_vote', 31], ['transfer_keeps_lease', 61], ['follower_read_no_wait', 0],
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
 const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety', leader_completeness: 'Leader completeness', liveness: 'Liveness' };

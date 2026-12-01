@@ -17,6 +17,8 @@ struct Cluster {
     applied: BTreeMap<Index, (u64, NodeId)>,
     /// Set when two nodes apply different entries at one index.
     conflict: Option<(Index, NodeId, NodeId)>,
+    /// Client replies, in the order nodes sent them.
+    replies: Vec<ClientReply>,
 }
 
 impl Cluster {
@@ -47,6 +49,7 @@ impl Cluster {
             cut: vec![],
             applied: BTreeMap::new(),
             conflict: None,
+            replies: vec![],
         }
     }
 
@@ -60,7 +63,7 @@ impl Cluster {
                         self.conflict = Some((index, n0, i as NodeId));
                     }
                 }
-                Output::Reply(_) => {}
+                Output::Reply(r) => self.replies.push(r),
             }
         }
     }
@@ -520,5 +523,69 @@ fn a_leader_that_handed_over_serves_no_lease_reads() {
     assert!(
         !stale,
         "the old leader answered a stale read from its lease"
+    );
+}
+
+/// A follower read: the follower gets a read index from the leader, applies up to it, and
+/// answers from its own state. With `follower_read_no_wait` it answers before applying.
+fn follower_read(bugs: crate::bugs::BugSet) -> (NodeId, Option<String>) {
+    let cfg = RaftConfig {
+        follower_reads: true,
+        bugs,
+        ..RaftConfig::default()
+    };
+    let mut c = Cluster::with(3, cfg);
+    let l = c.elect();
+    c.put(l, 1, "a");
+    c.fire(l); // followers learn that "a" committed
+    let f = (l + 1) % 3;
+    // f misses the next write: committed by the leader and the third node.
+    c.cut = vec![f as NodeId];
+    c.put(l, 2, "b");
+    c.cut.clear();
+    let req = ClientRequest {
+        client: 2,
+        seq: 1,
+        op: Op::Get { key: "k".into() },
+    };
+    c.nodes[f].handle_client(c.now, req);
+    c.collect(f);
+    // Deliver everything except appends to f, until the read index reaches it.
+    c.replies.clear();
+    let mut guard = 0;
+    while let Some(e) = c.inbox.pop_front() {
+        guard += 1;
+        assert!(guard < 10_000);
+        if e.to == f as NodeId && matches!(e.msg, Msg::Append { .. }) {
+            continue;
+        }
+        let to = e.to as usize;
+        c.nodes[to].handle_message(c.now, e);
+        c.collect(to);
+    }
+    if c.replies.is_empty() {
+        // The correct follower waits for the entries; let them through.
+        c.fire(l);
+    }
+    let reply = c.replies.iter().find(|r| r.from == f as NodeId).cloned();
+    let r = reply.expect("the follower answered");
+    let v = match r.reply {
+        message::Reply::Ok(crate::kv::Response::Value(v)) => v,
+        other => panic!("{other:?}"),
+    };
+    (r.from, v)
+}
+
+#[test]
+fn a_follower_read_waits_to_apply_the_read_index() {
+    use crate::bugs::{Bug, BugSet};
+    let (from, v) = follower_read(BugSet::NONE);
+    let _ = from;
+    assert_eq!(v.as_deref(), Some("b"));
+    let (_, v) = follower_read(BugSet::only(Bug::FollowerReadNoWait));
+    assert_eq!(
+        v.as_deref(),
+        Some("a"),
+        "the bug answers before applying the write"
     );
 }

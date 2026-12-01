@@ -94,6 +94,17 @@ struct PendingRead {
     /// `None` until the leader has committed an entry of its own term.
     read_index: Option<Index>,
     round: u64,
+    /// A follower read: send the confirmed index to this follower instead of answering.
+    forward: Option<NodeId>,
+}
+
+/// A read a follower holds while it waits for the leader's read index, then for its own apply.
+#[derive(Clone, Debug)]
+struct FollowerRead {
+    client: u32,
+    seq: u64,
+    key: String,
+    index: Option<Index>,
 }
 
 #[derive(Clone)]
@@ -144,6 +155,8 @@ pub struct Node {
     /// Leader: it sent `TimeoutNow` in this term. Transfer votes skip leader stickiness, which
     /// is what a lease rests on, so it serves no more lease reads until it leads a new term.
     lease_given_up: bool,
+    /// Follower: reads waiting on a read index from the leader, or on applying up to it.
+    follower_reads: Vec<FollowerRead>,
 }
 
 impl Node {
@@ -189,6 +202,7 @@ impl Node {
             transfer_deadline: 0,
             transfer_campaign: false,
             lease_given_up: false,
+            follower_reads: Vec::new(),
         };
         n.refresh_config();
         n.reset_election();
@@ -300,6 +314,13 @@ impl Node {
                 transfer,
             } => self.on_vote(from, term, last_index, last_term, transfer),
             Msg::TimeoutNow { term } => self.on_timeout_now(from, term),
+            Msg::ReadIndex { term, client, seq } => self.on_read_index(from, term, client, seq),
+            Msg::ReadIndexResp {
+                term,
+                client,
+                seq,
+                index,
+            } => self.on_read_index_resp(term, client, seq, index),
             Msg::VoteResp { term, granted } => self.on_vote_resp(from, term, granted),
             Msg::PreVote {
                 term,
@@ -423,6 +444,8 @@ impl Node {
             if self.need_round {
                 self.broadcast(true);
             }
+        } else {
+            self.check_follower_reads();
         }
         if self.need_sync {
             self.st.sync();
@@ -624,6 +647,11 @@ impl Node {
 
     fn become_follower(&mut self, term: Term, leader: Option<NodeId>) {
         self.pre_votes = None;
+        if term > self.st.cur.term {
+            // Read indexes still owed by an earlier term's leader may never come; the clients
+            // retry. (One that does come stays safe to use.)
+            self.follower_reads.retain(|r| r.index.is_some());
+        }
         if term > self.st.cur.term {
             self.st.cur.term = term;
             self.st.cur.voted_for = None;
@@ -1310,6 +1338,26 @@ impl Node {
                 }
             }
         }
+        if let (Op::Get { key }, Role::Follower, Some(l)) = (&req.op, self.role, self.leader) {
+            if self.cfg.follower_reads && l != self.id {
+                let term = self.st.cur.term;
+                self.follower_reads.push(FollowerRead {
+                    client: req.client,
+                    seq: req.seq,
+                    key: key.clone(),
+                    index: None,
+                });
+                self.send(
+                    l,
+                    Msg::ReadIndex {
+                        term,
+                        client: req.client,
+                        seq: req.seq,
+                    },
+                );
+                return;
+            }
+        }
         if self.role != Role::Leader {
             // A server outside its own configuration no longer hears from the leader, so the
             // leader it remembers is stale: a client that kept following it could circle
@@ -1345,6 +1393,7 @@ impl Node {
                     key,
                     read_index,
                     round: self.round + 1,
+                    forward: None,
                 });
                 self.need_round = true;
             }
@@ -1465,6 +1514,53 @@ impl Node {
         }
     }
 
+    fn on_read_index(&mut self, from: NodeId, term: Term, client: u32, seq: u64) {
+        if self.role != Role::Leader || term != self.st.cur.term {
+            return;
+        }
+        let committed_in_term = self.commit >= self.term_start;
+        self.pending_reads.push(PendingRead {
+            client,
+            seq,
+            key: String::new(),
+            read_index: committed_in_term.then_some(self.commit),
+            round: self.round + 1,
+            forward: Some(from),
+        });
+        self.need_round = true;
+    }
+
+    fn on_read_index_resp(&mut self, term: Term, client: u32, seq: u64, index: Index) {
+        if term != self.st.cur.term || self.role != Role::Follower {
+            return;
+        }
+        if let Some(r) = self
+            .follower_reads
+            .iter_mut()
+            .find(|r| r.client == client && r.seq == seq && r.index.is_none())
+        {
+            r.index = Some(index);
+        }
+    }
+
+    /// Answer the follower reads whose read index this node has applied.
+    fn check_follower_reads(&mut self) {
+        if self.follower_reads.is_empty() {
+            return;
+        }
+        // Bug: answer as soon as the index arrives, from whatever this node has applied.
+        let wait = !self.bug(Bug::FollowerReadNoWait);
+        let applied = self.applied;
+        let (ready, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.follower_reads)
+            .into_iter()
+            .partition(|r| r.index.is_some_and(|i| !wait || applied >= i));
+        self.follower_reads = rest;
+        for r in ready {
+            let v = self.kv.read(&r.key);
+            self.reply(r.client, r.seq, Reply::Ok(Response::Value(v)));
+        }
+    }
+
     fn check_reads(&mut self) {
         if self.pending_reads.is_empty() {
             return;
@@ -1483,14 +1579,33 @@ impl Node {
                 need_round = true;
                 continue;
             }
-            if qr >= r.round && self.applied >= r.read_index.unwrap_or(u64::MAX) {
+            // A follower read needs only the confirmed index; the follower waits to apply it.
+            let applied = r.forward.is_some() || self.applied >= r.read_index.unwrap_or(u64::MAX);
+            if qr >= r.round && applied {
                 done.push(k);
             }
         }
+        let term = self.st.cur.term;
         for k in done.into_iter().rev() {
             let r = self.pending_reads.remove(k);
-            let v = self.kv.read(&r.key);
-            self.reply(r.client, r.seq, Reply::Ok(Response::Value(v)));
+            match r.forward {
+                Some(f) => {
+                    let index = r.read_index.unwrap_or(self.commit);
+                    self.send(
+                        f,
+                        Msg::ReadIndexResp {
+                            term,
+                            client: r.client,
+                            seq: r.seq,
+                            index,
+                        },
+                    );
+                }
+                None => {
+                    let v = self.kv.read(&r.key);
+                    self.reply(r.client, r.seq, Reply::Ok(Response::Value(v)));
+                }
+            }
         }
         if need_round {
             self.need_round = true;
@@ -1709,6 +1824,24 @@ impl Envelope {
             Msg::TimeoutNow { term } => {
                 out.push(8);
                 put(out, *term);
+            }
+            Msg::ReadIndex { term, client, seq } => {
+                out.push(9);
+                put(out, *term);
+                put(out, *client as u64);
+                put(out, *seq);
+            }
+            Msg::ReadIndexResp {
+                term,
+                client,
+                seq,
+                index,
+            } => {
+                out.push(10);
+                put(out, *term);
+                put(out, *client as u64);
+                put(out, *seq);
+                put(out, *index);
             }
         }
     }

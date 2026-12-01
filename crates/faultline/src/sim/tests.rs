@@ -109,6 +109,7 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::TransferForcesVote, 31),
         // Needs the transfer nemesis aimed at the old leader (`aim_transfer`).
         (Bug::TransferKeepsLease, 61),
+        (Bug::FollowerReadNoWait, 0),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {
