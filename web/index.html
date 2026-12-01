@@ -195,7 +195,7 @@
   <div class="aboutgrid one">
     <div>
       <h2>What this is</h2>
-      <p>A Raft key-value store and a second protocol, Viewstamped Replication, written from scratch in Rust and run inside a deterministic simulator that owns the network, the disks and every clock. The nemesis partitions, drops, delays, duplicates and reorders messages, crashes nodes with or without their unsynced writes, damages synced log entries, skews clocks and steps them. Afterwards a linearizability checker searches for any legal order of the observed history. Same seed, same run: the fingerprint above is a hash of every event, and the browser computes the same one as the native build.</p>
+      <p>A Raft key-value store and a second protocol, Viewstamped Replication, written from scratch in Rust and run inside a deterministic simulator that owns the network, the disks and every clock. The nemesis partitions (both ways or one way), drops, delays, duplicates and reorders messages, crashes nodes with or without their unsynced writes, damages synced log entries, skews clocks and steps them. Afterwards a linearizability checker searches for any legal order of the observed history. Same seed, same run: the fingerprint above is a hash of every event, and the browser computes the same one as the native build.</p>
       <p>Twenty-nine bugs are planted behind switches. Most are mistakes real systems have shipped; four are bugs Faultline found in itself: one in its VR by the sweep, one in its Raft membership changes by the model checker, one in its leadership transfer with lease reads, and one in its ReadIndex by the sweep. Turn one on, let the nemesis loose, and watch the checker catch it, then shrink the failure to a handful of faults.</p>
     </div>
   </div>
