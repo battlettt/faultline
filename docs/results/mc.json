@@ -1,5 +1,5 @@
 {
- "commit": "3f6627ffe9cbc7ff66f1a61481134a607f39dc0e",
+ "commit": "e198fe45144c8eca8941088664ebc0a25f60f54e",
  "date": "2026-12-01",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
@@ -46,7 +46,7 @@
     },
     "widest": 3386
    },
-   "seconds": 0.020644452,
+   "seconds": 0.02984748,
    "threads": 4
   },
   {
@@ -85,7 +85,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.00031216,
+   "seconds": 0.000381702,
    "threads": 4
   },
   {
@@ -125,7 +125,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000256978,
+   "seconds": 0.000345204,
    "threads": 4
   },
   {
@@ -178,7 +178,7 @@
     },
     "widest": 11119
    },
-   "seconds": 0.113941033,
+   "seconds": 0.154134792,
    "threads": 4
   },
   {
@@ -234,7 +234,7 @@
     },
     "widest": 36311
    },
-   "seconds": 0.981690445,
+   "seconds": 1.260910312,
    "threads": 4
   },
   {
@@ -288,7 +288,7 @@
     },
     "widest": 13211
    },
-   "seconds": 0.122790634,
+   "seconds": 0.169721252,
    "threads": 4
   },
   {
@@ -345,7 +345,7 @@
     },
     "widest": 1287
    },
-   "seconds": 0.014482293,
+   "seconds": 0.018206538,
    "threads": 4
   },
   {
@@ -370,7 +370,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 201,
+   "peak_rss_mb": 202,
    "report": {
     "complete": true,
     "depth": 21,
@@ -406,7 +406,7 @@
     },
     "widest": 39760
    },
-   "seconds": 2.797202873,
+   "seconds": 3.822539633,
    "threads": 4
   },
   {
@@ -459,7 +459,7 @@
     },
     "widest": 16219
    },
-   "seconds": 0.103959347,
+   "seconds": 0.153210479,
    "threads": 4
   },
   {
@@ -519,7 +519,56 @@
     },
     "widest": 16708
    },
-   "seconds": 0.232225717,
+   "seconds": 0.309839851,
+   "threads": 4
+  },
+  {
+   "bug": "paxos_forget_promise",
+   "config": {
+    "bugs": [
+     "paxos_forget_promise"
+    ],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 5,
+    "max_states": 2000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 1,
+    "protocol": "paxos",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 91,
+   "report": {
+    "complete": true,
+    "depth": 11,
+    "pruned": 45010,
+    "states": 122242,
+    "transitions": 366202,
+    "violation": {
+     "detail": "n0 leads ballot 3 without the entry at index 1, applied in ballot 1",
+     "kind": "leader_completeness",
+     "trace": [
+      "n0 times out and runs phase 1 for ballot 3",
+      "deliver n0 to n1: Prepare b3 from slot 1",
+      "n1 loses power",
+      "n1 restarts with its promise and accepted slots",
+      "n1 times out and runs phase 1 for ballot 1",
+      "deliver n1 to n2: Prepare b1 from slot 1",
+      "deliver n2 to n1: Promise b1 nothing accepted from slot 1",
+      "a client sends put k=v1 to n1",
+      "deliver n1 to n2: Accept b1 slots 1..1 commit 0",
+      "deliver n2 to n1: Accepted b1 up to slot 1",
+      "deliver n1 to n0: Promise b3 nothing accepted from slot 1"
+     ]
+    },
+    "widest": 33772
+   },
+   "seconds": 0.636378161,
    "threads": 4
   },
   {
@@ -569,7 +618,115 @@
     },
     "widest": 31949
    },
-   "seconds": 0.349851806,
+   "seconds": 0.434435104,
+   "threads": 4
+  },
+  {
+   "bug": "paxos_first_value",
+   "config": {
+    "bugs": [
+     "paxos_first_value"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 2000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 2,
+    "protocol": "paxos",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 166,
+   "report": {
+    "complete": true,
+    "depth": 18,
+    "pruned": 333408,
+    "states": 272540,
+    "transitions": 1070833,
+    "violation": {
+     "detail": "n1 leads ballot 4 without the entry at index 1, applied in ballot 2",
+     "kind": "leader_completeness",
+     "trace": [
+      "n1 times out and runs phase 1 for ballot 1",
+      "deliver n1 to n0: Prepare b1 from slot 1",
+      "deliver n0 to n1: Promise b1 nothing accepted from slot 1",
+      "n2 times out and runs phase 1 for ballot 2",
+      "deliver n1 to n2: Prepare b1 from slot 1",
+      "deliver n2 to n0: Prepare b2 from slot 1",
+      "deliver n0 to n2: Promise b2 nothing accepted from slot 1",
+      "a client sends put k=v1 to n1",
+      "deliver n1 to n0: Accept b1 slots 1..1 commit 0",
+      "deliver n0 to n1: Nack b1 (promised b2)",
+      "deliver n1 to n2: Accept b1 slots 1..1 commit 0",
+      "deliver n2 to n1: Nack b1 (promised b2)",
+      "a client sends put k=v2 to n2",
+      "deliver n2 to n0: Accept b2 slots 1..1 commit 0",
+      "deliver n0 to n2: Accepted b2 up to slot 1",
+      "n1 times out and runs phase 1 for ballot 4",
+      "deliver n1 to n2: Prepare b4 from slot 1",
+      "deliver n2 to n1: Promise b4 slots 1..1"
+     ]
+    },
+    "widest": 36685
+   },
+   "seconds": 2.1815897,
+   "threads": 4
+  },
+  {
+   "bug": "paxos_stale_learn",
+   "config": {
+    "bugs": [
+     "paxos_stale_learn"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 2,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 5,
+    "max_states": 6000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 3,
+    "protocol": "paxos",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 252,
+   "report": {
+    "complete": true,
+    "depth": 14,
+    "pruned": 1371284,
+    "states": 2004942,
+    "transitions": 7874116,
+    "violation": {
+     "detail": "n1 applied a different entry at index 1 than another node did",
+     "kind": "state_machine_safety",
+     "trace": [
+      "n0 times out and runs phase 1 for ballot 3",
+      "drop n0 to n1: Prepare b3 from slot 1",
+      "n1 times out and runs phase 1 for ballot 1",
+      "drop n1 to n0: Prepare b1 from slot 1",
+      "deliver n1 to n2: Prepare b1 from slot 1",
+      "deliver n0 to n2: Prepare b3 from slot 1",
+      "deliver n2 to n0: Promise b3 nothing accepted from slot 1",
+      "deliver n2 to n1: Promise b1 nothing accepted from slot 1",
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n2: Accept b3 slots 1..1 commit 0",
+      "deliver n2 to n0: Accepted b3 up to slot 1",
+      "a client sends put k=v2 to n0",
+      "a client sends put k=v3 to n1",
+      "deliver n0 to n1: Accept b3 slots 2..2 commit 1"
+     ]
+    },
+    "widest": 35560
+   },
+   "seconds": 13.343402227,
    "threads": 4
   },
   {
@@ -591,7 +748,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 226,
+   "peak_rss_mb": 227,
    "report": {
     "complete": true,
     "depth": 42,
@@ -648,7 +805,7 @@
     },
     "widest": 36731
    },
-   "seconds": 5.191113237,
+   "seconds": 6.452011514,
    "threads": 4
   },
   {
@@ -709,7 +866,7 @@
     },
     "widest": 36633
    },
-   "seconds": 17.03002265,
+   "seconds": 22.800489761,
    "threads": 4
   },
   {
@@ -755,7 +912,7 @@
     },
     "widest": 451
    },
-   "seconds": 0.005049123,
+   "seconds": 0.006286614,
    "threads": 4
   },
   {
@@ -806,7 +963,7 @@
     },
     "widest": 33165
    },
-   "seconds": 0.825324009,
+   "seconds": 1.011217328,
    "threads": 4
   },
   {
@@ -850,7 +1007,7 @@
     },
     "widest": 1071
    },
-   "seconds": 0.00622585,
+   "seconds": 0.008483271,
    "threads": 4
   },
   {
@@ -873,7 +1030,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 229,
+   "peak_rss_mb": 232,
    "report": {
     "complete": true,
     "depth": 20,
@@ -908,7 +1065,7 @@
     },
     "widest": 34014
    },
-   "seconds": 6.747176479,
+   "seconds": 8.750000004,
    "threads": 4
   },
   {
@@ -933,7 +1090,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 25,
+   "peak_rss_mb": 26,
    "report": {
     "complete": true,
     "depth": 14,
@@ -962,7 +1119,7 @@
     },
     "widest": 3610
    },
-   "seconds": 0.036344284,
+   "seconds": 0.055686112,
    "threads": 4
   }
  ],
@@ -984,7 +1141,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2437,
+   "peak_rss_mb": 2438,
    "report": {
     "complete": false,
     "depth": 25,
@@ -994,7 +1151,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 259.211967675,
+   "seconds": 312.529705504,
    "threads": 4
   },
   {
@@ -1027,7 +1184,7 @@
     "violation": null,
     "widest": 32377
    },
-   "seconds": 357.335797351,
+   "seconds": 382.634036368,
    "threads": 4
   },
   {
@@ -1049,7 +1206,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 707,
+   "peak_rss_mb": 715,
    "report": {
     "complete": true,
     "depth": 51,
@@ -1059,7 +1216,7 @@
     "violation": null,
     "widest": 39197
    },
-   "seconds": 73.861238572,
+   "seconds": 83.507180177,
    "threads": 4
   },
   {
@@ -1083,7 +1240,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 308,
+   "peak_rss_mb": 303,
    "report": {
     "complete": true,
     "depth": 64,
@@ -1093,7 +1250,7 @@
     "violation": null,
     "widest": 38420
    },
-   "seconds": 34.896448474,
+   "seconds": 37.725762249,
    "threads": 4
   },
   {
@@ -1126,7 +1283,7 @@
     "violation": null,
     "widest": 32833
    },
-   "seconds": 69.391133783,
+   "seconds": 80.625431082,
    "threads": 4
   },
   {
@@ -1157,7 +1314,7 @@
     "violation": null,
     "widest": 36343
    },
-   "seconds": 158.218824544,
+   "seconds": 186.411222967,
    "threads": 4
   },
   {
@@ -1178,7 +1335,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 2430,
+   "peak_rss_mb": 2429,
    "report": {
     "complete": false,
     "depth": 27,
@@ -1188,7 +1345,7 @@
     "violation": null,
     "widest": 31247
    },
-   "seconds": 260.022457826,
+   "seconds": 283.634815936,
    "threads": 4
   },
   {
@@ -1210,7 +1367,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 1314,
+   "peak_rss_mb": 1315,
    "report": {
     "complete": true,
     "depth": 67,
@@ -1220,7 +1377,7 @@
     "violation": null,
     "widest": 33841
    },
-   "seconds": 235.617701918,
+   "seconds": 243.126852364,
    "threads": 4
   },
   {
@@ -1243,7 +1400,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 481,
+   "peak_rss_mb": 480,
    "report": {
     "complete": true,
     "depth": 62,
@@ -1253,7 +1410,7 @@
     "violation": null,
     "widest": 34774
    },
-   "seconds": 56.752779702,
+   "seconds": 68.527111532,
    "threads": 4
   },
   {
@@ -1275,7 +1432,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1326,
+   "peak_rss_mb": 1327,
    "report": {
     "complete": true,
     "depth": 58,
@@ -1285,7 +1442,7 @@
     "violation": null,
     "widest": 33636
    },
-   "seconds": 158.964660757,
+   "seconds": 194.328567728,
    "threads": 4
   },
   {
@@ -1307,7 +1464,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2422,
+   "peak_rss_mb": 2423,
    "report": {
     "complete": false,
     "depth": 24,
@@ -1317,7 +1474,7 @@
     "violation": null,
     "widest": 32711
    },
-   "seconds": 232.176090476,
+   "seconds": 252.61952981,
    "threads": 4
   },
   {
@@ -1347,7 +1504,7 @@
     "violation": null,
     "widest": 36914
    },
-   "seconds": 163.611683957,
+   "seconds": 186.961373012,
    "threads": 4
   },
   {
@@ -1380,7 +1537,7 @@
     "violation": null,
     "widest": 33770
    },
-   "seconds": 413.462589432,
+   "seconds": 413.475990009,
    "threads": 4
   },
   {
@@ -1403,7 +1560,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 786,
+   "peak_rss_mb": 787,
    "report": {
     "complete": true,
     "depth": 71,
@@ -1413,7 +1570,7 @@
     "violation": null,
     "widest": 39760
    },
-   "seconds": 152.454964021,
+   "seconds": 149.538117643,
    "threads": 4
   },
   {
@@ -1444,7 +1601,7 @@
     "violation": null,
     "widest": 35242
    },
-   "seconds": 113.029125124,
+   "seconds": 99.627934485,
    "threads": 4
   },
   {
@@ -1464,7 +1621,7 @@
     "snapshot_parts": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2466,
+   "peak_rss_mb": 2467,
    "report": {
     "complete": false,
     "depth": 35,
@@ -1474,7 +1631,100 @@
     "violation": null,
     "widest": 33910
    },
-   "seconds": 321.859056319,
+   "seconds": 310.282461213,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 2,
+    "protocol": "paxos",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 2431,
+   "report": {
+    "complete": true,
+    "depth": 54,
+    "pruned": 19847044,
+    "states": 36335663,
+    "transitions": 169584251,
+    "violation": null,
+    "widest": 31199
+   },
+   "seconds": 297.945318534,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 1,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 40000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 2,
+    "protocol": "paxos",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 2444,
+   "report": {
+    "complete": false,
+    "depth": 31,
+    "pruned": 31680974,
+    "states": 40000001,
+    "transitions": 182802787,
+    "violation": null,
+    "widest": 33475
+   },
+   "seconds": 318.984377675,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 40000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 3,
+    "protocol": "paxos",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 233,
+   "report": {
+    "complete": true,
+    "depth": 59,
+    "pruned": 1171342,
+    "states": 1311194,
+    "transitions": 4887290,
+    "violation": null,
+    "widest": 36710
+   },
+   "seconds": 10.895908048,
    "threads": 4
   },
   {
@@ -1494,7 +1744,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2482,
+   "peak_rss_mb": 2483,
    "report": {
     "complete": false,
     "depth": 31,
@@ -1504,7 +1754,7 @@
     "violation": null,
     "widest": 36633
    },
-   "seconds": 283.072687623,
+   "seconds": 324.297103549,
    "threads": 4
   },
   {
@@ -1525,7 +1775,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2448,
+   "peak_rss_mb": 2449,
    "report": {
     "complete": false,
     "depth": 30,
@@ -1535,7 +1785,7 @@
     "violation": null,
     "widest": 37842
    },
-   "seconds": 299.451836642,
+   "seconds": 311.391614615,
    "threads": 4
   },
   {
@@ -1556,7 +1806,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1271,
+   "peak_rss_mb": 1278,
    "report": {
     "complete": true,
     "depth": 48,
@@ -1566,7 +1816,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 124.31007836,
+   "seconds": 136.079134305,
    "threads": 4
   },
   {
@@ -1587,7 +1837,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2398,
+   "peak_rss_mb": 2402,
    "report": {
     "complete": false,
     "depth": 39,
@@ -1597,7 +1847,7 @@
     "violation": null,
     "widest": 34014
    },
-   "seconds": 212.406606125,
+   "seconds": 240.150208587,
    "threads": 4
   },
   {
@@ -1620,7 +1870,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 334,
+   "peak_rss_mb": 333,
    "report": {
     "complete": true,
     "depth": 64,
@@ -1630,7 +1880,7 @@
     "violation": null,
     "widest": 35541
    },
-   "seconds": 22.303216741,
+   "seconds": 24.902037488,
    "threads": 4
   },
   {
@@ -1661,7 +1911,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 323.959686458,
+   "seconds": 387.115148252,
    "threads": 4
   },
   {
@@ -1683,7 +1933,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1271,
+   "peak_rss_mb": 1276,
    "report": {
     "complete": true,
     "depth": 48,
@@ -1693,7 +1943,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 148.228389061,
+   "seconds": 177.384401656,
    "threads": 4
   }
  ]
