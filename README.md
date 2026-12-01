@@ -228,6 +228,17 @@ parts too (`--snapshot-parts`) and finds the bug in 23 steps: a dropped append m
 send a snapshot, a newer one overtakes it, and the follower installs part 1 of the new snapshot with
 part 2 of the old. With the same bound the correct build completes at 256,247 states.
 
+**One-way links.** Partitions in Faultline cut both directions. Real ones often do not: a node
+whose inbound traffic is dropped still sends, and a node whose outbound traffic is dropped still
+hears. The `one_way` profile adds both, half the time aimed at the leader. A deaf leader keeps
+sending heartbeats, so its followers never time out; it is CheckQuorum that saves the cluster,
+since the leader hears no acks and steps down, and leader stickiness keeps the deaf node's own
+campaigns from deposing whoever wins next. A hand-driven test deafens the leader at 1 s: a new
+leader is elected and 243 writes complete in 6 s, against 268 when the leader is cut off in both
+directions and 297 with no fault. The correct build passes 3,000 of 3,000 local runs. No planted
+bug became easier to catch, which says these two defences cover the case; a build without them
+would show it as lost availability rather than lost safety.
+
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
 state waits for `sync()`.

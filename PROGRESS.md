@@ -177,7 +177,11 @@ improvement can be named.
 - v19: model checker sends snapshots in parts (`--snapshot-parts`): bug 28 in 23 steps (40,933
   states); correct complete at 256,247 (term 1, 3 proposals, 1 drop); 5M states clean at term 2
   with a crash. Snapshot ghost and per-peer part progress encoded only when parts > 1.
-  Next: mc at HEAD (46639907293 predates this; dispatch again) for b16 to b18, c21 to c23.
+  mc at HEAD dispatched: 46640815016 (b16 to b18, c21 to c23).
+- v20: tried bug ack_last_index (ack to own log end); unreachable (no-op + exact backoff), written
+  up in design.md, not planted. One-way link faults: Deafen / Mute / DeafenLeader / MuteLeader,
+  profile one_way; correct 0 / 3,000; deaf-leader test (CheckQuorum steps it down).
+  Next: fold mc 46640815016; sweep at HEAD for one_way.
 
 ## Notes
 

@@ -429,3 +429,25 @@ fn a_bug_that_strands_vr_replicas_is_not_excused() {
     assert_eq!(c.verdict, Verdict::Pass, "{:?}", c.violation);
     assert!(c.out_of_model.is_none());
 }
+
+/// A leader that stops hearing the others still sends heartbeats, so the followers would wait
+/// for it forever. CheckQuorum makes it step down once no acks arrive, a follower is elected, and
+/// writes go on through the one-way partition.
+#[test]
+fn a_deaf_leader_steps_down_and_writes_go_on() {
+    use crate::scenario::{Fault, TimedFault};
+    let mut s = Scenario {
+        max_ops: 400,
+        horizon_us: 6_000_000,
+        ..Scenario::default()
+    };
+    s.faults.push(TimedFault {
+        at_us: 1_000_000,
+        fault: Fault::DeafenLeader,
+    });
+    let r = run(&s);
+    assert_eq!(r.verdict, Verdict::Pass, "{:?}", r.violation);
+    assert!(r.stats.leaders_elected >= 2, "{:?}", r.stats);
+    // Fault-free, this scenario completes 297 writes; with the leader cut off entirely, 268.
+    assert!(r.ops_completed >= 200, "completed {}", r.ops_completed);
+}

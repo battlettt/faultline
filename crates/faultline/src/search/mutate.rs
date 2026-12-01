@@ -72,6 +72,8 @@ fn fault_nodes_ok(f: &Fault, n: u8) -> bool {
             members.iter().all(|&x| x < n)
         }
         Fault::Isolate { node }
+        | Fault::Deafen { node }
+        | Fault::Mute { node }
         | Fault::Crash { node, .. }
         | Fault::Restart { node }
         | Fault::Drift { node, .. }

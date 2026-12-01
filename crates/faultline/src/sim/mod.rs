@@ -177,6 +177,9 @@ struct Net {
     max_delay: u64,
     /// Per node: (extra delay, until) for `Fault::Stall`.
     stall: Vec<(u64, u64)>,
+    /// Nodes that hear nothing, and nodes whose messages go nowhere (one-way partitions).
+    deaf: Vec<bool>,
+    mute: Vec<bool>,
 }
 
 /// The Raft simulator. Other protocols use [`Sim`] directly.
@@ -241,6 +244,11 @@ impl Net {
     fn cut(&self, a: usize, b: usize) -> bool {
         self.group[a] != self.group[b] && self.bridge != Some(a) && self.bridge != Some(b)
     }
+
+    /// Whether a message from `from` to `to` is lost to the network's shape right now.
+    fn blocked(&self, from: usize, to: usize) -> bool {
+        self.cut(from, to) || self.mute[from] || self.deaf[to]
+    }
 }
 
 impl<R: Replica> Sim<R> {
@@ -283,6 +291,8 @@ impl<R: Replica> Sim<R> {
             min_delay: sc.net.min_delay_us,
             max_delay: sc.net.max_delay_us.max(sc.net.min_delay_us),
             stall: vec![(0, 0); n],
+            deaf: vec![false; n],
+            mute: vec![false; n],
         };
         let mut w = Sim {
             cfg,
@@ -710,7 +720,7 @@ impl<R: Replica> Sim<R> {
                 self.fp.str(env.msg.kind());
                 self.fp.u64(env.msg.term());
                 let (from, to) = (env.from as usize, env.to as usize);
-                let fate = if self.net.cut(from, to) {
+                let fate = if self.net.blocked(from, to) {
                     Fate::Partitioned
                 } else if self.nodes[to].is_none() {
                     Fate::NodeDown
@@ -850,6 +860,8 @@ impl<R: Replica> Sim<R> {
                     if matches!(
                         f,
                         Fault::IsolateLeader
+                            | Fault::DeafenLeader
+                            | Fault::MuteLeader
                             | Fault::ClockStepLeader { .. }
                             | Fault::CrashLeader { .. }
                             | Fault::RemoveLeader
@@ -1060,7 +1072,7 @@ impl<R: Replica> Sim<R> {
             String::new()
         };
         let kind = env.msg.kind();
-        if self.net.cut(from, to) {
+        if self.net.blocked(from, to) {
             self.stats.msgs_lost += 1;
             let r = self.record_msg(from as u32, to as u32, self.now, kind, text, false);
             self.set_fate(r, Fate::Partitioned);
@@ -1471,6 +1483,28 @@ impl<R: Replica> Sim<R> {
             Fault::Heal => {
                 self.net.bridge = None;
                 self.net.group.iter_mut().for_each(|g| *g = 0);
+                self.net.deaf.iter_mut().for_each(|d| *d = false);
+                self.net.mute.iter_mut().for_each(|m| *m = false);
+            }
+            Fault::Deafen { node } => {
+                if (node as usize) < self.n {
+                    self.net.deaf[node as usize] = true;
+                }
+            }
+            Fault::Mute { node } => {
+                if (node as usize) < self.n {
+                    self.net.mute[node as usize] = true;
+                }
+            }
+            Fault::DeafenLeader => {
+                if let Some(l) = self.current_leader() {
+                    self.apply_fault(Fault::Deafen { node: l as NodeId });
+                }
+            }
+            Fault::MuteLeader => {
+                if let Some(l) = self.current_leader() {
+                    self.apply_fault(Fault::Mute { node: l as NodeId });
+                }
             }
             Fault::Crash { node, disk } => {
                 let i = node as usize;

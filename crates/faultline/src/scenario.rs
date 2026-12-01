@@ -96,6 +96,19 @@ pub enum Fault {
     ClockStepLeader {
         us: i64,
     },
+    /// `node` stops hearing: every message to it is lost, while its own still go out (a
+    /// one-way partition). `Heal` ends it.
+    Deafen {
+        node: NodeId,
+    },
+    /// `node` stops being heard: every message from it is lost, while it still hears the others.
+    Mute {
+        node: NodeId,
+    },
+    /// Deafen whichever node is leader with the highest term.
+    DeafenLeader,
+    /// Mute whichever node is leader with the highest term.
+    MuteLeader,
     /// Every message `node` sends to another server before `until_us` arrives `extra_us` later.
     /// A PCT-style priority change: one node's view of the world falls behind everyone else's.
     Stall {
@@ -121,6 +134,10 @@ impl Fault {
                 format!("partition {}", g.join(" | "))
             }
             Fault::Isolate { node } => format!("isolate n{node}"),
+            Fault::Deafen { node } => format!("n{node} stops hearing the others (it still sends)"),
+            Fault::Mute { node } => format!("n{node} stops being heard (it still hears)"),
+            Fault::DeafenLeader => "the leader stops hearing the others (it still sends)".into(),
+            Fault::MuteLeader => "the leader stops being heard (it still hears)".into(),
             Fault::Bridge { node, groups } => {
                 let g: Vec<String> = groups
                     .iter()
@@ -556,6 +573,26 @@ impl Scenario {
                         });
                     }
                 }
+                Kind::OneWay => {
+                    // Half the time the leader. Deaf: it keeps sending but hears nothing. Mute:
+                    // it hears everything but nothing it sends arrives.
+                    let deaf = rng.chance_ppm(500_000);
+                    let fault = match (rng.chance_ppm(500_000), deaf) {
+                        (true, true) => Fault::DeafenLeader,
+                        (true, false) => Fault::MuteLeader,
+                        (false, true) => Fault::Deafen {
+                            node: rng.below(nodes as u64) as NodeId,
+                        },
+                        (false, false) => Fault::Mute {
+                            node: rng.below(nodes as u64) as NodeId,
+                        },
+                    };
+                    faults.push(TimedFault { at_us: t, fault });
+                    faults.push(TimedFault {
+                        at_us: t + rng.range(200_000, 2_500_001),
+                        fault: Fault::Heal,
+                    });
+                }
                 Kind::LeaderIsolate => {
                     faults.push(TimedFault {
                         at_us: t,
@@ -785,6 +822,7 @@ pub(crate) enum Kind {
     Rolling,
     Transfer,
     ClockStep,
+    OneWay,
 }
 
 /// Which faults a random scenario may contain.
@@ -838,6 +876,8 @@ pub struct FaultProfile {
     pub clock_steps: bool,
     /// Raft sends snapshots in this many parts (0: whole).
     pub snapshot_parts: u8,
+    /// One-way link faults: a node that cannot hear, or cannot be heard.
+    pub one_way: bool,
 }
 
 /// Session lifetime in the `sessions` profile: shorter than a client's 1.5 s deadline, so a
@@ -881,6 +921,7 @@ impl Default for FaultProfile {
             session_ttl_us: 0,
             clock_steps: false,
             snapshot_parts: 0,
+            one_way: false,
         }
     }
 }
@@ -937,6 +978,7 @@ impl FaultProfile {
         add(self.crashes, Kind::Rolling, 1);
         add(self.transfers, Kind::Transfer, 3);
         add(self.clock_steps, Kind::ClockStep, 3);
+        add(self.one_way, Kind::OneWay, 3);
         k
     }
 
@@ -1076,6 +1118,7 @@ impl FaultProfile {
                 p.snapshot_parts = 3;
             }
             "snapshot_parts" => p.snapshot_parts = 3,
+            "one_way" => p.one_way = true,
             "clock_steps" => {
                 p.clock_steps = true;
                 p.read_mode = ReadMode::Lease;

@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=41', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=42', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -123,6 +123,10 @@ function describeFault(f, n) {
     case 'settle': return f.down.length ? 'faults end; ' + f.down.map(nodeName).join(', ') + ' stays down' : 'faults end, everything heals';
     case 'clock_step': return 'step ' + nodeName(f.node) + '\'s wall clock ' + stepText(f.us);
     case 'clock_step_leader': return 'step the leader\'s wall clock ' + stepText(f.us);
+    case 'deafen': return nodeName(f.node) + ' stops hearing (still sends)';
+    case 'mute': return nodeName(f.node) + ' stops being heard (still hears)';
+    case 'deafen_leader': return 'the leader stops hearing (still sends)';
+    case 'mute_leader': return 'the leader stops being heard (still hears)';
     case 'stall': return 'stall ' + nodeName(f.node) + ' +' + (f.extra_us / 1000).toFixed(0) + ' ms until ' + (f.until_us / 1e6).toFixed(2) + ' s';
     default: return f.kind;
   }
@@ -174,6 +178,7 @@ function netAt(t) {
   let bridge = null;
   const drift = new Array(n).fill(0);
   let drop = 0, dup = 0, handedOver = null;
+  const deaf = new Array(n).fill(false), mute = new Array(n).fill(false);
   for (const f of S.scenario.faults) {
     if (f.at_us > t) break;
     const partition = (groups) => {
@@ -191,14 +196,20 @@ function netAt(t) {
       }
       case 'transfer_leader': handedOver = leaderBefore(f.at_us); break;
       case 'isolate_handed_over': if (handedOver != null) group[handedOver] = 1000 + handedOver; break;
-      case 'heal': bridge = null; group.fill(0); break;
+      case 'heal': bridge = null; group.fill(0); deaf.fill(false); mute.fill(false); break;
+      case 'deafen': if (f.node < n) deaf[f.node] = true; break;
+      case 'mute': if (f.node < n) mute[f.node] = true; break;
+      case 'deafen_leader': { const l = leaderBefore(f.at_us); if (l != null) deaf[l] = true; break; }
+      case 'mute_leader': { const l = leaderBefore(f.at_us); if (l != null) mute[l] = true; break; }
       case 'drift': if (f.node < n) drift[f.node] = f.ppm; break;
       case 'drop': drop = f.ppm; break;
       case 'duplicate': dup = f.ppm; break;
     }
   }
   const cut = (a, b) => group[a] !== group[b] && bridge !== a && bridge !== b;
-  return { cut, drift, drop, dup };
+  // One way only: a to b lost, b to a still arrives (or the other way round).
+  const oneWay = (a, b) => !cut(a, b) && (mute[a] || deaf[b] || mute[b] || deaf[a]);
+  return { cut, oneWay, drift, drop, dup };
 }
 function leaderBefore(t) {
   let i = findIdx(t);
@@ -487,7 +498,8 @@ function drawCluster() {
   for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
     const [x1, y1] = P[a], [x2, y2] = P[b];
     const cut = net.cut(a, b);
-    h += `<line class="link${cut ? ' cut' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    const half = net.oneWay(a, b);
+    h += `<line class="link${cut || half ? ' cut' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
     if (cut) {
       const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
       h += `<path class="cutx" d="M${mx - 6} ${my - 6}l12 12M${mx + 6} ${my - 6}l-12 12"/>`;
