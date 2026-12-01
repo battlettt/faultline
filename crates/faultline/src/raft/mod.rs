@@ -217,9 +217,39 @@ impl Node {
             lease_given_up: false,
             follower_reads: Vec::new(),
         };
+        n.read_back_log();
         n.refresh_config();
         n.reset_election();
         n
+    }
+
+    /// On restart, check every log entry's checksum. A damaged entry and everything after it
+    /// are dropped. The node may have acknowledged those entries and helped commit them, so
+    /// until its log holds an entry from a later term (which a leader elected without it sends,
+    /// and which follows every entry committed before), it neither votes nor campaigns: a
+    /// majority of the others must decide (protocol-aware recovery, Alagappan et al., FAST
+    /// 2018). The planted bug `corrupt_truncates` skips the abstention.
+    fn read_back_log(&mut self) {
+        let Some(i) = self.st.cur.damaged.take() else {
+            return;
+        };
+        if i > self.st.cur.log.snap_index && i <= self.st.cur.log.last_index() {
+            self.st.cur.log.truncate_from(i);
+            if !self.bug(Bug::CorruptTruncates) {
+                let t = self.st.cur.term;
+                self.st.cur.repair_term = Some(self.st.cur.repair_term.map_or(t, |r| r.max(t)));
+            }
+        }
+        self.st.sync();
+    }
+
+    /// Repairing a damaged log: no votes and no campaigns until it holds an entry from a term
+    /// above the one it was in when it found the damage.
+    fn repairing(&self) -> bool {
+        self.st
+            .cur
+            .repair_term
+            .is_some_and(|t| self.st.cur.log.last_term() <= t)
     }
 
     // ----- public surface -------------------------------------------------------------------
@@ -257,6 +287,9 @@ impl Node {
     /// raise everyone's term forever and stall elections (the disruptive server of section
     /// 4.2.3).
     fn may_campaign(&self) -> bool {
+        if self.repairing() {
+            return false;
+        }
         self.config.contains(&self.id)
             || (self.config_index > self.commit && !self.bug(Bug::RemovedNeverCampaigns))
     }
@@ -273,10 +306,10 @@ impl Node {
     pub fn tick(&mut self, now: u64) {
         self.begin(now);
         if self.cfg.timeless {
-            match self.role {
-                Role::Leader => self.need_round = true,
-                _ if self.may_campaign() => self.start_election(),
-                _ => {}
+            if self.role == Role::Leader {
+                self.need_round = true;
+            } else if self.may_campaign() {
+                self.start_election();
             }
             self.end();
             return;
@@ -418,7 +451,7 @@ impl Node {
         if term > self.st.cur.term {
             self.become_follower(term, Some(from));
         }
-        if !self.config.contains(&self.id) {
+        if !self.config.contains(&self.id) || self.repairing() {
             return;
         }
         // No PreVote: the leader asked for this election.
@@ -459,6 +492,13 @@ impl Node {
             }
         } else {
             self.check_follower_reads();
+        }
+        // The repair ends with the first entry from a later term; that entry is synced with it.
+        if let Some(t) = self.st.cur.repair_term {
+            if self.st.cur.log.last_term() > t {
+                self.st.cur.repair_term = None;
+                self.need_sync = true;
+            }
         }
         if self.need_sync {
             self.st.sync();
@@ -765,7 +805,7 @@ impl Node {
         let my_last_index = self.st.cur.log.last_index();
         let up_to_date =
             last_term > my_last_term || (last_term == my_last_term && last_index >= my_last_index);
-        let granted = term > cur && !sticky && up_to_date;
+        let granted = term > cur && !sticky && up_to_date && !self.repairing();
         let term = if granted { term } else { cur };
         self.send(from, Msg::PreVoteResp { term, granted });
     }
@@ -892,7 +932,7 @@ impl Node {
             || last_term > my_last_term
             || (last_term == my_last_term && last_index >= my_last_index);
         let free = self.st.cur.voted_for.is_none() || self.st.cur.voted_for == Some(from);
-        let granted = free && up_to_date;
+        let granted = free && up_to_date && !self.repairing();
         if granted {
             self.st.cur.voted_for = Some(from);
             self.reset_election();
@@ -1832,6 +1872,11 @@ impl Node {
         if self.transfer_campaign {
             out.push(0xFB);
         }
+        // Only while repairing a damaged log, so states without corruption hash as before.
+        if let Some(t) = self.st.cur.repair_term {
+            out.push(0xF6);
+            put(out, t);
+        }
         // Only while a learner is catching up, so states without learners hash as before.
         if let Some(c) = self.catch_up {
             out.push(0xF7);
@@ -1870,12 +1915,12 @@ impl Node {
         }
     }
 
-    /// The heartbeat round a leader numbers its next broadcast after (volatile).
     /// The server this leader is catching up as a learner, if any.
     pub fn learner(&self) -> Option<NodeId> {
         self.catch_up.map(|c| c.node)
     }
 
+    /// The heartbeat round a leader numbers its next broadcast after (volatile).
     pub fn round(&self) -> u64 {
         self.round
     }

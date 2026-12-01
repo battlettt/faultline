@@ -389,6 +389,14 @@ mod tests {
     }
 
     #[test]
+    fn corruption_story_names_the_damaged_entry() {
+        let sc = Scenario::random(6, &FaultProfile::for_bug(Some(Bug::CorruptTruncates)));
+        let beats = explain(&sc);
+        assert_eq!(beats.last().unwrap().kind, "violation");
+        assert!(beats.iter().any(|b| b.text.contains("damaged)")), "{beats:?}");
+    }
+
+    #[test]
     fn passing_runs_have_no_story() {
         let sc = Scenario::random(5, &FaultProfile::default());
         assert!(explain(&sc).is_empty());

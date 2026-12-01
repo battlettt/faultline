@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5.2.5/600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/500.css">
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2318181b'/%3E%3Cpath d='M3 18h6l3-9 4 15 3-11 2 5h8' fill='none' stroke='%23ff5a3c' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -70,6 +70,7 @@
         <option value="follower_reads">Reads served by followers</option>
         <option value="leader_restart">Leaders that bounce with heartbeats in flight</option>
         <option value="learners">Membership changes through learners</option>
+        <option value="corruption">Damaged log entries on restart</option>
         <option value="liveness">Faults end, then progress is required</option>
         <option value="calm">Calm network</option>
         <option value="out_of_model">Outside the fault model</option>
@@ -186,8 +187,8 @@
   <div class="aboutgrid one">
     <div>
       <h2>What this is</h2>
-      <p>A Raft key-value store and a second protocol, Viewstamped Replication, written from scratch in Rust and run inside a deterministic simulator that owns the network, the disks and every clock. The nemesis partitions, drops, delays, duplicates and reorders messages, crashes nodes with or without their unsynced writes, and skews clocks. Afterwards a linearizability checker searches for any legal order of the observed history. Same seed, same run: the fingerprint above is a hash of every event, and the browser computes the same one as the native build.</p>
-      <p>Twenty-four bugs are planted behind switches. Most are mistakes real systems have shipped; four are bugs Faultline found in itself: one in its VR by the sweep, one in its Raft membership changes by the model checker, one in its leadership transfer with lease reads, and one in its ReadIndex by the sweep. Turn one on, let the nemesis loose, and watch the checker catch it, then shrink the failure to a handful of faults.</p>
+      <p>A Raft key-value store and a second protocol, Viewstamped Replication, written from scratch in Rust and run inside a deterministic simulator that owns the network, the disks and every clock. The nemesis partitions, drops, delays, duplicates and reorders messages, crashes nodes with or without their unsynced writes, damages synced log entries, and skews clocks. Afterwards a linearizability checker searches for any legal order of the observed history. Same seed, same run: the fingerprint above is a hash of every event, and the browser computes the same one as the native build.</p>
+      <p>Twenty-five bugs are planted behind switches. Most are mistakes real systems have shipped; four are bugs Faultline found in itself: one in its VR by the sweep, one in its Raft membership changes by the model checker, one in its leadership transfer with lease reads, and one in its ReadIndex by the sweep. Turn one on, let the nemesis loose, and watch the checker catch it, then shrink the failure to a handful of faults.</p>
     </div>
   </div>
   <div class="resultswrap">
@@ -236,6 +237,6 @@
   <p class="foot">No server. Everything on this page runs in your browser from one WebAssembly file. <a href="https://github.com/battlettt/faultline">Read the code and the limits.</a></p>
 </section>
 
-<script type="module" src="app.js?v=33"></script>
+<script type="module" src="app.js?v=34"></script>
 </body>
 </html>

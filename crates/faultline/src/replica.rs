@@ -94,6 +94,11 @@ pub trait Replica: Sized {
 
     /// For a crashed server: (term, last index, snapshot index, syncs) from its disk.
     fn disk_summary(d: &Self::Disk) -> (Term, Index, Index, u64);
+
+    /// For a crashed server: the log entry its disk damaged, if any.
+    fn disk_damage(_d: &Self::Disk) -> Option<Index> {
+        None
+    }
 }
 
 impl Replica for Node {
@@ -173,6 +178,9 @@ impl Replica for Node {
     }
     fn syncs(&self) -> u64 {
         self.st.syncs
+    }
+    fn disk_damage(st: &Storage) -> Option<Index> {
+        st.cur.damaged
     }
     fn disk_summary(st: &Storage) -> (Term, Index, Index, u64) {
         (

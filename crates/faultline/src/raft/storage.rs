@@ -3,7 +3,7 @@
 
 use super::log::{Log, Snapshot};
 use crate::rng::Rng;
-use crate::{NodeId, Term};
+use crate::{Index, NodeId, Term};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -13,6 +13,13 @@ pub struct Persistent {
     pub voted_for: Option<NodeId>,
     pub log: Log,
     pub snapshot: Arc<Snapshot>,
+    /// Set by a `Corrupt` crash: the log entry at this index fails its checksum. The node finds
+    /// it when it restarts and reads its log back.
+    pub damaged: Option<Index>,
+    /// After truncating a damaged log, the node takes no part in elections until its log holds
+    /// an entry from a term above this one (kept with the term and vote, which are checksummed
+    /// apart from the log).
+    pub repair_term: Option<Term>,
 }
 
 /// What survives a crash.
@@ -25,6 +32,10 @@ pub enum DiskMode {
     LoseUnsynced,
     /// Power loss mid-write: a random prefix of the unsynced log appends survives.
     TornUnsynced,
+    /// Power loss, and one synced log entry is damaged on the platter: a random entry past the
+    /// snapshot fails its checksum when the node restarts. The node must not simply truncate
+    /// and carry on: it may have acknowledged the entries it lost (Alagappan et al., FAST 2018).
+    Corrupt,
     /// The disk is replaced. Outside Raft's fault model: a node that forgets its vote and log
     /// can break safety, and the lab shows that it does.
     Wipe,
@@ -53,6 +64,8 @@ impl Storage {
                 config,
                 joint: None,
             }),
+            damaged: None,
+            repair_term: None,
         };
         Storage {
             cur: p.clone(),
@@ -107,6 +120,15 @@ impl Storage {
                     self.cur = (*self.durable).clone();
                 }
                 "tore unsynced log tail"
+            }
+            DiskMode::Corrupt => {
+                self.cur = (*self.durable).clone();
+                let n = self.cur.log.entries.len() as u64;
+                if n > 0 {
+                    let i = self.cur.log.snap_index + 1 + rng.below(n);
+                    self.cur.damaged = Some(self.cur.damaged.map_or(i, |d| d.min(i)));
+                }
+                "damaged a synced log entry"
             }
             DiskMode::Wipe => {
                 let config = Vec::new();

@@ -114,6 +114,7 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::StaleRoundEcho, 1220),
         // Needs membership changes through learners.
         (Bug::LearnerCounts, 122),
+        (Bug::CorruptTruncates, 6),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

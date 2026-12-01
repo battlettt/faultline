@@ -82,10 +82,15 @@ pub enum Bug {
     /// majority sized by the voters alone, so the leader, the learner and one voter in five
     /// "commit" an entry two of the five voters hold.
     LearnerCounts,
+    /// Storage faults (Alagappan et al., FAST 2018): a node that finds a damaged log entry on
+    /// restart truncates the log there and carries on as a normal voter. It may have
+    /// acknowledged the entries it dropped, so it can help elect a leader that lacks a
+    /// committed write.
+    CorruptTruncates,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 24] = [
+    pub const ALL: [Bug; 25] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -110,6 +115,7 @@ impl Bug {
         Bug::FollowerReadNoWait,
         Bug::StaleRoundEcho,
         Bug::LearnerCounts,
+        Bug::CorruptTruncates,
     ];
 
     pub fn name(self) -> &'static str {
@@ -138,6 +144,7 @@ impl Bug {
             Bug::FollowerReadNoWait => "follower_read_no_wait",
             Bug::StaleRoundEcho => "stale_round_echo",
             Bug::LearnerCounts => "learner_counts",
+            Bug::CorruptTruncates => "corrupt_truncates",
         }
     }
 

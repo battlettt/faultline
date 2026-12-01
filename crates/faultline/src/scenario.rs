@@ -897,6 +897,7 @@ impl FaultProfile {
                     p.membership = true;
                     p.learners = true;
                 }
+                Bug::CorruptTruncates => p.disk_modes.push(DiskMode::Corrupt),
                 Bug::TransferKeepsLease => {
                     p.transfers = true;
                     p.aim_transfer = true;
@@ -966,6 +967,7 @@ impl FaultProfile {
                 p.slow = false;
                 p.drift = false;
             }
+            "corruption" => p.disk_modes.push(DiskMode::Corrupt),
             "out_of_model" => {
                 p.disk_modes = vec![DiskMode::Wipe];
                 p.read_mode = ReadMode::Lease;

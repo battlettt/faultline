@@ -684,3 +684,79 @@ fn a_learner_counted_toward_the_majority_commits_without_one() {
     );
     assert!(run(BugSet::only(Bug::LearnerCounts)));
 }
+
+/// Storage corruption: a follower helps commit "b", then restarts to find that entry damaged
+/// and drops it. With the leader gone, the third node (which never got "b") asks for its vote.
+/// The correct follower abstains until it holds an entry from a later term, so no leader can be
+/// elected without "b"; with `corrupt_truncates` it votes, and "b" is lost.
+#[test]
+fn a_follower_with_a_damaged_log_abstains_until_repaired() {
+    use super::storage::DiskMode;
+    use crate::bugs::{Bug, BugSet};
+    let run = |bugs: BugSet| {
+        let cfg = RaftConfig {
+            bugs,
+            ..RaftConfig::default()
+        };
+        let mut c = Cluster::with(3, cfg.clone());
+        let l = c.elect();
+        c.put(l, 1, "a");
+        let (f, z) = match l {
+            0 => (1, 2),
+            1 => (0, 2),
+            _ => (0, 1),
+        };
+        c.cut = vec![z as NodeId];
+        c.put(l, 2, "b");
+        let b = c.nodes[l].log().last_index();
+        assert!(c.nodes[l].commit >= b, "b committed on the leader and f");
+        // f restarts; the entry holding "b" fails its checksum.
+        let mut st = c.nodes[f].st.clone();
+        st.crash(DiskMode::Clean, &mut Rng::new(1));
+        st.cur.damaged = Some(b);
+        c.nodes[f] = Node::new(f as NodeId, &cfg, st, Rng::new(3), c.now);
+        assert!(c.nodes[f].log().last_index() < b);
+        // The leader is gone; z campaigns.
+        c.cut = vec![l as NodeId];
+        for _ in 0..6 {
+            c.fire(z);
+        }
+        c.nodes[z].role == Role::Leader
+    };
+    assert!(
+        !run(BugSet::NONE),
+        "a node that lost acknowledged entries must not vote"
+    );
+    assert!(run(BugSet::only(Bug::CorruptTruncates)));
+}
+
+/// After the damage, the abstaining node rejoins once a leader of a later term has sent it an
+/// entry (that leader's election no-op), and it votes again.
+#[test]
+fn a_repaired_follower_votes_again() {
+    use super::storage::DiskMode;
+    let mut c = Cluster::new(3);
+    let l = c.elect();
+    c.put(l, 1, "a");
+    let f = (l + 1) % 3;
+    let z = 3 - l - f;
+    let mut st = c.nodes[f].st.clone();
+    st.crash(DiskMode::Clean, &mut Rng::new(1));
+    st.cur.damaged = Some(c.nodes[f].log().last_index());
+    c.nodes[f] = Node::new(f as NodeId, &RaftConfig::default(), st, Rng::new(3), c.now);
+    assert!(c.nodes[f].repairing());
+    let t = c.nodes[l].term();
+    // The old leader restarts too; z wins a later term with its vote, and z's no-op reaches f.
+    let st = c.nodes[l].st.clone();
+    c.nodes[l] = Node::new(l as NodeId, &RaftConfig::default(), st, Rng::new(4), c.now);
+    for _ in 0..6 {
+        if c.nodes[z].role != Role::Leader {
+            c.fire(z);
+        }
+    }
+    assert_eq!(c.nodes[z].role, Role::Leader);
+    assert!(c.nodes[z].term() > t);
+    c.fire(z);
+    assert!(!c.nodes[f].repairing());
+    assert!(c.nodes[f].st.durable().repair_term.is_none());
+}

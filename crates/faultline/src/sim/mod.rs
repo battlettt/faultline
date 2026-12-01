@@ -868,7 +868,28 @@ impl<R: Replica> Sim<R> {
                         }
                     }
                 }
+                // A crash that damages an entry says which one.
+                let damaged = match f {
+                    Fault::Crash {
+                        node,
+                        disk: crate::raft::storage::DiskMode::Corrupt,
+                    } => Some(node as usize),
+                    Fault::CrashLeader {
+                        disk: crate::raft::storage::DiskMode::Corrupt,
+                    } => self.current_leader(),
+                    _ => None,
+                };
                 self.apply_fault(f);
+                if let (Some(s), Some(v)) = (step, damaged) {
+                    let what = match self.down_storage.get(v).and_then(|d| d.as_ref()) {
+                        Some(d) => match R::disk_damage(d) {
+                            Some(i) => format!("(power loss; entry {i} damaged)"),
+                            None => "(power loss; no entry to damage)".into(),
+                        },
+                        None => "(power loss)".into(),
+                    };
+                    s.text = s.text.replace("(Corrupt)", &what);
+                }
             }
             Ev::Admin { change, tries } => {
                 self.fp.u8(7);
