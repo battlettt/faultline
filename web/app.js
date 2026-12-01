@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=32', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=33', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {

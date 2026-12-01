@@ -1582,7 +1582,9 @@ impl<R: Replica> Sim<R> {
                 v
             }
             Some(n) => {
-                let bits = n.members().iter().fold(0i64, |b, &m| b | (1 << m));
+                // Voters in the low bits; a leader's learner, if any, at bit 16 + its id.
+                let bits = n.members().iter().fold(0i64, |b, &m| b | (1 << m))
+                    | n.learner().map_or(0, |l| 1 << (16 + l));
                 [
                     1,
                     match n.role() {

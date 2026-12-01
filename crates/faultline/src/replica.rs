@@ -62,6 +62,10 @@ pub trait Replica: Sized {
     fn last_index(&self) -> Index;
     fn snap_index(&self) -> Index;
     fn members(&self) -> &[NodeId];
+    /// A leader's server that is catching up as a learner before it joins, if any.
+    fn learner(&self) -> Option<NodeId> {
+        None
+    }
     /// The voter sets that each need a majority: one set, or old and new during joint consensus.
     fn quorum_sets(&self) -> Vec<Vec<NodeId>> {
         vec![self.members().to_vec()]
@@ -148,6 +152,9 @@ impl Replica for Node {
     }
     fn members(&self) -> &[NodeId] {
         &self.config
+    }
+    fn learner(&self) -> Option<NodeId> {
+        Node::learner(self)
     }
     fn quorum_sets(&self) -> Vec<Vec<NodeId>> {
         match &self.joint {

@@ -30,7 +30,8 @@ pub struct MsgRec {
 
 /// What a node looks like from outside, compactly: `[up, role, term, commit, last, snap,
 /// applied, voted_for, leader, config_bits]`. Role: 0 follower, 1 candidate, 2 leader.
-/// `voted_for` and `leader` are -1 for none.
+/// `voted_for` and `leader` are -1 for none. `config_bits` has a bit per voter, and a leader's
+/// learner at bit 16 + its id.
 pub type NodeView = [i64; 10];
 
 #[derive(Clone, Debug, Serialize)]

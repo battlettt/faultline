@@ -199,6 +199,31 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
                     text: format!("n{n} becomes {leader} of {term} {}", view[2]),
                 });
             }
+            // A leader's learner catch-up (config bits 16 and up) starting and ending.
+            if view[1] == 2 && before[1] == 2 && before[2] == view[2] {
+                let (was, now) = (before[9] >> 16, view[9] >> 16);
+                if was != now {
+                    let text = if now != 0 {
+                        format!(
+                            "n{n} starts catching n{} up as a learner",
+                            now.trailing_zeros()
+                        )
+                    } else {
+                        let l = was.trailing_zeros();
+                        if view[9] & (1 << l) != 0 {
+                            format!("n{l} has caught up; n{n} makes it a voter")
+                        } else {
+                            format!("n{n} stops catching n{l} up")
+                        }
+                    };
+                    beats.push(Beat {
+                        t: s.t,
+                        step,
+                        kind: "leader",
+                        text,
+                    });
+                }
+            }
             views[*n as usize] = *view;
         }
     }
@@ -349,6 +374,17 @@ mod tests {
         assert!(
             beats[*returns.last().unwrap()].text.contains('='),
             "{beats:#?}"
+        );
+    }
+
+    #[test]
+    fn learner_story_shows_the_catch_up() {
+        let sc = Scenario::random(122, &FaultProfile::for_bug(Some(Bug::LearnerCounts)));
+        let beats = explain(&sc);
+        assert_eq!(beats.last().unwrap().kind, "violation");
+        assert!(
+            beats.iter().any(|b| b.text.contains("as a learner")),
+            "{beats:?}"
         );
     }
 

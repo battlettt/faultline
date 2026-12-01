@@ -1871,6 +1871,11 @@ impl Node {
     }
 
     /// The heartbeat round a leader numbers its next broadcast after (volatile).
+    /// The server this leader is catching up as a learner, if any.
+    pub fn learner(&self) -> Option<NodeId> {
+        self.catch_up.map(|c| c.node)
+    }
+
     pub fn round(&self) -> u64 {
         self.round
     }
