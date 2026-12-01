@@ -1,5 +1,5 @@
 {
- "commit": "8c1a4feda7dcb8ea3c886ec7f6e23eb07d1a8531",
+ "commit": "f8c73f077bbbc52d7f70969c3e17be1915900575",
  "date": "2026-12-01",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
@@ -45,7 +45,7 @@
     },
     "widest": 3386
    },
-   "seconds": 0.019530601,
+   "seconds": 0.020427848,
    "threads": 4
   },
   {
@@ -83,7 +83,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000352051,
+   "seconds": 0.000371748,
    "threads": 4
   },
   {
@@ -122,7 +122,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000258135,
+   "seconds": 0.000274542,
    "threads": 4
   },
   {
@@ -174,7 +174,62 @@
     },
     "widest": 11119
    },
-   "seconds": 0.114435024,
+   "seconds": 0.114282368,
+   "threads": 4
+  },
+  {
+   "bug": "transfer_forces_vote",
+   "config": {
+    "bugs": [
+     "transfer_forces_vote"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 2000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 1,
+    "snapshot_threshold": 2,
+    "transfers": 1
+   },
+   "peak_rss_mb": 136,
+   "report": {
+    "complete": true,
+    "depth": 18,
+    "pruned": 223387,
+    "states": 155752,
+    "transitions": 643342,
+    "violation": {
+     "detail": "n1 applied a different entry at index 2 than another node did",
+     "kind": "state_machine_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n0 to n2: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n1: Append t1 [1..1] commit 0",
+      "deliver n0 to n2: Append t1 [1..1] commit 0",
+      "deliver n1 to n0: Ack t1 match 1",
+      "deliver n2 to n0: Vote t1 granted",
+      "deliver n2 to n0: Ack t1 match 1",
+      "n0 starts handing leadership to n1",
+      "deliver n0 to n1: TimeoutNow t1",
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n2: Append t1 [2..2] commit 1",
+      "deliver n1 to n2: RequestVote t2 last 1@t1 (transfer)",
+      "deliver n2 to n0: Ack t1 match 2",
+      "deliver n2 to n1: Vote t2 granted",
+      "deliver n1 to n0: Append t2 [2..2] commit 0",
+      "deliver n0 to n1: Ack t2 match 2"
+     ]
+    },
+    "widest": 36311
+   },
+   "seconds": 0.81416409,
    "threads": 4
   },
   {
@@ -223,7 +278,7 @@
     },
     "widest": 31949
    },
-   "seconds": 0.333536194,
+   "seconds": 0.299868617,
    "threads": 4
   },
   {
@@ -244,7 +299,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 172,
+   "peak_rss_mb": 173,
    "report": {
     "complete": true,
     "depth": 42,
@@ -301,7 +356,7 @@
     },
     "widest": 36731
    },
-   "seconds": 4.134649735,
+   "seconds": 3.8834537620000003,
    "threads": 4
   },
   {
@@ -322,7 +377,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 220,
+   "peak_rss_mb": 221,
    "report": {
     "complete": true,
     "depth": 24,
@@ -361,7 +416,7 @@
     },
     "widest": 36633
    },
-   "seconds": 15.86629833,
+   "seconds": 13.630994568,
    "threads": 4
   },
   {
@@ -406,7 +461,7 @@
     },
     "widest": 451
    },
-   "seconds": 0.004992994,
+   "seconds": 0.004936694,
    "threads": 4
   },
   {
@@ -428,7 +483,7 @@
     "proposals": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 95,
+   "peak_rss_mb": 96,
    "report": {
     "complete": true,
     "depth": 13,
@@ -456,7 +511,7 @@
     },
     "widest": 33165
    },
-   "seconds": 0.941148367,
+   "seconds": 0.683891082,
    "threads": 4
   },
   {
@@ -499,7 +554,7 @@
     },
     "widest": 1071
    },
-   "seconds": 0.005523639,
+   "seconds": 0.006078668,
    "threads": 4
   },
   {
@@ -556,7 +611,7 @@
     },
     "widest": 34014
    },
-   "seconds": 7.7468629700000005,
+   "seconds": 6.163247045,
    "threads": 4
   },
   {
@@ -609,7 +664,7 @@
     },
     "widest": 3610
    },
-   "seconds": 0.039350866,
+   "seconds": 0.036393267,
    "threads": 4
   }
  ],
@@ -640,7 +695,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 224.859813953,
+   "seconds": 196.315602053,
    "threads": 4
   },
   {
@@ -662,7 +717,7 @@
     "reconfigs": 1,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1965,
+   "peak_rss_mb": 1966,
    "report": {
     "complete": false,
     "depth": 21,
@@ -672,7 +727,7 @@
     "violation": null,
     "widest": 32377
    },
-   "seconds": 291.618629379,
+   "seconds": 301.840862966,
    "threads": 4
   },
   {
@@ -693,7 +748,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 603,
+   "peak_rss_mb": 602,
    "report": {
     "complete": true,
     "depth": 51,
@@ -703,7 +758,7 @@
     "violation": null,
     "widest": 39197
    },
-   "seconds": 55.760873567,
+   "seconds": 65.419116732,
    "threads": 4
   },
   {
@@ -726,7 +781,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 228,
+   "peak_rss_mb": 227,
    "report": {
     "complete": true,
     "depth": 64,
@@ -736,7 +791,7 @@
     "violation": null,
     "widest": 38420
    },
-   "seconds": 34.644680373,
+   "seconds": 29.37858578,
    "threads": 4
   },
   {
@@ -758,7 +813,7 @@
     "reconfigs": 1,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 585,
+   "peak_rss_mb": 586,
    "report": {
     "complete": true,
     "depth": 49,
@@ -768,7 +823,130 @@
     "violation": null,
     "widest": 32833
    },
-   "seconds": 56.816112,
+   "seconds": 68.929952146,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 1,
+    "snapshot_threshold": 2,
+    "transfers": 1
+   },
+   "peak_rss_mb": 1086,
+   "report": {
+    "complete": true,
+    "depth": 63,
+    "pruned": 14137709,
+    "states": 18473475,
+    "transitions": 85719576,
+    "violation": null,
+    "widest": 36343
+   },
+   "seconds": 129.184749344,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 1,
+    "snapshot_threshold": 2,
+    "transfers": 1
+   },
+   "peak_rss_mb": 1980,
+   "report": {
+    "complete": false,
+    "depth": 27,
+    "pruned": 32480622,
+    "states": 40000001,
+    "transitions": 173456313,
+    "violation": null,
+    "widest": 31247
+   },
+   "seconds": 208.711185632,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 3,
+    "prevote": true,
+    "proposals": 1,
+    "snapshot_threshold": 2,
+    "transfers": 1
+   },
+   "peak_rss_mb": 1080,
+   "report": {
+    "complete": true,
+    "depth": 67,
+    "pruned": 21669471,
+    "states": 23902417,
+    "transitions": 114028212,
+    "violation": null,
+    "widest": 33841
+   },
+   "seconds": 156.840487989,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "joint": true,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 1,
+    "reconfigs": 1,
+    "snapshot_threshold": 2,
+    "transfers": 1
+   },
+   "peak_rss_mb": 381,
+   "report": {
+    "complete": true,
+    "depth": 62,
+    "pruned": 5238004,
+    "states": 7199013,
+    "transitions": 29039493,
+    "violation": null,
+    "widest": 34774
+   },
+   "seconds": 45.412042067,
    "threads": 4
   },
   {
@@ -787,7 +965,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1099,
+   "peak_rss_mb": 1100,
    "report": {
     "complete": true,
     "depth": 75,
@@ -797,7 +975,7 @@
     "violation": null,
     "widest": 36914
    },
-   "seconds": 107.614158067,
+   "seconds": 105.146165478,
    "threads": 4
   },
   {
@@ -816,7 +994,7 @@
     "proposals": 3,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2005,
+   "peak_rss_mb": 2004,
    "report": {
     "complete": false,
     "depth": 31,
@@ -826,7 +1004,7 @@
     "violation": null,
     "widest": 36633
    },
-   "seconds": 204.876428228,
+   "seconds": 186.755791098,
    "threads": 4
   },
   {
@@ -856,7 +1034,7 @@
     "violation": null,
     "widest": 37842
    },
-   "seconds": 248.237991599,
+   "seconds": 221.816049967,
    "threads": 4
   },
   {
@@ -886,7 +1064,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 91.724203059,
+   "seconds": 101.846915909,
    "threads": 4
   },
   {
@@ -906,7 +1084,7 @@
     "protocol": "vr",
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1968,
+   "peak_rss_mb": 1967,
    "report": {
     "complete": false,
     "depth": 39,
@@ -916,7 +1094,7 @@
     "violation": null,
     "widest": 34014
    },
-   "seconds": 187.852451252,
+   "seconds": 181.061772484,
    "threads": 4
   },
   {
@@ -938,7 +1116,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 268,
+   "peak_rss_mb": 271,
    "report": {
     "complete": true,
     "depth": 64,
@@ -948,7 +1126,7 @@
     "violation": null,
     "widest": 35541
    },
-   "seconds": 22.113457131,
+   "seconds": 16.545913221,
    "threads": 4
   },
   {
@@ -968,7 +1146,7 @@
     "proposals": 2,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1982,
+   "peak_rss_mb": 1983,
    "report": {
     "complete": false,
     "depth": 25,
@@ -978,7 +1156,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 272.066669119,
+   "seconds": 290.127573108,
    "threads": 4
   },
   {
@@ -1009,7 +1187,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 127.239205567,
+   "seconds": 138.090946707,
    "threads": 4
   }
  ]
