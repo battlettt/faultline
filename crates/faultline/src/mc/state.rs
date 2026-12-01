@@ -29,6 +29,8 @@ pub enum Action {
     Transfer(NodeId, NodeId),
     /// A client asks this node for the value of `k`.
     Read(NodeId),
+    /// The leader starts adding this server, which first catches up as a learner.
+    Add(NodeId, NodeId),
 }
 
 /// The client id of the model checker's reads (writes come from client 0).
@@ -349,7 +351,16 @@ impl<R: Checkable> McState<R> {
                     if n.role() == Role::Leader && self.used.proposals < cfg.proposals {
                         v.push(Action::Propose(id));
                     }
-                    if n.role() == Role::Leader && self.used.reconfigs < cfg.reconfigs {
+                    if n.role() == Role::Leader
+                        && cfg.learners
+                        && self.used.reconfigs < cfg.reconfigs
+                    {
+                        for s in 0..self.nodes.len() as NodeId {
+                            if !n.members().contains(&s) {
+                                v.push(Action::Add(id, s));
+                            }
+                        }
+                    } else if n.role() == Role::Leader && self.used.reconfigs < cfg.reconfigs {
                         let all = (1u16 << self.nodes.len()) - 1;
                         for mask in 1..=all {
                             v.push(Action::Reconfigure(id, mask as u8));
@@ -513,6 +524,12 @@ impl<R: Checkable> McState<R> {
                 let change = crate::raft::ConfigChange::Replace(mask as u64);
                 s.step(i as usize, |n| {
                     let _ = n.propose_config(0, change);
+                })
+            }
+            Action::Add(i, n) => {
+                s.used.reconfigs += 1;
+                s.step(i as usize, |x| {
+                    let _ = x.propose_config(0, crate::raft::ConfigChange::Add(n));
                 })
             }
             Action::Transfer(i, t) => {
@@ -726,6 +743,7 @@ impl<R: Checkable> McState<R> {
             }
             Action::Transfer(i, t) => format!("n{i} starts handing leadership to n{t}"),
             Action::Read(i) => format!("a client sends get k to n{i}"),
+            Action::Add(i, n) => format!("n{i} starts adding n{n}, which catches up as a learner"),
         }
     }
 }

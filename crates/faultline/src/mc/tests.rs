@@ -540,3 +540,36 @@ fn a_follower_that_does_not_wait_to_apply_answers_stale() {
     let r = check(&cfg(None));
     assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
 }
+
+/// Learners in the model checker: `learner_counts` lets the old leader commit a write with only
+/// the learner's copy while a new leader, elected by the other two voters, overwrites it.
+#[test]
+fn a_learner_counted_toward_the_majority_loses_a_write() {
+    let cfg = |bug: Option<Bug>, max_msgs: usize| McConfig {
+        learners: true,
+        reconfigs: 1,
+        nodes: 4,
+        voters: 3,
+        max_term: 2,
+        proposals: 1,
+        crashes: 0,
+        drops: 0,
+        duplicates: 0,
+        max_msgs,
+        max_states: 2_000_000,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    };
+    let v = check(&cfg(Some(Bug::LearnerCounts), 4))
+        .violation
+        .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::StateMachineSafety);
+    assert_eq!(v.trace.len(), 21, "{:?}", v.trace);
+    assert!(
+        v.trace.iter().any(|t| t.contains("learner")),
+        "{:?}",
+        v.trace
+    );
+    let r = check(&cfg(None, 3));
+    assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
+}

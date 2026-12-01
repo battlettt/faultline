@@ -69,6 +69,9 @@ pub struct McConfig {
     /// Followers answer reads too, and the model checker sends reads to any up node.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follower_reads: bool,
+    /// Membership changes add one spare at a time through a learner catch-up (uses `reconfigs`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub learners: bool,
     /// With reads, a leader sends heartbeats only while its round counter is below this
     /// (0: no limit). Rounds are part of the state once reads are on, so without a limit a
     /// search never ends.
@@ -119,6 +122,7 @@ impl Default for McConfig {
             transfers: 0,
             reads: 0,
             follower_reads: false,
+            learners: false,
             max_round: 0,
             joint: false,
             progress: 0,
@@ -136,6 +140,7 @@ impl McConfig {
             joint: self.joint,
             follower_reads: self.follower_reads,
             encode_reads: self.reads > 0,
+            learners: self.learners,
             ..RaftConfig::default()
         }
     }

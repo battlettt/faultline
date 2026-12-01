@@ -155,7 +155,11 @@ more completed client operations than plain single-server changes on the same se
 gain than I expected, because the nemesis rarely adds a server that is far behind. The planted
 `learner_counts` counts the learner's copy toward a majority sized by the voters alone; with the
 other voters cut off, the leader and a non-member commit a write a later leader overwrites (19 of
-3,000 local runs, seed 122, and a hand-driven test).
+3,000 local runs, seed 122, and a hand-driven test). The model checker, given one learner
+catch-up on four nodes, finds it in 21 steps (377,095 states): the old leader takes a write,
+the other two voters elect a new leader that puts its no-op at the same index, and the learner's
+single ack lets the old leader commit and apply its write there. The correct build at that bound
+completes at 11,292,457 states, clean.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
@@ -310,6 +314,9 @@ flight):
 | `joint_single_majority` | state machine safety, 14 steps (4 nodes, 1 membership change) | 5,527 | 0.1 s |
 | `removed_never_campaigns` | liveness (progress probe), 13 steps (1 membership change) | 17,044 | 0.2 s |
 | `transfer_forces_vote` | state machine safety, 18 steps (1 leadership transfer) | 155,752 | 0.6 s |
+| `stale_leader_read` | linearizability, 15 steps (1 read) | 21,672 | 0.1 s |
+| `follower_read_no_wait` | linearizability, 17 steps (1 read to a follower) | 2,780 | 0.0 s |
+| `learner_counts` | state machine safety, 21 steps (4 nodes, 1 learner catch-up) | 377,095 | 1.9 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,

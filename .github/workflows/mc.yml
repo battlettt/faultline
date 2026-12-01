@@ -40,6 +40,7 @@ jobs:
           $F mc --bug removed_never_campaigns --joint --reconfigs 1 --max-term 2 --proposals 0 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --progress 200 --out b12.json
           $F mc --bug transfer_forces_vote --transfers 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b13.json
           # Reads: a leader that answers without a quorum round.
+          $F mc --bug learner_counts --learners --reconfigs 1 --nodes 4 --voters 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b16.json
           $F mc --bug stale_leader_read --reads 1 --max-round 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b14.json
       - name: correct build at the same bounds
         run: |
@@ -74,6 +75,7 @@ jobs:
           $F mc --reads 1 --max-round 3 --max-term 3 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c19.json
           $F mc --bug follower_read_no_wait --follower-reads --reads 1 --max-round 3 --max-term 1 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --out b15.json
           $F mc --follower-reads --reads 1 --max-round 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c20.json
+          $F mc --learners --reconfigs 1 --nodes 4 --voters 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c21.json
       - name: merge
         run: |
           python3 - <<'PY'
