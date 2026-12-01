@@ -125,7 +125,11 @@ improvement can be named.
   10,000 locally, pinned seed 3. Probe clean at four more membership bounds. Removed servers
   campaign only through PreVote (3abc814). Actions: bug 19 7 / 20,000; correct 0 in 220,000; hunt
   coverage 10 of 10 on bug 19. v13: VR probe at two views complete,
-  7,859,146 states (c11, 280ffc5). Next: more of the v12 plan's v13 list.
+  7,859,146 states (c11, 280ffc5); `joint_liveness_prevote` (6a19f9f), 0 in 240,000 across twelve
+  profiles; c12 complete at 1,538,854 states on Actions.
+- v14 (8c1a4fe): parallel model checker, report identical for any worker count (26.2 s to 12.0 s
+  on 8 cores); lab button for the correct build under joint consensus with the probe (107,551
+  states); c13 (joint plus a drop) in the mc workflow. Next: allocation-free canonical encoding.
 
 ## Notes
 

@@ -337,7 +337,8 @@ The fix follows the Raft dissertation (section 4.2.2): a server outside its newe
 campaigns until that configuration commits. The old behaviour is now `removed_never_campaigns`.
 Locally, four more membership bounds are clean: single-server changes at 4 nodes complete at
 1,031,389 states; joint consensus with PreVote, with two changes, and at 4 nodes each clean to
-2,000,000. Single-server changes at 4 nodes with PreVote complete at 1,538,854 states. `fixed_election_timeout` is out of its reach by design, since timeouts in the
+2,000,000. Single-server changes at 4 nodes with PreVote complete at 1,538,854 states,
+confirmed on Actions (38 s). `fixed_election_timeout` is out of its reach by design, since timeouts in the
 model checker are choices, not clocks.
 
 ### Transactions and an Elle-style checker
