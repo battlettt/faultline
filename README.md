@@ -230,18 +230,19 @@ failure in a trial, with a missed trial counted as 5,001.
 |---|---|---|
 | `commit_prior_term` | 4 / 5 / 4 / **8** of 10 | missed in most trials; coverage 2,475 |
 | `vote_not_persisted` | 9 / 10 / 10 / 10 of 10 | 1,517; coverage **513**, swarm 515 |
-| `eager_config` | 10 of 10 for all | 515; coverage **165**, swarm 231 |
+| `eager_config` | 10 of 10 for all | 515; coverage **224**, swarm 256 |
 | `stale_snapshot` | 10 / 9 / 10 / 10 of 10 | 665; no strategy beat random |
 | `vr_truncate_on_prepare` (VR) | 0 / **6** / 3 / **6** of 10 | missed by random in every trial; swarm 2,775 |
 | `joint_single_majority` | 10 of 10 for all | 63; swarm **45** |
-| `removed_never_campaigns` | 1 / 4 / 1 / **10** of 10 | missed by random in 9 trials; coverage 1,820 |
+| `removed_never_campaigns` | 9 / 10 / 6 / 10 of 10 | 1,947; coverage **565**, swarm 628 |
 | the four common bugs | 10 of 10 for all | 1 to 6 runs; random is already enough |
 
 The honest reading: coverage guidance doubles how often the rarest bug is found within the budget
 and finds `vote_not_persisted` three times sooner, and swarm and coverage do the same for
-`eager_config`. The clearest case is `removed_never_campaigns`, run before the nemesis learned
-to aim at membership: random found it in 1 of 10 trials, coverage in all 10, each catch passing on
-the correct build. On VR, where the bug the sweep found in my own code needs a rare view-change
+`eager_config`. The clearest case is `removed_never_campaigns`. Before the nemesis learned
+to aim at membership, random found it in 1 of 10 trials and coverage in all 10 (median 1,820),
+each catch passing on the correct build. With the aimed nemesis (the row above), random finds it
+in 9 of 10 and coverage cuts the median first catch to 565. On VR, where the bug the sweep found in my own code needs a rare view-change
 order, random seeds missed it in all 10 trials of 5,000 runs; swarm and coverage each caught it in
 6 (0.18 and 0.24 catches per 1,000 runs), with VR's own status, gap and lag bits in the coverage
 map. It costs something on the common bugs: coverage mutates a few scenarios hard, so
@@ -325,7 +326,7 @@ The fix follows the Raft dissertation (section 4.2.2): a server outside its newe
 campaigns until that configuration commits. The old behaviour is now `removed_never_campaigns`.
 Locally, four more membership bounds are clean: single-server changes at 4 nodes complete at
 1,031,389 states; joint consensus with PreVote, with two changes, and at 4 nodes each clean to
-2,000,000. `fixed_election_timeout` is out of its reach by design, since timeouts in the
+2,000,000. Single-server changes at 4 nodes with PreVote complete at 1,538,854 states. `fixed_election_timeout` is out of its reach by design, since timeouts in the
 model checker are choices, not clocks.
 
 ### Transactions and an Elle-style checker
