@@ -51,6 +51,8 @@ rest of the nemesis.
 | `stale_round_echo` | 6 / 20,000 (0.03%) | linearizability | 1220 | 45 to 23 |
 | `learner_counts` | 152 / 20,000 (0.76%) | state machine safety | 122 | 33 to 4 |
 | `corrupt_truncates` | 2,849 / 20,000 (14.2%) | state machine safety | 6 | 43 to 5 |
+| `session_expiry_local_clock` | 16,215 / 20,000 (81.1%) | linearizability | 0 | 49 to 1 |
+| `lease_wall_clock` | 382 / 20,000 (1.9%) | linearizability | 21 | 40 to 3 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -59,10 +61,12 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 360,000 runs** (20,000 seeds on each of the mixed,
+**The correct build: 0 violations in 440,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
 liveness with PreVote, joint consensus liveness with and without PreVote, leadership transfer,
-transfer with lease reads, follower reads, leader restart, learners, damaged log entries, and VR liveness profiles), 0 unknown verdicts. The
+transfer with lease reads, follower reads, leader restart, learners, damaged log entries,
+expiring sessions, wall clock steps, everything combined (with and without lease reads), and VR
+liveness profiles), 0 unknown verdicts. The
 first run of the new transfer profiles failed once, and that failure was a real stale read in
 ReadIndex (see "The sweep found a stale read in my ReadIndex" below).
 Getting there took real fixes: the VR bug in "The sweep found a bug in my VR" below, and in v11 a
@@ -190,7 +194,7 @@ the same index. In a correct run 10 to 25 operations meet an expired session, an
 local runs fail. The planted `session_expiry_local_clock` reads the applying server's clock
 instead: a leader isolated for a moment, or a follower catching up late, expires a session the
 others kept and refuses that client's next write, and its data diverges. Shrinking seed 0 leaves a
-single fault, one isolation of the leader. It is caught in 1,888 of 2,000 local runs, and a
+single fault, one isolation of the leader. It is caught in 16,215 of 20,000 runs on Actions, and a
 hand-driven test shows a late follower ending with `a b` where the leader has `a b c`. The
 model checker has no clocks, so sessions never expire there.
 
@@ -201,7 +205,7 @@ soon after. The lease is timed on the monotonic clock, which only drift moves, s
 build does not notice: 0 failures in 5,000 local runs with lease reads. The planted
 `lease_wall_clock` times the lease on the wall clock. Stepped back by a second, a leader believes
 its lease a second longer; the others elect a new leader and commit a write, and the old one, cut
-off, answers a read with the old value. It is caught in 90 of 5,000 local runs; seed 21 shrinks
+off, answers a read with the old value. It is caught in 382 of 20,000 runs on Actions; seed 21 shrinks
 from 40 faults to 3 (isolate the leader, step the new leader's clock back 1.3 s, isolate it), and
 a hand-driven test steps a leader back 2 s and cuts it off. [`docs/time.md`](docs/time.md) puts the
 four bugs where time decides correctness side by side.
@@ -615,7 +619,7 @@ the plain rate, and the correct build passes all 20,000.
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 360,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 440,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), so no leases, session expiry or clock steps
