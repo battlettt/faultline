@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=37', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=38', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -96,7 +96,7 @@ function groupsText(groups, n) {
   return parts.join(' | ');
 }
 function stepText(us) {
-  return (us < 0 ? 'back ' : 'forward ') + fmtInt(Math.round(Math.abs(us) / 1000)) + ' ms';
+  return (us < 0 ? 'back ' : 'forward ') + Math.floor(Math.abs(us) / 1000) + ' ms';
 }
 function describeFault(f, n) {
   switch (f.kind) {
@@ -911,6 +911,7 @@ async function inspect() {
       <button type="button" class="small danger" data-act="crash" data-disk="corrupt">Damage an entry</button>
       <button type="button" class="small danger" data-act="isolate">Isolate</button>
       <button type="button" class="small danger" data-act="drift">Clock +5000 ppm</button>
+      <button type="button" class="small danger" data-act="step">Wall clock back 1 s</button>
     </div>`;
 }
 
@@ -1343,6 +1344,7 @@ function bind() {
     else if (act === 'restart') inject({ kind: 'restart', node });
     else if (act === 'isolate') inject({ kind: 'isolate', node });
     else if (act === 'drift') inject({ kind: 'drift', node, ppm: 5000 });
+    else if (act === 'step') inject({ kind: 'clock_step', node, us: -1000000 });
   };
   document.querySelector('.netbar').onclick = (e) => {
     const b = e.target.closest('button[data-net]');
