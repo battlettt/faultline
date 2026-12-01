@@ -61,10 +61,15 @@ pub enum Bug {
     /// others cannot elect anyone: the leader's longer log keeps its vote from them. Found in
     /// Faultline's own correct build by the model checker's progress probe.
     RemovedNeverCampaigns,
+    /// Leadership transfer: a voter grants a vote marked as a transfer without the log check,
+    /// trusting that the old leader only hands over to a caught-up server. But the old leader
+    /// keeps committing while `TimeoutNow` is in flight, so the target can win with a log that
+    /// lacks a committed entry.
+    TransferForcesVote,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 19] = [
+    pub const ALL: [Bug; 20] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -84,6 +89,7 @@ impl Bug {
         Bug::VrViewChangeNeedsAll,
         Bug::FixedElectionTimeout,
         Bug::RemovedNeverCampaigns,
+        Bug::TransferForcesVote,
     ];
 
     pub fn name(self) -> &'static str {
@@ -107,6 +113,7 @@ impl Bug {
             Bug::VrViewChangeNeedsAll => "vr_view_change_needs_all",
             Bug::FixedElectionTimeout => "fixed_election_timeout",
             Bug::RemovedNeverCampaigns => "removed_never_campaigns",
+            Bug::TransferForcesVote => "transfer_forces_vote",
         }
     }
 

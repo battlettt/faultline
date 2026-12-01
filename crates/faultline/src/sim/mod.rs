@@ -842,12 +842,20 @@ impl<R: Replica> Sim<R> {
                     // Faults aimed at the leader name the node they hit.
                     if matches!(
                         f,
-                        Fault::IsolateLeader | Fault::CrashLeader { .. } | Fault::RemoveLeader
+                        Fault::IsolateLeader
+                            | Fault::CrashLeader { .. }
+                            | Fault::RemoveLeader
+                            | Fault::TransferLeader { .. }
                     ) {
                         if let Some(l) = self.current_leader() {
                             s.text =
                                 s.text
                                     .replacen("the leader", &format!("the leader (n{l})"), 1);
+                        }
+                        if let Fault::TransferLeader { pick } = f {
+                            if let Some((_, t)) = self.transfer_target(pick) {
+                                s.text = s.text.replace("another voter", &format!("n{t}"));
+                            }
                         }
                     }
                 }
@@ -1284,6 +1292,19 @@ impl<R: Replica> Sim<R> {
             .map(|(i, _)| i)
     }
 
+    /// The current leader and the voter a `TransferLeader { pick }` hands over to.
+    fn transfer_target(&self, pick: u8) -> Option<(usize, NodeId)> {
+        let l = self.current_leader()?;
+        let others: Vec<NodeId> = self.nodes[l]
+            .as_ref()?
+            .members()
+            .iter()
+            .copied()
+            .filter(|&m| m != l as NodeId)
+            .collect();
+        (!others.is_empty()).then(|| (l, others[pick as usize % others.len()]))
+    }
+
     fn apply_fault(&mut self, f: Fault) {
         match f {
             Fault::IsolateLeader => {
@@ -1312,6 +1333,14 @@ impl<R: Replica> Sim<R> {
                     if let Some(change) = change {
                         self.push(self.now, Ev::Admin { change, tries: 0 });
                     }
+                }
+            }
+            Fault::TransferLeader { pick } => {
+                if let Some((l, target)) = self.transfer_target(pick) {
+                    let local = self.clocks[l].local(self.now);
+                    self.with_node(l, |n, _| {
+                        let _ = n.transfer_leadership(local, target);
+                    });
                 }
             }
             Fault::CrashLeader { disk } => {

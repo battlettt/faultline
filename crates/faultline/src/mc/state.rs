@@ -24,6 +24,8 @@ pub enum Action {
     Propose(NodeId),
     /// The leader proposes this voter set (a bitmask of node ids).
     Reconfigure(NodeId, u8),
+    /// The leader starts handing leadership to this voter.
+    Transfer(NodeId, NodeId),
 }
 
 /// How much of each bounded action has been used on the path to this state.
@@ -34,6 +36,7 @@ pub const UNLIMITED: u8 = u8::MAX;
 pub struct Used {
     pub proposals: u8,
     pub reconfigs: u8,
+    pub transfers: u8,
     pub crashes: u8,
     pub drops: u8,
     pub dups: u8,
@@ -246,6 +249,10 @@ impl<R: Checkable> McState<R> {
         if self.used.reconfigs > 0 {
             out.push(self.used.reconfigs);
         }
+        if self.used.transfers > 0 {
+            out.push(0xFA);
+            out.push(self.used.transfers);
+        }
     }
 
     /// Key used to deduplicate states: the smallest hash over every renaming of the nodes, so
@@ -313,6 +320,13 @@ impl<R: Checkable> McState<R> {
                         let all = (1u16 << self.nodes.len()) - 1;
                         for mask in 1..=all {
                             v.push(Action::Reconfigure(id, mask as u8));
+                        }
+                    }
+                    if n.role() == Role::Leader && self.used.transfers < cfg.transfers {
+                        for &t in n.members() {
+                            if t != id {
+                                v.push(Action::Transfer(id, t));
+                            }
                         }
                     }
                 }
@@ -442,6 +456,12 @@ impl<R: Checkable> McState<R> {
                 let change = crate::raft::ConfigChange::Replace(mask as u64);
                 s.step(i as usize, |n| {
                     let _ = n.propose_config(0, change);
+                })
+            }
+            Action::Transfer(i, t) => {
+                s.used.transfers += 1;
+                s.step(i as usize, |n| {
+                    let _ = n.transfer_leadership(0, t);
                 })
             }
             Action::Propose(i) => {
@@ -629,6 +649,7 @@ impl<R: Checkable> McState<R> {
                     .collect();
                 format!("n{i} proposes the voter set {{{}}}", set.join(","))
             }
+            Action::Transfer(i, t) => format!("n{i} starts handing leadership to n{t}"),
         }
     }
 }

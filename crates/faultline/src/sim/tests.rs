@@ -105,6 +105,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::FixedElectionTimeout, 3),
         // Needs the nemesis that aims at membership (`aim_membership`).
         (Bug::RemovedNeverCampaigns, 3),
+        // Needs the nemesis that transfers leadership (`transfers`).
+        (Bug::TransferForcesVote, 31),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5.2.5/600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/500.css">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2318181b'/%3E%3Cpath d='M3 18h6l3-9 4 15 3-11 2 5h8' fill='none' stroke='%23ff5a3c' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -65,6 +65,7 @@
         <option value="lease">Lease reads, clock drift</option>
         <option value="txn">Transactions (list append)</option>
         <option value="prevote">Raft with PreVote</option>
+        <option value="transfer">Leadership transfers</option>
         <option value="liveness">Faults end, then progress is required</option>
         <option value="calm">Calm network</option>
         <option value="out_of_model">Outside the fault model</option>
@@ -102,6 +103,7 @@
         <button type="button" class="ghost small" data-net="dup">Duplicate 20%</button>
         <button type="button" class="ghost small" data-net="crash_leader">Crash leader</button>
         <button type="button" class="ghost small" data-net="isolate_leader">Isolate leader</button>
+        <button type="button" class="ghost small" data-net="transfer_leader">Hand over leadership</button>
       </div>
     </div>
 
@@ -181,7 +183,7 @@
     <div>
       <h2>What this is</h2>
       <p>A Raft key-value store and a second protocol, Viewstamped Replication, written from scratch in Rust and run inside a deterministic simulator that owns the network, the disks and every clock. The nemesis partitions, drops, delays, duplicates and reorders messages, crashes nodes with or without their unsynced writes, and skews clocks. Afterwards a linearizability checker searches for any legal order of the observed history. Same seed, same run: the fingerprint above is a hash of every event, and the browser computes the same one as the native build.</p>
-      <p>Nineteen bugs are planted behind switches. Most are mistakes real systems have shipped; two are bugs Faultline found in itself, one in its VR by the sweep and one in its Raft membership changes by the model checker. Turn one on, let the nemesis loose, and watch the checker catch it, then shrink the failure to a handful of faults.</p>
+      <p>Twenty bugs are planted behind switches. Most are mistakes real systems have shipped; two are bugs Faultline found in itself, one in its VR by the sweep and one in its Raft membership changes by the model checker. Turn one on, let the nemesis loose, and watch the checker catch it, then shrink the failure to a handful of faults.</p>
     </div>
   </div>
   <div class="resultswrap">
@@ -207,6 +209,7 @@
         <button type="button" class="ghost small" data-mc="commit_needs_all">commit_needs_all (liveness)</button>
         <button type="button" class="ghost small" data-mc="joint_correct">Correct joint consensus (liveness)</button>
         <button type="button" class="ghost small" data-mc="removed_never_campaigns">removed_never_campaigns (liveness)</button>
+        <button type="button" class="ghost small" data-mc="transfer_forces_vote">transfer_forces_vote</button>
       </div>
       <p class="hint" id="mcnote">Pick one. Each finishes in about a second.</p>
       <ol class="mctrace mono" id="mctrace" hidden></ol>
@@ -225,6 +228,6 @@
   <p class="foot">No server. Everything on this page runs in your browser from one WebAssembly file. <a href="https://github.com/battlettt/faultline">Read the code and the limits.</a></p>
 </section>
 
-<script type="module" src="app.js?v=24"></script>
+<script type="module" src="app.js?v=25"></script>
 </body>
 </html>

@@ -426,3 +426,51 @@ fn a_joint_change_finishes_in_the_new_config() {
     }
     assert!(c.conflict.is_none());
 }
+
+#[test]
+fn leadership_transfer_hands_over_to_the_target() {
+    let mut c = Cluster::new(3);
+    let l = c.elect();
+    c.put(l, 1, "a");
+    let term = c.nodes[l].term();
+    let t = (l + 1) % 3;
+    // The followers heard from the leader just now, so a plain candidate would be ignored
+    // (leader stickiness); a transfer's votes are not.
+    c.nodes[l].transfer_leadership(c.now, t as NodeId).unwrap();
+    c.collect(l);
+    c.deliver_all();
+    assert_eq!(c.leaders(), vec![t]);
+    assert_eq!(c.nodes[t].term(), term + 1);
+    assert_eq!(c.nodes[l].role, Role::Follower);
+}
+
+#[test]
+fn leadership_transfer_waits_for_the_target_to_catch_up() {
+    let mut c = Cluster::new(3);
+    let l = c.elect();
+    let t = (l + 1) % 3;
+    c.cut = vec![t as NodeId];
+    c.put(l, 1, "a");
+    c.cut.clear();
+    c.nodes[l].transfer_leadership(c.now, t as NodeId).unwrap();
+    c.collect(l);
+    // Only appends to the lagging target leave now, no TimeoutNow.
+    assert!(c
+        .inbox
+        .iter()
+        .all(|e| !matches!(e.msg, Msg::TimeoutNow { .. })));
+    c.deliver_all();
+    assert_eq!(c.leaders(), vec![t], "it takes over once its log matches");
+    assert!(c.nodes[t].log().last_index() >= 2);
+    assert!(c.conflict.is_none());
+}
+
+#[test]
+fn leadership_transfer_is_refused_by_a_follower_and_for_itself() {
+    let mut c = Cluster::new(3);
+    let l = c.elect();
+    let f = (l + 1) % 3;
+    assert!(c.nodes[f].transfer_leadership(c.now, l as NodeId).is_err());
+    assert!(c.nodes[l].transfer_leadership(c.now, l as NodeId).is_err());
+    assert!(c.nodes[l].transfer_leadership(c.now, 9).is_err());
+}

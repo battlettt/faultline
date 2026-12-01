@@ -299,6 +299,20 @@ mod tests {
         );
     }
 
+    /// A transfer names the old leader, and the story ends on the lost write.
+    #[test]
+    fn transfer_story_names_the_leader_that_hands_over() {
+        let sc = Scenario::random(31, &FaultProfile::for_bug(Some(Bug::TransferForcesVote)));
+        let beats = explain(&sc);
+        assert_eq!(beats.last().unwrap().kind, "violation");
+        assert!(
+            beats
+                .iter()
+                .any(|b| b.text.starts_with("the leader (n") && b.text.contains("hands over to n")),
+            "{beats:#?}"
+        );
+    }
+
     #[test]
     fn stale_read_story_names_the_leaders_the_missed_write_and_the_read() {
         let sc = Scenario::random(5, &FaultProfile::for_bug(Some(Bug::StaleLeaderRead)));

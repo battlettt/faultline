@@ -59,6 +59,9 @@ pub struct McConfig {
     /// Membership changes a leader may propose: any new voter set.
     #[serde(skip_serializing_if = "is_zero")]
     pub reconfigs: u8,
+    /// Leadership transfers a leader may start (to any other voter).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub transfers: u8,
     /// Membership changes go through joint consensus.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub joint: bool,
@@ -97,6 +100,7 @@ impl Default for McConfig {
             protocol: Protocol::Raft,
             voters: 0,
             reconfigs: 0,
+            transfers: 0,
             joint: false,
             progress: 0,
         }

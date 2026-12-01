@@ -66,6 +66,11 @@ pub enum Fault {
     /// `IsolateLeader` a few milliseconds later, inside the window where only the old leader
     /// holds C(new).
     RemoveLeader,
+    /// Whichever node is leader with the highest term hands leadership to another voter: the
+    /// `pick`-th of the others, counting round.
+    TransferLeader {
+        pick: u8,
+    },
     /// Crash whichever node is leader with the highest term when this fires.
     CrashLeader {
         disk: DiskMode,
@@ -136,6 +141,7 @@ impl Fault {
             ),
             Fault::IsolateLeader => "isolate the leader".into(),
             Fault::RemoveLeader => "the leader proposes a config without itself".into(),
+            Fault::TransferLeader { .. } => "the leader hands over to another voter".into(),
             Fault::CrashLeader { disk } => format!("crash the leader ({disk:?})"),
             Fault::RestartAll => "restart crashed nodes".into(),
             Fault::Settle { down } => {
@@ -525,6 +531,14 @@ impl Scenario {
                         at += gap;
                     }
                 }
+                Kind::Transfer => {
+                    faults.push(TimedFault {
+                        at_us: t,
+                        fault: Fault::TransferLeader {
+                            pick: rng.below(256) as u8,
+                        },
+                    });
+                }
                 // Drawn only when aiming, so other profiles draw exactly what they always drew.
                 Kind::Membership if profile.aim_membership && rng.chance_ppm(500_000) => {
                     faults.push(TimedFault {
@@ -644,6 +658,7 @@ pub(crate) enum Kind {
     LeaderIsolate,
     LeaderCrash,
     Rolling,
+    Transfer,
 }
 
 /// Which faults a random scenario may contain.
@@ -678,6 +693,8 @@ pub struct FaultProfile {
     /// Half of the membership faults remove the current leader and isolate it a few
     /// milliseconds later (`RemoveLeader`, then `IsolateLeader`).
     pub aim_membership: bool,
+    /// Leaders hand leadership to another voter (Raft only).
+    pub transfers: bool,
 }
 
 impl Default for FaultProfile {
@@ -709,6 +726,7 @@ impl Default for FaultProfile {
             joint: false,
             settle_us: 0,
             aim_membership: false,
+            transfers: false,
         }
     }
 }
@@ -763,6 +781,7 @@ impl FaultProfile {
         add(self.partitions, Kind::LeaderIsolate, 2);
         add(self.crashes, Kind::LeaderCrash, 2);
         add(self.crashes, Kind::Rolling, 1);
+        add(self.transfers, Kind::Transfer, 3);
         k
     }
 
@@ -789,6 +808,7 @@ impl FaultProfile {
                     p.membership = true;
                     p.joint = true;
                 }
+                Bug::TransferForcesVote => p.transfers = true,
                 Bug::RemovedNeverCampaigns => {
                     p.membership = true;
                     p.joint = true;
@@ -815,6 +835,7 @@ impl FaultProfile {
                 p.joint = true;
             }
             "lease" => p.read_mode = ReadMode::Lease,
+            "transfer" => p.transfers = true,
             "liveness" => p.settle_us = LIVENESS_TAIL_US,
             "joint_liveness" => {
                 p.membership = true;

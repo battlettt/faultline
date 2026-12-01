@@ -51,6 +51,9 @@ pub trait Replica: Sized {
     fn propose_config(&mut self, _now: u64, _change: ConfigChange) -> Result<Index, &'static str> {
         Err("membership changes are not supported")
     }
+    fn transfer_leadership(&mut self, _now: u64, _target: NodeId) -> Result<(), &'static str> {
+        Err("leadership transfer is not supported")
+    }
 
     fn role(&self) -> Role;
     fn term(&self) -> Term;
@@ -121,6 +124,9 @@ impl Replica for Node {
     }
     fn propose_config(&mut self, now: u64, change: ConfigChange) -> Result<Index, &'static str> {
         Node::propose_config(self, now, change)
+    }
+    fn transfer_leadership(&mut self, now: u64, target: NodeId) -> Result<(), &'static str> {
+        Node::transfer_leadership(self, now, target)
     }
     fn role(&self) -> Role {
         self.role

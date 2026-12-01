@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=21', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=25', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -50,6 +50,7 @@ const BUGS = {
   commit_needs_all: 'A liveness bug: the leader commits only what every voter holds, not a majority. Nothing it commits is ever wrong, so no safety check fires. But once one server stays down, nothing commits again and every write hangs. Only the liveness check, which heals the faults and then demands progress, sees it.',
   vr_view_change_needs_all: 'A VR liveness bug: a new primary waits for a DoViewChange from every replica instead of a majority. Nothing it decides is wrong, but a view change that starts with one replica down never finishes, and the cluster stops serving.',
   fixed_election_timeout: 'A liveness bug in the timing: every server waits the same election timeout instead of a random one. When a leader is lost, the candidates time out together, split the vote and try again together. The cluster usually gets lucky; in about one run in six it does not recover in time.',
+  transfer_forces_vote: 'Leadership transfer: a voter grants a vote marked as a transfer without checking the candidate\'s log, trusting that the old leader only hands over to a caught-up server. But the old leader keeps committing while its TimeoutNow is in flight, so the target can win with a log that lacks a committed write and overwrite it. The model checker finds it in 18 steps.',
   removed_never_campaigns: 'A liveness bug in membership changes, and the old behaviour of Faultline\'s own Raft: a server that its newest configuration removes never campaigns, even before that configuration commits. If the leader removes itself and is deposed before C(new) spreads, its longer log keeps its vote from the others, and with one more server down nobody can win. Plain random schedules never caught it in 40,000 runs; a nemesis that removes the leader and then cuts it off catches it about 3 times in 10,000; the model checker\'s progress probe finds it in 13 steps.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
@@ -57,7 +58,7 @@ const BUGS = {
 const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
-  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3],
+  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3], ['transfer_forces_vote', 31],
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
 const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety', leader_completeness: 'Leader completeness', liveness: 'Liveness' };
@@ -104,6 +105,7 @@ function describeFault(f, n) {
     case 'reconfigure': return 'reconfigure to {' + f.members.map(nodeName).join(', ') + '}';
     case 'isolate_leader': return 'isolate the leader';
     case 'remove_leader': return 'the leader proposes a config without itself';
+    case 'transfer_leader': return 'the leader hands over to another voter';
     case 'crash_leader': return 'crash the leader, ' + DISK[f.disk];
     case 'restart_all': return 'restart every node';
     case 'settle': return f.down.length ? 'faults end; ' + f.down.map(nodeName).join(', ') + ' stays down' : 'faults end, everything heals';
@@ -1158,14 +1160,16 @@ const MC = {
   vr_skip_recovery: { label: 'vr_skip_recovery', bug: 'vr_skip_recovery', config: { protocol: 'vr', max_term: 1, proposals: 2, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4 } },
   commit_needs_all: { label: 'commit_needs_all', bug: 'commit_needs_all', config: { max_term: 2, proposals: 1, crashes: 1, drops: 0, duplicates: 0, max_msgs: 4, progress: 200 } },
   joint_correct: { label: 'the correct build under joint consensus', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
+  transfer_forces_vote: { label: 'transfer_forces_vote', bug: 'transfer_forces_vote', config: { transfers: 1, max_term: 2, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 3 } },
   removed_never_campaigns: { label: 'removed_never_campaigns', bug: 'removed_never_campaigns', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
 };
 
 function mcBound(c) {
   const what = c.protocol === 'vr' ? 'Viewstamped Replication, views' : 'terms';
   const probe = c.progress ? `, and from every state a ${c.progress}-step check that the cluster still progresses once the faults stop` : '';
+  const handover = c.transfers ? `, ${c.transfers} leadership transfer${c.transfers === 1 ? '' : 's'}` : '';
   const change = c.reconfigs ? `, ${c.reconfigs} membership change${c.reconfigs === 1 ? '' : 's'} by joint consensus` : '';
-  return `3 nodes, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}${change}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight${probe}`;
+  return `3 nodes, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}${change}${handover}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}, at most ${c.max_msgs} messages in flight${probe}`;
 }
 
 async function runMc(key) {
@@ -1330,6 +1334,7 @@ function bind() {
       case 'dup': inject({ kind: 'duplicate', ppm: 200000 }); break;
       case 'crash_leader': inject({ kind: 'crash_leader', disk: 'lose_unsynced' }); break;
       case 'isolate_leader': inject({ kind: 'isolate_leader' }); break;
+      case 'transfer_leader': inject({ kind: 'transfer_leader', pick: 0 }); break;
     }
   };
 

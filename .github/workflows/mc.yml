@@ -38,6 +38,7 @@ jobs:
           $F mc --bug commit_needs_all --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --out b10.json
           $F mc --protocol vr --bug vr_view_change_needs_all --max-term 1 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --out b11.json
           $F mc --bug removed_never_campaigns --joint --reconfigs 1 --max-term 2 --proposals 0 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --progress 200 --out b12.json
+          $F mc --bug transfer_forces_vote --transfers 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b13.json
       - name: correct build at the same bounds
         run: |
           F="/usr/bin/time -v ./target/release/faultline"
@@ -60,6 +61,9 @@ jobs:
           $F mc --prevote --nodes 4 --voters 3 --reconfigs 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --progress 200 --max-states $S --out c12.json
           # The removed_never_campaigns bound (b12) with one dropped message added.
           $F mc --joint --reconfigs 1 --max-term 2 --proposals 0 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --progress 200 --max-states $S --out c13.json
+          # Leadership transfer at the transfer_forces_vote bound (b13), then with a crash.
+          $F mc --transfers 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c14.json
+          $F mc --transfers 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c15.json
       - name: merge
         run: |
           python3 - <<'PY'

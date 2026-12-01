@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Nineteen bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Twenty bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -121,6 +121,17 @@ code failed 13.5% of correct `joint` runs: followers refreshed their configurati
 config entries, so a follower never noticed it was in joint consensus and won elections with the
 old majority alone. A one-line pattern fixed it; 2,000 local runs now pass.
 [`docs/joint-consensus-bug.md`](docs/joint-consensus-bug.md) walks through one of those runs.
+
+**Leadership transfer** (Raft dissertation, section 3.10): a leader asked to hand over to a voter
+keeps replicating to it, and once that voter's log matches its own sends `TimeoutNow`. The target
+campaigns at once, without PreVote, and its vote requests carry a transfer flag so the other
+voters skip leader stickiness; the log check stays. The leader keeps serving while it waits and
+gives up after an election timeout. The `transfer` profile adds a nemesis that hands leadership to
+a random voter. `transfer_forces_vote` drops the log check for transfer votes, on the theory that
+the old leader only hands over to a caught-up server. That theory breaks because the old leader
+keeps committing while `TimeoutNow` is in flight: the model checker's 18-step trace commits a
+write on the old leader and one follower, then the target wins that follower's vote and
+overwrites the write.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
@@ -271,6 +282,7 @@ flight):
 | `prevote_as_vote` | election safety, 8 steps | 682 | 0.0 s |
 | `joint_single_majority` | state machine safety, 14 steps (4 nodes, 1 membership change) | 5,527 | 0.1 s |
 | `removed_never_campaigns` | liveness (progress probe), 13 steps (1 membership change) | 17,044 | 0.2 s |
+| `transfer_forces_vote` | state machine safety, 18 steps (1 leadership transfer) | 155,752 | 0.6 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,
@@ -286,7 +298,8 @@ byte-identical reports. Canonical keys are built in reused per-thread buffers. O
 and 11.2 s on eight; most of what is left is cloning states. At term 2 with one proposal the search
 completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
 one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states in 35 s,
-no violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
+no violation. With one leadership transfer at the `transfer_forces_vote` bound it
+completes at 18,473,475 states, no violation (106 s on a laptop). PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
 complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks
 through why. The lab runs the same checker in the browser up to
 400,000 states. Its joint consensus button checks the correct build with one membership change and the

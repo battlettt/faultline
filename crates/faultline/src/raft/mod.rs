@@ -135,6 +135,12 @@ pub struct Node {
     outbox: Vec<Output>,
     /// Reads answered from the lease without a heartbeat round.
     pub lease_reads: u64,
+    /// Leader: the voter it is handing leadership to, once that voter's log matches.
+    transfer: Option<NodeId>,
+    /// Leader: when an unfinished transfer is given up (not used in timeless mode).
+    transfer_deadline: u64,
+    /// Candidate: this election was started by `TimeoutNow`.
+    transfer_campaign: bool,
 }
 
 impl Node {
@@ -176,6 +182,9 @@ impl Node {
             need_round: false,
             outbox: Vec::new(),
             lease_reads: 0,
+            transfer: None,
+            transfer_deadline: 0,
+            transfer_campaign: false,
         };
         n.refresh_config();
         n.reset_election();
@@ -243,6 +252,9 @@ impl Node {
         }
         match self.role {
             Role::Leader => {
+                if self.transfer.is_some() && now >= self.transfer_deadline {
+                    self.transfer = None;
+                }
                 if now >= self.check_quorum_deadline {
                     self.check_quorum();
                 }
@@ -281,7 +293,9 @@ impl Node {
                 term,
                 last_index,
                 last_term,
-            } => self.on_vote(from, term, last_index, last_term),
+                transfer,
+            } => self.on_vote(from, term, last_index, last_term, transfer),
+            Msg::TimeoutNow { term } => self.on_timeout_now(from, term),
             Msg::VoteResp { term, granted } => self.on_vote_resp(from, term, granted),
             Msg::PreVote {
                 term,
@@ -317,6 +331,56 @@ impl Node {
             Msg::SnapResp { term, index, round } => self.on_snapshot_resp(from, term, index, round),
         }
         self.end();
+    }
+
+    /// Ask this node (if leader) to hand leadership to voter `target` (Raft dissertation,
+    /// section 3.10). The leader keeps serving; once `target`'s log matches its own it sends
+    /// `TimeoutNow`, and `target` campaigns at once. Given up after an election timeout.
+    pub fn transfer_leadership(&mut self, now: u64, target: NodeId) -> Result<(), &'static str> {
+        self.begin(now);
+        let r = if self.role != Role::Leader {
+            Err("not the leader")
+        } else if target == self.id || !self.config.contains(&target) {
+            Err("not another voter")
+        } else {
+            self.transfer = Some(target);
+            self.transfer_deadline = now + self.cfg.election_max_us;
+            if !self.maybe_timeout_now() {
+                self.send_append(target);
+            }
+            Ok(())
+        };
+        self.end();
+        r
+    }
+
+    /// Send `TimeoutNow` to the transfer target if its log matches; true if sent.
+    fn maybe_timeout_now(&mut self) -> bool {
+        let Some(t) = self.transfer else {
+            return false;
+        };
+        let last = self.st.cur.log.last_index();
+        if self.role != Role::Leader || self.progress.get(&t).is_none_or(|p| p.matched < last) {
+            return false;
+        }
+        self.transfer = None;
+        let term = self.st.cur.term;
+        self.send(t, Msg::TimeoutNow { term });
+        true
+    }
+
+    fn on_timeout_now(&mut self, from: NodeId, term: Term) {
+        if term < self.st.cur.term || self.role == Role::Leader {
+            return;
+        }
+        if term > self.st.cur.term {
+            self.become_follower(term, Some(from));
+        }
+        if !self.config.contains(&self.id) {
+            return;
+        }
+        // No PreVote: the leader asked for this election.
+        self.campaign_as(true);
     }
 
     pub fn handle_client(&mut self, now: u64, req: ClientRequest) {
@@ -572,6 +636,8 @@ impl Node {
         self.role = Role::Follower;
         self.leader = leader;
         self.votes.clear();
+        self.transfer = None;
+        self.transfer_campaign = false;
     }
 
     /// PreVote: ask whether a majority would vote for us at term + 1 before raising the term.
@@ -658,7 +724,13 @@ impl Node {
     }
 
     fn campaign(&mut self) {
+        self.campaign_as(false);
+    }
+
+    /// Start an election; `transfer`: because the leader sent `TimeoutNow`.
+    fn campaign_as(&mut self, transfer: bool) {
         self.pre_votes = None;
+        self.transfer_campaign = transfer;
         self.st.cur.term += 1;
         self.st.cur.voted_for = Some(self.id);
         self.role = Role::Candidate;
@@ -679,6 +751,7 @@ impl Node {
         let term = self.st.cur.term;
         let last_index = self.st.cur.log.last_index();
         let last_term = self.st.cur.log.last_term();
+        let transfer = self.transfer_campaign;
         let peers: Vec<NodeId> = self
             .config
             .iter()
@@ -692,12 +765,20 @@ impl Node {
                     term,
                     last_index,
                     last_term,
+                    transfer,
                 },
             );
         }
     }
 
-    fn on_vote(&mut self, from: NodeId, term: Term, last_index: Index, last_term: Term) {
+    fn on_vote(
+        &mut self,
+        from: NodeId,
+        term: Term,
+        last_index: Index,
+        last_term: Term,
+        transfer: bool,
+    ) {
         let cur = self.st.cur.term;
         if term < cur {
             self.send(
@@ -716,7 +797,7 @@ impl Node {
                 && self
                     .last_leader_contact
                     .is_some_and(|t| self.now < t + self.cfg.election_min_us));
-        if term > cur && sticky {
+        if term > cur && sticky && !transfer {
             return;
         }
         if term > cur {
@@ -724,8 +805,9 @@ impl Node {
         }
         let my_last_term = self.st.cur.log.last_term();
         let my_last_index = self.st.cur.log.last_index();
-        let up_to_date =
-            last_term > my_last_term || (last_term == my_last_term && last_index >= my_last_index);
+        let up_to_date = (transfer && self.bug(Bug::TransferForcesVote))
+            || last_term > my_last_term
+            || (last_term == my_last_term && last_index >= my_last_index);
         let free = self.st.cur.voted_for.is_none() || self.st.cur.voted_for == Some(from);
         let granted = free && up_to_date;
         if granted {
@@ -760,6 +842,7 @@ impl Node {
         self.role = Role::Leader;
         self.leader = Some(self.id);
         self.votes.clear();
+        self.transfer_campaign = false;
         self.progress.clear();
         self.pending_reads.clear();
         self.pending_writes.clear();
@@ -1027,6 +1110,7 @@ impl Node {
         self.update_lease();
         if success {
             self.maybe_commit();
+            self.maybe_timeout_now();
         }
         if more {
             self.send_append(from);
@@ -1518,6 +1602,14 @@ impl Node {
             put(out, *c as u64);
             put(out, *s);
         }
+        // Only while a transfer is under way, so states without transfers hash as before.
+        if let Some(t) = self.transfer {
+            out.push(0xFC);
+            out.push(perm[t as usize]);
+        }
+        if self.transfer_campaign {
+            out.push(0xFB);
+        }
     }
 }
 
@@ -1531,11 +1623,16 @@ impl Envelope {
                 term,
                 last_index,
                 last_term,
+                transfer,
             } => {
                 out.push(0);
                 put(out, *term);
                 put(out, *last_index);
                 put(out, *last_term);
+                // Only when set, so states without transfers hash as before.
+                if *transfer {
+                    out.push(1);
+                }
             }
             Msg::VoteResp { term, granted } => {
                 out.push(1);
@@ -1599,6 +1696,10 @@ impl Envelope {
                 out.push(7);
                 put(out, *term);
                 out.push(*granted as u8);
+            }
+            Msg::TimeoutNow { term } => {
+                out.push(8);
+                put(out, *term);
             }
         }
     }

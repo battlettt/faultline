@@ -9,6 +9,9 @@ pub enum Msg {
         term: Term,
         last_index: Index,
         last_term: Term,
+        /// The candidate campaigns because the leader handed over (`TimeoutNow`): voters skip
+        /// leader stickiness, so the old leader's followers can elect it. The log check stays.
+        transfer: bool,
     },
     VoteResp {
         term: Term,
@@ -53,6 +56,11 @@ pub enum Msg {
         index: Index,
         round: u64,
     },
+    /// Leadership transfer (Raft dissertation, section 3.10): the leader tells a caught-up
+    /// voter to start an election now.
+    TimeoutNow {
+        term: Term,
+    },
 }
 
 impl Msg {
@@ -65,7 +73,8 @@ impl Msg {
             | Msg::Append { term, .. }
             | Msg::AppendResp { term, .. }
             | Msg::Snap { term, .. }
-            | Msg::SnapResp { term, .. } => *term,
+            | Msg::SnapResp { term, .. }
+            | Msg::TimeoutNow { term } => *term,
         }
     }
 
@@ -80,6 +89,7 @@ impl Msg {
             Msg::AppendResp { .. } => "append_resp",
             Msg::Snap { .. } => "snapshot",
             Msg::SnapResp { .. } => "snapshot_resp",
+            Msg::TimeoutNow { .. } => "timeout_now",
         }
     }
 
@@ -90,7 +100,12 @@ impl Msg {
                 term,
                 last_index,
                 last_term,
-            } => format!("RequestVote t{term} last {last_index}@t{last_term}"),
+                transfer,
+            } => format!(
+                "RequestVote t{term} last {last_index}@t{last_term}{}",
+                if *transfer { " (transfer)" } else { "" }
+            ),
+            Msg::TimeoutNow { term } => format!("TimeoutNow t{term}"),
             Msg::VoteResp { term, granted } => {
                 format!(
                     "Vote t{term} {}",

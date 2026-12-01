@@ -453,3 +453,33 @@ fn the_report_does_not_depend_on_the_worker_count() {
         }
     }
 }
+
+/// A transfer vote granted without the log check: the old leader commits a write while
+/// `TimeoutNow` is in flight, and the target wins with a log that lacks it.
+#[test]
+fn a_transfer_vote_without_the_log_check_loses_a_committed_write() {
+    let cfg = |bug: Option<Bug>| McConfig {
+        transfers: 1,
+        max_term: 2,
+        proposals: 1,
+        crashes: 0,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 3,
+        max_states: 60_000,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    };
+    let v = check(&cfg(Some(Bug::TransferForcesVote)))
+        .violation
+        .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::StateMachineSafety);
+    assert_eq!(v.trace.len(), 20, "{:?}", v.trace);
+    assert!(
+        v.trace.iter().any(|t| t.contains("(transfer)")),
+        "{:?}",
+        v.trace
+    );
+    let r = check(&cfg(None));
+    assert!(r.violation.is_none(), "{:?}", r.violation);
+}
