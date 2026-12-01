@@ -603,7 +603,8 @@ the plain rate, and the correct build passes all 20,000.
 - **The checker can say unknown.** The budget keeps the browser responsive. None of the 360,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
-  timers (time is a choice, not a clock), so no leases (`transfer_keeps_lease` is out of its
+  timers (time is a choice, not a clock), so no leases, session expiry or clock steps
+  (`transfer_keeps_lease`, `session_expiry_local_clock` and `lease_wall_clock` are out of its
   reach), reads only with heartbeat rounds bounded, and membership changes only as one joint
   change or one learner catch-up on four nodes. VR's state space grows fast without symmetry. A clean result without
   "complete" means nothing was found in that many states.
@@ -612,6 +613,14 @@ the plain rate, and the correct build passes all 20,000.
 - **Leadership transfer is Raft only.** VR has no counterpart in Faultline. A leader keeps taking
   writes while it waits to hand over (the dissertation suggests refusing them); that is allowed
   because it is safe, and it is what makes `transfer_forces_vote` reachable.
+- **Damaged entries are found only on restart.** A server checks its log when it reads it back
+  after a crash, not on every read, and only log entries are damaged: the term, vote and
+  snapshot are assumed to survive (real systems keep them in separately checksummed files). If a
+  majority loses the same committed entry at once, nothing can restore it; Faultline's abstention
+  then stalls the cluster instead of electing a leader without it.
+- **Session expiry trades certainty for memory.** An op that meets an expired session is
+  recorded as unknown, which the checker must allow either way; with a 400 ms lifetime, 10 to 25
+  ops per correct run end that way.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
   Faultline counts that as unavailable, not unsafe, and the liveness check counts it as outside
   VR's model.
