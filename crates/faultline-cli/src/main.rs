@@ -11,10 +11,10 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 const USAGE: &str = "\
-faultline: break a Raft cluster on purpose and prove whether it stayed correct
+faultline: break a Raft (or VR, or Multi-Paxos) cluster on purpose and prove whether it stayed correct
 
 USAGE:
-  faultline run   [--events]  --seed N [--profile P] [--bug B] [--json] | --scenario FILE
+  faultline run   [--events]  --seed N [--profile P] [--protocol raft|vr|paxos] [--bug B] [--json] | --scenario FILE
   faultline sweep  --seeds A..B [--profile P] [--protocol raft|vr|paxos] [--bug B|all|none] [--shrink K] [--out FILE]
   faultline shrink --seed N [--profile P] [--bug B] [--max-runs R]
   faultline bench  [--seeds A..B]
