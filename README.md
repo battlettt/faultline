@@ -248,6 +248,15 @@ test pins seed 7 both ways. The planted `no_check_quorum` drops CheckQuorum: the
 never deposed and every run with it stalls. The model checker cannot show the stall: it has no
 timers, so a granted vote resets nothing, and its fair schedule lets the healthy pair campaign.
 
+VR has the same gap, by design. The VR papers have no CheckQuorum: backups start a view change
+only when they stop hearing the primary, and a deaf primary keeps sending. With the primary left
+deaf, Faultline's VR stalled in 490 of 500 runs. Its backups answer every Prepare, heartbeats
+included, so the fix is the same as Raft's: a primary that no majority has answered for a
+view-change timeout starts a view change itself. With it, 0 of 1,000 runs fail (26 are outside
+the model: a replica still recovering its lost state needs the deaf primary to answer). The check
+is a setting, on in `liveness_one_way` and off elsewhere, so VR keeps the behaviour of the papers
+and every earlier VR result, including the seed that found the VR bug, still stands.
+
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
 state waits for `sync()`.

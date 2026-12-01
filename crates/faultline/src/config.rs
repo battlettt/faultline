@@ -52,6 +52,11 @@ pub struct RaftConfig {
     /// Snapshots go to a follower in this many parts (0 or 1: whole).
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub snapshot_parts: u8,
+    /// VR only: a primary that no majority has answered for a view-change timeout starts a view
+    /// change itself (the VR form of Raft's CheckQuorum). The VR papers have no such check, so it
+    /// is off unless a profile asks for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vr_check_quorum: bool,
     /// Client sessions expire after this long without a command, judged by the leader's stamps
     /// in the log (Raft dissertation, section 6.3); 0 keeps them forever.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
@@ -81,6 +86,7 @@ impl Default for RaftConfig {
             encode_reads: false,
             session_ttl_us: 0,
             snapshot_parts: 0,
+            vr_check_quorum: false,
         }
     }
 }

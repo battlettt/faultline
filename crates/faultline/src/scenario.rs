@@ -277,6 +277,9 @@ pub struct Scenario {
     /// Raft sends snapshots in this many parts (0: whole). Left out of the JSON when 0.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub snapshot_parts: u8,
+    /// VR primaries step aside when no majority answers them. Left out of the JSON when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vr_check_quorum: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -356,6 +359,7 @@ impl Default for Scenario {
             learners: false,
             session_ttl_us: 0,
             snapshot_parts: 0,
+            vr_check_quorum: false,
         }
     }
 }
@@ -371,6 +375,7 @@ impl Scenario {
             learners: self.learners,
             session_ttl_us: self.session_ttl_us,
             snapshot_parts: self.snapshot_parts,
+            vr_check_quorum: self.vr_check_quorum,
             // Snapshots in parts are tested with frequent snapshots, so that a transfer is often
             // overtaken by the next one.
             snapshot_threshold: if self.snapshot_parts > 1 { 8 } else { 64 },
@@ -423,6 +428,7 @@ impl Scenario {
             learners: profile.learners,
             session_ttl_us: profile.session_ttl_us,
             snapshot_parts: profile.snapshot_parts,
+            vr_check_quorum: profile.vr_check_quorum,
             ..Scenario::default()
         };
         let horizon = s.horizon_us;
@@ -890,6 +896,8 @@ pub struct FaultProfile {
     pub snapshot_parts: u8,
     /// One-way link faults: a node that cannot hear, or cannot be heard.
     pub one_way: bool,
+    /// VR primaries step aside when no majority answers them.
+    pub vr_check_quorum: bool,
 }
 
 /// Session lifetime in the `sessions` profile: shorter than a client's 1.5 s deadline, so a
@@ -935,6 +943,7 @@ impl Default for FaultProfile {
             snapshot_parts: 0,
             one_way: false,
             settle_deaf_leader: false,
+            vr_check_quorum: false,
         }
     }
 }
@@ -1013,6 +1022,7 @@ impl FaultProfile {
                 Bug::NoCheckQuorum => {
                     p.one_way = true;
                     p.prevote = true;
+                    p.vr_check_quorum = true;
                     p.settle_us = LIVENESS_TAIL_US;
                     p.settle_deaf_leader = true;
                 }
@@ -1090,6 +1100,7 @@ impl FaultProfile {
                 p.prevote = true;
                 p.settle_us = LIVENESS_TAIL_US;
                 p.settle_deaf_leader = true;
+                p.vr_check_quorum = true;
             }
             "joint_liveness" => {
                 p.membership = true;

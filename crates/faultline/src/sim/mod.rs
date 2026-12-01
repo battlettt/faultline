@@ -1490,6 +1490,18 @@ impl<R: Replica> Sim<R> {
                 if (node as usize) < self.n {
                     self.net.deaf[node as usize] = true;
                 }
+                // After the settle a deaf server counts as down: with it, the servers that are
+                // up, can hear and hold their state may be short of a majority (a VR replica
+                // still recovering needs the primary to hear it).
+                if self.settled_at.is_some() && self.settle_short.is_none() {
+                    let down: Vec<NodeId> = (0..self.n)
+                        .filter(|&i| self.nodes[i].is_none() || self.net.deaf[i])
+                        .map(|i| i as NodeId)
+                        .collect();
+                    self.settle_short = self
+                        .short_of_state(&down)
+                        .map(|s| format!("{s} (a server that cannot hear counts as down)"));
+                }
             }
             Fault::Mute { node } => {
                 if (node as usize) < self.n {

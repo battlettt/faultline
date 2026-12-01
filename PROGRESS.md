@@ -184,7 +184,11 @@ improvement can be named.
   v20b: liveness_one_way (settle, then the leader deaf for good). Finding: without PreVote a deaf
   server with an up-to-date log stalls the cluster (224 / 1,000; votes granted reset timers;
   test seed 7). Profile runs with PreVote: 0 / 2,000. Bug 29 no_check_quorum: 1,000 / 1,000,
-  seed 0. Next: fold mc 46640815016; sweep at HEAD (one_way, liveness_one_way, bug 29); site card.
+  seed 0. VR: deaf primary stalls 490 / 500 (no CheckQuorum in the papers); vr_check_quorum
+  setting (primary with no majority answering starts a view change), on in liveness_one_way:
+  0 / 1,000 (26 out of model: a deaf node counts as down after the settle). Bug 29 in VR 494 / 500.
+  Sweep 46644502272 (28dbd33): 1 unknown in combined (checker budget), no failure; finding the
+  seed. Next: fold mc 46640815016; sweep again; site card.
 
 ## Notes
 

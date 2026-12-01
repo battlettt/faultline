@@ -33,6 +33,7 @@ jobs:
             ./target/release/faultline sweep --seeds 0..${SEEDS} --profile $p --out correct-$p.json
           done
           ./target/release/faultline sweep --seeds 0..${SEEDS} --profile liveness --protocol vr --out correct-liveness-vr.json
+          ./target/release/faultline sweep --seeds 0..${SEEDS} --profile liveness_one_way --protocol vr --out correct-liveness_one_way-vr.json
         env:
           SEEDS: ${{ inputs.seeds || '20000' }}
       - name: merge
@@ -40,7 +41,7 @@ jobs:
           python3 - <<'PY'
           import json, os, platform, datetime
           bugs = json.load(open("bugs.json"))
-          correct = [json.load(open(f"correct-{p}.json"))[0] for p in ("mixed", "membership", "joint", "lease", "txn", "vr", "prevote", "liveness", "liveness_prevote", "liveness_one_way", "joint_liveness", "joint_liveness_prevote", "transfer", "lease_transfer", "follower_reads", "leader_restart", "learners", "corruption", "sessions", "clock_steps", "snapshot_parts", "one_way", "combined", "combined_lease", "liveness-vr")]
+          correct = [json.load(open(f"correct-{p}.json"))[0] for p in ("mixed", "membership", "joint", "lease", "txn", "vr", "prevote", "liveness", "liveness_prevote", "liveness_one_way", "joint_liveness", "joint_liveness_prevote", "transfer", "lease_transfer", "follower_reads", "leader_restart", "learners", "corruption", "sessions", "clock_steps", "snapshot_parts", "one_way", "combined", "combined_lease", "liveness-vr", "liveness_one_way-vr")]
           out = {
               "commit": os.environ["GITHUB_SHA"],
               "date": datetime.datetime.utcnow().strftime("%Y-%m-%d"),

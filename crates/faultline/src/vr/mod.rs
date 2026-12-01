@@ -82,6 +82,10 @@ pub struct VrReplica {
     responses: BTreeMap<NodeId, (u64, Option<(VrLog, u64)>)>,
     deadline: u64,
     heartbeat: u64,
+    /// Primary: when each backup last answered a Prepare in this view, and when to next check
+    /// that a majority still answers (the VR form of Raft's CheckQuorum; timed runs only).
+    heard: BTreeMap<NodeId, u64>,
+    quorum_at: u64,
     outbox: Vec<Output<Msg>>,
 }
 
@@ -183,6 +187,12 @@ impl VrReplica {
             self.sent = self.others().into_iter().map(|m| (m, op)).collect();
             self.acked.insert(self.id, op);
             self.heartbeat = self.now;
+            self.heard.clear();
+            self.quorum_at = if self.cfg.timeless || !self.cfg.vr_check_quorum {
+                u64::MAX
+            } else {
+                self.now + self.cfg.election_min_us
+            };
         }
         self.execute();
     }
@@ -295,6 +305,7 @@ impl VrReplica {
         if view != self.view || self.status != Status::Normal || !self.is_primary() {
             return;
         }
+        self.heard.insert(from, self.now);
         let a = self.acked.entry(from).or_insert(0);
         *a = (*a).max(op);
         self.sent.insert(from, op);
@@ -517,6 +528,8 @@ impl Replica for VrReplica {
             responses: BTreeMap::new(),
             deadline: u64::MAX,
             heartbeat: u64::MAX,
+            heard: BTreeMap::new(),
+            quorum_at: u64::MAX,
             outbox: Vec::new(),
         };
         if r.members.contains(&id) {
@@ -554,6 +567,23 @@ impl Replica for VrReplica {
                 Status::Normal if self.is_primary() => {
                     if due(self.heartbeat) {
                         self.broadcast_prepare(true);
+                    }
+                    // A primary that no majority has answered for a view-change timeout gives
+                    // up its view. Its Prepares may still be arriving (it may only have stopped
+                    // hearing), and while they do no backup would ever start a view change.
+                    if now >= self.quorum_at {
+                        let window = self.cfg.election_min_us;
+                        let heard = 1 + self
+                            .heard
+                            .values()
+                            .filter(|&&t| now.saturating_sub(t) < window)
+                            .count();
+                        if heard <= self.f() && !self.cfg.bugs.has(Bug::NoCheckQuorum) {
+                            let v = self.view + 1;
+                            self.start_view_change(v);
+                        } else {
+                            self.quorum_at = now + window;
+                        }
                     }
                 }
                 Status::Normal | Status::ViewChange => {
@@ -604,7 +634,7 @@ impl Replica for VrReplica {
 
     fn next_deadline(&self) -> u64 {
         if self.status == Status::Normal && self.is_primary() {
-            self.heartbeat
+            self.heartbeat.min(self.quorum_at)
         } else {
             self.deadline
         }

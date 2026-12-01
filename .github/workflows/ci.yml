@@ -43,3 +43,5 @@ jobs:
           done
           ./target/release/faultline sweep --seeds 0..2000 --profile liveness --protocol vr --out sweep-lvr.json
           python3 -c "import json,sys; s=json.load(open('sweep-lvr.json'))[0]; sys.exit(1 if s['failed'] or s['unknown'] else 0)"
+          ./target/release/faultline sweep --seeds 0..2000 --profile liveness_one_way --protocol vr --out sweep-lovr.json
+          python3 -c "import json,sys; s=json.load(open('sweep-lovr.json'))[0]; sys.exit(1 if s['failed'] or s['unknown'] else 0)"
