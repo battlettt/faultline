@@ -13,6 +13,9 @@ pub const DEADLINE_US: u64 = 1_500_000;
 pub const REDIRECT_BACKOFF_US: u64 = 3_000;
 /// Think time between operations is uniform in `0..THINK_US`.
 pub const THINK_US: u64 = 60_000;
+/// A client's session `k` uses the wire id `client + k * SESSION_STRIDE` (session 0 is the
+/// client's own id, so runs without expiry look as before).
+pub const SESSION_STRIDE: u32 = 1 << 16;
 
 #[derive(Clone, Debug)]
 pub struct Pending {
@@ -31,6 +34,8 @@ pub struct Client {
     pub seq: u64,
     pub cur: Option<Pending>,
     pub epoch: u64,
+    /// Sessions this client has started after an expiry.
+    pub session: u32,
 }
 
 impl Client {
@@ -44,7 +49,13 @@ impl Client {
             seq: 0,
             cur: None,
             epoch: 0,
+            session: 0,
         }
+    }
+
+    /// The id this client's requests carry in its current session.
+    pub fn wire_id(&self) -> u32 {
+        self.id + self.session * SESSION_STRIDE
     }
 
     /// Draw the next operation: 40% reads, 30% puts, 30% appends, with a value unique to this op.

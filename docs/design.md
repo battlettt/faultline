@@ -212,6 +212,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `transfer_keeps_lease` | a leader keeps serving lease reads after sending `TimeoutNow` | stale read; needs the nemesis that cuts off the old leader |
 | `learner_counts` | the leader counts a learner's copy toward a majority sized by the voters alone | overwritten commit; needs the `learners` profile |
 | `corrupt_truncates` | a server that finds a damaged log entry on restart drops it and the rest, and votes at once | overwritten commit; needs the `corruption` profile |
+| `session_expiry_local_clock` | the state machine expires client sessions by the applying server's clock, not the leader's stamps in the log | stale read or lost write; needs the `sessions` profile |
 | `stale_round_echo` | a reply to an older-term append echoes the request's heartbeat round, which a restarted leader counts as a quorum ack | stale read; found by the sweep in Faultline's own ReadIndex |
 | `follower_read_no_wait` | a follower answers a read as soon as it has the read index, without applying up to it | stale read; needs the `follower_reads` profile |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |

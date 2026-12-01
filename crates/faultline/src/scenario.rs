@@ -237,6 +237,10 @@ pub struct Scenario {
     /// Raft adds servers as learners first. Left out of the JSON when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub learners: bool,
+    /// Client sessions expire after this long without a command (Raft only; 0: never). Left out
+    /// of the JSON when 0.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub session_ttl_us: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -314,6 +318,7 @@ impl Default for Scenario {
             joint: false,
             follower_reads: false,
             learners: false,
+            session_ttl_us: 0,
         }
     }
 }
@@ -327,6 +332,7 @@ impl Scenario {
             joint: self.joint,
             follower_reads: self.follower_reads,
             learners: self.learners,
+            session_ttl_us: self.session_ttl_us,
             ..RaftConfig::default()
         }
     }
@@ -374,6 +380,7 @@ impl Scenario {
             joint: profile.joint,
             follower_reads: profile.follower_reads,
             learners: profile.learners,
+            session_ttl_us: profile.session_ttl_us,
             ..Scenario::default()
         };
         let horizon = s.horizon_us;
@@ -772,7 +779,13 @@ pub struct FaultProfile {
     pub aim_restart: bool,
     /// New servers catch up as learners before they join (Raft only).
     pub learners: bool,
+    /// Client sessions expire after this long without a command (Raft only; 0: never).
+    pub session_ttl_us: u64,
 }
+
+/// Session lifetime in the `sessions` profile: shorter than a client's 1.5 s deadline, so a
+/// client that keeps retrying through an outage can outlive its session.
+pub const SESSION_TTL_US: u64 = 400_000;
 
 impl Default for FaultProfile {
     fn default() -> Self {
@@ -808,6 +821,7 @@ impl Default for FaultProfile {
             follower_reads: false,
             aim_restart: false,
             learners: false,
+            session_ttl_us: 0,
         }
     }
 }
@@ -898,6 +912,7 @@ impl FaultProfile {
                     p.learners = true;
                 }
                 Bug::CorruptTruncates => p.disk_modes.push(DiskMode::Corrupt),
+                Bug::SessionExpiryLocalClock => p.session_ttl_us = SESSION_TTL_US,
                 Bug::TransferKeepsLease => {
                     p.transfers = true;
                     p.aim_transfer = true;
@@ -968,6 +983,7 @@ impl FaultProfile {
                 p.drift = false;
             }
             "corruption" => p.disk_modes.push(DiskMode::Corrupt),
+            "sessions" => p.session_ttl_us = SESSION_TTL_US,
             "out_of_model" => {
                 p.disk_modes = vec![DiskMode::Wipe];
                 p.read_mode = ReadMode::Lease;
@@ -977,4 +993,8 @@ impl FaultProfile {
         }
         Some(p)
     }
+}
+
+fn is_zero_u64(x: &u64) -> bool {
+    *x == 0
 }

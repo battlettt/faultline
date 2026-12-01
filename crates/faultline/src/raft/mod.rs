@@ -1420,6 +1420,17 @@ impl Node {
             };
             self.applied = idx;
             if let EntryData::Cmd(c) = &e.data {
+                if self.cfg.session_ttl_us > 0 {
+                    // The newest stamp in the log is the state machine's clock. The planted bug
+                    // reads this server's own clock instead, which differs between servers and
+                    // between replaying a log and applying it the first time.
+                    let now = if self.bug(Bug::SessionExpiryLocalClock) {
+                        self.now
+                    } else {
+                        c.at
+                    };
+                    self.kv.expire(self.cfg.session_ttl_us, now);
+                }
                 let resp = self.kv.apply(c, dedup);
                 if let Some((t, client, seq)) = self.pending_writes.remove(&idx) {
                     if t == e.term && client == c.client && seq == c.seq {
@@ -1552,11 +1563,13 @@ impl Node {
                     parts.pop();
                 }
                 let n = parts.len();
+                let stamp = self.stamp();
                 let mut cmds = parts.into_iter().enumerate().map(|(i, mops)| {
                     let cmd = Command {
                         client: req.client,
                         seq: req.seq * 16 + i as u64,
                         op: Op::Txn { mops, cont: i > 0 },
+                        at: stamp,
                     };
                     (cmd, i + 1 == n)
                 });
@@ -1591,6 +1604,7 @@ impl Node {
                     client: req.client,
                     seq: req.seq,
                     op,
+                    at: self.stamp(),
                 };
                 let term = self.st.cur.term;
                 let idx = self.append_local(EntryData::Cmd(cmd));
@@ -1912,6 +1926,16 @@ impl Node {
                 put(out, r.seq);
                 put(out, r.index.unwrap_or(u64::MAX));
             }
+        }
+    }
+
+    /// A command's stamp: the leader's clock when sessions expire, else 0 (entries hash as
+    /// before).
+    fn stamp(&self) -> u64 {
+        if self.cfg.session_ttl_us > 0 {
+            self.now.max(1)
+        } else {
+            0
         }
     }
 

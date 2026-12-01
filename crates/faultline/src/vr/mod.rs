@@ -315,6 +315,7 @@ impl VrReplica {
             client: req.client,
             seq: req.seq,
             op: req.op,
+            at: 0,
         };
         Arc::make_mut(&mut self.log).push(Arc::new(Entry::new(self.view, EntryData::Cmd(cmd))));
         let op = self.op();

@@ -49,6 +49,10 @@ pub struct RaftConfig {
     /// applied up to it, and answer from their own state (Raft dissertation, section 6.4).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follower_reads: bool,
+    /// Client sessions expire after this long without a command, judged by the leader's stamps
+    /// in the log (Raft dissertation, section 6.3); 0 keeps them forever.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub session_ttl_us: u64,
     /// The model checker sends reads: the canonical encoding then includes everything a read
     /// depends on (heartbeat rounds, pending reads). Never set by the simulator.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -72,6 +76,11 @@ impl Default for RaftConfig {
             learners: false,
             follower_reads: false,
             encode_reads: false,
+            session_ttl_us: 0,
         }
     }
+}
+
+fn is_zero_u64(x: &u64) -> bool {
+    *x == 0
 }

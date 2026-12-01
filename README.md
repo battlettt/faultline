@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Twenty-five bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Twenty-six bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -177,6 +177,21 @@ planted `corrupt_truncates` drops the entries and votes at once: 312 of 2,000 lo
 and a hand-driven test where the follower that helped commit a write loses it and the third server
 asks for its vote. The model checker finds it in 15 steps (see "Damaged disks" below). The correct
 build: 0 failures in 5,000 local runs.
+
+**Sessions that expire** (dissertation, section 6.3). Exactly-once writes rest on a per-client
+cache of the last answer, which grows with every client ever seen. The `sessions` profile gives
+each session a 400 ms lifetime without a command. A command from an expired session is refused
+with `Expired`, since an earlier copy of it may or may not have been applied; the client records
+the op as unknown and opens a new session. Which sessions are gone must not depend on any
+server's clock: the leader stamps each command with its own clock when it logs it, and the state
+machine expires sessions by the newest stamp it has applied, so every server decides the same at
+the same index. In a correct run 10 to 25 operations meet an expired session, and 0 of 5,000
+local runs fail. The planted `session_expiry_local_clock` reads the applying server's clock
+instead: a leader isolated for a moment, or a follower catching up late, expires a session the
+others kept and refuses that client's next write, and its data diverges. Shrinking seed 0 leaves a
+single fault, one isolation of the leader. It is caught in 1,888 of 2,000 local runs, and a
+hand-driven test shows a late follower ending with `a b` where the leader has `a b c`. The
+model checker has no clocks, so sessions never expire there.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable

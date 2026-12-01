@@ -87,10 +87,14 @@ pub enum Bug {
     /// acknowledged the entries it dropped, so it can help elect a leader that lacks a
     /// committed write.
     CorruptTruncates,
+    /// Session expiry (dissertation section 6.3) judged by each server's own clock instead of
+    /// the leader's stamps in the log. Servers disagree on which sessions are gone, so one
+    /// applies a client's next command and another refuses it: the replicas diverge.
+    SessionExpiryLocalClock,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 25] = [
+    pub const ALL: [Bug; 26] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -116,6 +120,7 @@ impl Bug {
         Bug::StaleRoundEcho,
         Bug::LearnerCounts,
         Bug::CorruptTruncates,
+        Bug::SessionExpiryLocalClock,
     ];
 
     pub fn name(self) -> &'static str {
@@ -145,6 +150,7 @@ impl Bug {
             Bug::StaleRoundEcho => "stale_round_echo",
             Bug::LearnerCounts => "learner_counts",
             Bug::CorruptTruncates => "corrupt_truncates",
+            Bug::SessionExpiryLocalClock => "session_expiry_local_clock",
         }
     }
 

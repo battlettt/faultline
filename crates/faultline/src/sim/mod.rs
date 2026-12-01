@@ -780,9 +780,10 @@ impl<R: Replica> Sim<R> {
                     s.text = format!(
                         "n{} \u{2192} c{}: {}",
                         reply.from,
-                        reply.client,
+                        reply.client % client::SESSION_STRIDE,
                         match &reply.reply {
                             Reply::Ok(Response::Done) => "ok".to_string(),
+                            Reply::Ok(Response::Expired) => "session expired".to_string(),
                             Reply::Ok(Response::Value(v)) => format!("value {}", show(v)),
                             Reply::Ok(Response::Txn(r)) => format!("read {}", show_lists(r)),
                             Reply::NotLeader(Some(h)) => format!("not leader, try n{h}"),
@@ -1095,7 +1096,7 @@ impl<R: Replica> Sim<R> {
     }
 
     fn send_reply(&mut self, r: ClientReply) {
-        let c = r.client as usize;
+        let c = (r.client % client::SESSION_STRIDE) as usize;
         let idx = c * self.n + r.from as usize;
         let rng = &mut self.n2c_rng[idx];
         let lost = rng.chance_ppm(self.net.drop_ppm);
@@ -1108,7 +1109,7 @@ impl<R: Replica> Sim<R> {
         let at = self.now + d;
         let rec = self.record_msg(
             r.from as u32,
-            CLIENT_BASE + r.client,
+            CLIENT_BASE + c as u32,
             at,
             "reply",
             text,
@@ -1270,7 +1271,7 @@ impl<R: Replica> Sim<R> {
         p.attempt_deadline = now + client::ATTEMPT_US;
         let wake = p.attempt_deadline.min(p.deadline);
         let req = ClientRequest {
-            client: c as u32,
+            client: c as u32 + cl.session * client::SESSION_STRIDE,
             seq: p.seq,
             op: p.op.clone(),
         };
@@ -1279,13 +1280,22 @@ impl<R: Replica> Sim<R> {
     }
 
     fn on_reply(&mut self, r: ClientReply) -> Option<u32> {
-        let c = r.client as usize;
+        let c = (r.client % client::SESSION_STRIDE) as usize;
         let now = self.now;
         let p = self.clients[c].cur.clone()?;
-        if p.seq != r.seq {
+        if p.seq != r.seq || r.client != self.clients[c].wire_id() {
             return None;
         }
         match r.reply {
+            Reply::Ok(Response::Expired) => {
+                // An earlier copy may or may not have been applied: the op stays unknown, and
+                // the client opens a new session for the next one.
+                self.clients[c].cur = None;
+                self.clients[c].session += 1;
+                let think = self.clients[c].rng.below(client::THINK_US);
+                self.schedule_client(c, now + think);
+                Some(p.hist as u32)
+            }
             Reply::Ok(resp) => {
                 if let Op::Txn { .. } = p.op {
                     let t = &mut self.history.txns[p.hist];

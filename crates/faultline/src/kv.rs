@@ -88,6 +88,9 @@ pub struct Command {
     pub client: u32,
     pub seq: u64,
     pub op: Op,
+    /// The leader's clock when it logged the command, when sessions expire (0 otherwise). The
+    /// state machine judges expiry by these stamps alone, so every replica decides the same.
+    pub at: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -96,6 +99,9 @@ pub enum Response {
     Value(Option<String>),
     /// One list per read in the transaction, in order.
     Txn(Vec<Vec<u32>>),
+    /// The client's session has expired; the command was not applied, and an earlier copy of it
+    /// may or may not have been. The client starts a new session.
+    Expired,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -105,12 +111,25 @@ pub struct Kv {
     data: Arc<BTreeMap<String, String>>,
     /// Last applied `(seq, response)` per client.
     sessions: Arc<BTreeMap<u32, (u64, Response)>>,
+    /// With expiry: each session's newest command stamp, the newest stamp seen, and the
+    /// sessions that expired (a command for one gets `Expired`; the response cache is gone).
+    active: Arc<BTreeMap<u32, u64>>,
+    clock: u64,
+    retired: Arc<std::collections::BTreeSet<u32>>,
 }
 
 impl Kv {
     /// Apply a command. With `dedup` on, a command whose `seq` is not newer than the client's
     /// last applied one returns the cached response and changes nothing.
     pub fn apply(&mut self, cmd: &Command, dedup: bool) -> Response {
+        if dedup && self.retired.contains(&cmd.client) {
+            return Response::Expired;
+        }
+        if cmd.at > 0 {
+            // A new leader's clock may run behind the old one's; activity never moves back.
+            let at = cmd.at.max(self.clock);
+            Arc::make_mut(&mut self.active).insert(cmd.client, at);
+        }
         if dedup {
             if let Some((seq, resp)) = self.sessions.get(&cmd.client) {
                 if cmd.seq <= *seq {
@@ -161,6 +180,30 @@ impl Kv {
         resp
     }
 
+    /// Expire every session whose newest command is more than `ttl` older than `now` (Raft
+    /// dissertation, section 6.3). `now` must come from the log, the newest stamp so far, for
+    /// replicas to agree on which sessions are gone.
+    pub fn expire(&mut self, ttl: u64, now: u64) {
+        self.clock = self.clock.max(now);
+        let gone: Vec<u32> = self
+            .active
+            .iter()
+            .filter(|&(_, &last)| last + ttl < self.clock)
+            .map(|(&c, _)| c)
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        let active = Arc::make_mut(&mut self.active);
+        let sessions = Arc::make_mut(&mut self.sessions);
+        let retired = Arc::make_mut(&mut self.retired);
+        for c in gone {
+            active.remove(&c);
+            sessions.remove(&c);
+            retired.insert(c);
+        }
+    }
+
     /// A key's value as a list of integers (empty when absent).
     pub fn list(&self, key: &str) -> Vec<u32> {
         self.data.get(key).map_or_else(Vec::new, |v| {
@@ -197,6 +240,7 @@ mod tests {
                 key: "k".into(),
                 value: v.into(),
             },
+            at: 0,
         }
     }
 
@@ -216,6 +260,7 @@ mod tests {
             client: 1,
             seq,
             op: Op::Txn { mops, cont: false },
+            at: 0,
         };
         let r = kv.apply(
             &txn(
@@ -267,5 +312,26 @@ mod tests {
         kv.apply(&append(1, 1, "a"), false);
         kv.apply(&append(1, 1, "a"), false);
         assert_eq!(kv.read("k").as_deref(), Some("a a"));
+    }
+
+    #[test]
+    fn an_expired_session_refuses_its_next_command() {
+        let mut kv = Kv::default();
+        let at = |client, seq, v: &str, at| Command {
+            at,
+            ..append(client, seq, v)
+        };
+        kv.expire(100, 10);
+        kv.apply(&at(1, 1, "a", 10), true);
+        kv.expire(100, 50);
+        kv.apply(&at(2, 1, "x", 50), true);
+        // Client 1 last acted at 10; at 200 its session is gone, client 2's (50) too.
+        kv.expire(100, 200);
+        assert_eq!(kv.apply(&at(1, 1, "a", 200), true), Response::Expired);
+        assert_eq!(kv.apply(&at(1, 2, "b", 200), true), Response::Expired);
+        assert_eq!(kv.read("k").as_deref(), Some("a x"));
+        // A new session (a new id) works.
+        assert_eq!(kv.apply(&at(3, 1, "c", 200), true), Response::Done);
+        assert_eq!(kv.read("k").as_deref(), Some("a x c"));
     }
 }

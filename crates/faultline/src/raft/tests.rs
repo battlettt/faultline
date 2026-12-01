@@ -760,3 +760,62 @@ fn a_repaired_follower_votes_again() {
     assert!(!c.nodes[f].repairing());
     assert!(c.nodes[f].st.durable().repair_term.is_none());
 }
+
+/// Session expiry (dissertation 6.3): a follower that is cut off and catches up later applies the
+/// same commands at a later time of its own. Judged by the stamps in the log it agrees with the
+/// leader; judged by its own clock (`session_expiry_local_clock`) it expires a session the
+/// leader kept, refuses that client's next command, and its data diverges.
+#[test]
+fn a_late_follower_expires_sessions_by_the_log_not_its_clock() {
+    use crate::bugs::{Bug, BugSet};
+    let run = |bugs: BugSet| {
+        let cfg = RaftConfig {
+            session_ttl_us: 400_000,
+            bugs,
+            ..RaftConfig::default()
+        };
+        let mut c = Cluster::with(3, cfg);
+        let l = c.elect();
+        let f = (l + 1) % 3;
+        let send = |c: &mut Cluster, client: u32, seq: u64, v: &str| {
+            let req = ClientRequest {
+                client,
+                seq,
+                op: Op::Append {
+                    key: "k".into(),
+                    value: v.into(),
+                },
+            };
+            c.nodes[l].handle_client(c.now, req);
+            c.collect(l);
+            c.deliver_all();
+        };
+        send(&mut c, 1, 1, "a");
+        c.fire(l);
+        c.fire(l);
+        assert_eq!(c.nodes[f].kv.read("k").as_deref(), Some("a"));
+        // f is cut off; about 250 ms later client 2 writes, and 50 ms after that client 1 again.
+        c.cut = vec![f as NodeId];
+        for _ in 0..3 {
+            c.fire(l);
+        }
+        send(&mut c, 2, 1, "b");
+        c.fire(l);
+        send(&mut c, 1, 2, "c");
+        // A second later f is back and catches up.
+        for _ in 0..20 {
+            c.fire(l);
+        }
+        c.cut = vec![];
+        for _ in 0..4 {
+            c.fire(l);
+        }
+        assert_eq!(c.nodes[l].kv.read("k").as_deref(), Some("a b c"));
+        c.nodes[f].kv.read("k")
+    };
+    assert_eq!(run(BugSet::NONE).as_deref(), Some("a b c"));
+    assert_eq!(
+        run(BugSet::only(Bug::SessionExpiryLocalClock)).as_deref(),
+        Some("a b")
+    );
+}

@@ -44,6 +44,11 @@ impl Entry {
                 h.u8(1);
                 h.u64(c.client as u64);
                 h.u64(c.seq);
+                // Only with session expiry, so entries hash as before without it.
+                if c.at > 0 {
+                    h.u8(0xEE);
+                    h.u64(c.at);
+                }
                 match &c.op {
                     crate::kv::Op::Put { key, value } => {
                         h.u8(0);
