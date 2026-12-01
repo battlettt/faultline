@@ -137,7 +137,12 @@ improvement can be named.
   Follower reads and bug 22 `follower_read_no_wait` (dc0f3c9): 142 / 3,000 locally, seed 0.
   The 20,000-seed sweep failed one correct `transfer` run (seed 19083): a restarted leader counted
   a round echoed on a reply to its old term; replies to an older term now echo round 0 (d1a30ca).
-  Next: Actions numbers for bugs 20 to 22, c14 to c17, hunt.
+  Actions (0b0a5db): correct build 0 in 300,000 across fifteen profiles; bugs 20 / 21 / 22 caught
+  925 / 338 / 860 of 20,000; transfer + PreVote complete at 23,902,417 states. Model checker
+  reads (`--reads`, 4d5cf13): stale_leader_read in 15 steps, correct complete at 86,754 states.
+  Bug 23 `stale_round_echo` (the sweep's ReadIndex find), pinned 19083; mc does not reach it
+  (about 28 steps; 30M states reach depth 23). Site card updated (ca48e83).
+  Next: bug 23 sweep row; an aimed nemesis for leader restarts; learners.
 
 ## Notes
 
