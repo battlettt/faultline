@@ -6,9 +6,10 @@ Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpo
 
 ## Current phase
 
-v4 Phase 2 (joint consensus): code, tests, profile, lab, mc action done; waiting on the
-20,000-seed sweep with the `joint` profile and the mc run. Phase 1 done. v3 and v2 are done. Standing rule: keep going after v3 too; never stop at "done" while an
-improvement can be named.
+v20 (one-way links, liveness_one_way, bug 29 no_check_quorum, VR's optional CheckQuorum) is
+committed; waiting on the mc run (b16 to b18, c21 to c23) and a sweep at HEAD before the README
+table rows and the portfolio card. The latest entries are at the end of "Next step". Standing
+rule: keep going; never stop at "done" while an improvement can be named.
 
 ## Done
 
