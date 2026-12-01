@@ -1,5 +1,5 @@
 {
- "commit": "e970ff442f1a38f05dc7733def270e6d446dfe03",
+ "commit": "3f6627ffe9cbc7ff66f1a61481134a607f39dc0e",
  "date": "2026-12-01",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
@@ -19,9 +19,10 @@
     "max_term": 3,
     "nodes": 3,
     "proposals": 2,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 17,
+   "peak_rss_mb": 20,
    "report": {
     "complete": true,
     "depth": 9,
@@ -45,7 +46,7 @@
     },
     "widest": 3386
    },
-   "seconds": 0.024058394,
+   "seconds": 0.020644452,
    "threads": 4
   },
   {
@@ -65,6 +66,7 @@
     "nodes": 3,
     "progress": 200,
     "proposals": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
    "peak_rss_mb": 3,
@@ -83,7 +85,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000418687,
+   "seconds": 0.00031216,
    "threads": 4
   },
   {
@@ -104,6 +106,7 @@
     "progress": 200,
     "proposals": 1,
     "protocol": "vr",
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
    "peak_rss_mb": 3,
@@ -122,7 +125,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000354177,
+   "seconds": 0.000256978,
    "threads": 4
   },
   {
@@ -144,9 +147,10 @@
     "progress": 200,
     "proposals": 0,
     "reconfigs": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 39,
+   "peak_rss_mb": 45,
    "report": {
     "complete": true,
     "depth": 13,
@@ -174,7 +178,7 @@
     },
     "widest": 11119
    },
-   "seconds": 0.131268311,
+   "seconds": 0.113941033,
    "threads": 4
   },
   {
@@ -193,10 +197,11 @@
     "max_term": 2,
     "nodes": 3,
     "proposals": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 146,
+   "peak_rss_mb": 170,
    "report": {
     "complete": true,
     "depth": 18,
@@ -229,7 +234,7 @@
     },
     "widest": 36311
    },
-   "seconds": 1.247071803,
+   "seconds": 0.981690445,
    "threads": 4
   },
   {
@@ -250,9 +255,10 @@
     "nodes": 3,
     "proposals": 1,
     "reads": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 50,
+   "peak_rss_mb": 59,
    "report": {
     "complete": true,
     "depth": 15,
@@ -282,7 +288,7 @@
     },
     "widest": 13211
    },
-   "seconds": 0.169154608,
+   "seconds": 0.122790634,
    "threads": 4
   },
   {
@@ -304,9 +310,10 @@
     "nodes": 3,
     "proposals": 1,
     "reads": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 9,
+   "peak_rss_mb": 10,
    "report": {
     "complete": true,
     "depth": 17,
@@ -338,7 +345,181 @@
     },
     "widest": 1287
    },
-   "seconds": 0.017118353,
+   "seconds": 0.014482293,
+   "threads": 4
+  },
+  {
+   "bug": "learner_counts",
+   "config": {
+    "bugs": [
+     "learner_counts"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "learners": true,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 2000000,
+    "max_term": 2,
+    "nodes": 4,
+    "proposals": 1,
+    "reconfigs": 1,
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2,
+    "voters": 3
+   },
+   "peak_rss_mb": 201,
+   "report": {
+    "complete": true,
+    "depth": 21,
+    "pruned": 488773,
+    "states": 377095,
+    "transitions": 1797607,
+    "violation": {
+     "detail": "n0 applied a different entry at index 2 than another node did",
+     "kind": "state_machine_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n0 to n2: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n1: Append t1 [1..1] commit 0",
+      "deliver n0 to n2: Append t1 [1..1] commit 0",
+      "deliver n1 to n0: Ack t1 match 1",
+      "deliver n2 to n0: Vote t1 granted",
+      "deliver n2 to n0: Ack t1 match 1",
+      "a client sends put k=v1 to n0",
+      "n1 times out and campaigns for term 2",
+      "deliver n1 to n0: RequestVote t2 last 1@t1",
+      "deliver n1 to n2: RequestVote t2 last 1@t1",
+      "deliver n2 to n1: Vote t2 granted",
+      "deliver n1 to n2: Append t2 [2..2] commit 0",
+      "deliver n2 to n1: Ack t2 match 2",
+      "n0 starts adding n3, which catches up as a learner",
+      "deliver n0 to n3: Heartbeat t1 prev 2 commit 1",
+      "deliver n3 to n0: Nack t1 retry from 1",
+      "deliver n0 to n3: Append t1 [1..2] commit 1",
+      "deliver n3 to n0: Ack t1 match 2"
+     ]
+    },
+    "widest": 39760
+   },
+   "seconds": 2.797202873,
+   "threads": 4
+  },
+  {
+   "bug": "corrupt_truncates",
+   "config": {
+    "bugs": [
+     "corrupt_truncates"
+    ],
+    "corruptions": 1,
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 2000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 1,
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 52,
+   "report": {
+    "complete": true,
+    "depth": 15,
+    "pruned": 38809,
+    "states": 26469,
+    "transitions": 99443,
+    "violation": {
+     "detail": "n1 applied a different entry at index 1 than another node did",
+     "kind": "state_machine_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n2: Append t1 [1..1] commit 0",
+      "deliver n2 to n0: Ack t1 match 1",
+      "n2 loses power",
+      "n0 to n2 arrives at a crashed node: RequestVote t1 last 0@t0",
+      "n1 times out and campaigns for term 2",
+      "deliver n1 to n0: RequestVote t2 last 0@t0",
+      "n2's disk damages log entry 1, which fails its checksum",
+      "n2 restarts from its disk",
+      "deliver n1 to n2: RequestVote t2 last 0@t0",
+      "deliver n2 to n1: Vote t2 granted",
+      "deliver n1 to n0: Append t2 [1..1] commit 0",
+      "deliver n0 to n1: Ack t2 match 1"
+     ]
+    },
+    "widest": 16219
+   },
+   "seconds": 0.103959347,
+   "threads": 4
+  },
+  {
+   "bug": "snapshot_chunks_mixed",
+   "config": {
+    "bugs": [
+     "snapshot_chunks_mixed"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 1,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 2000000,
+    "max_term": 1,
+    "nodes": 3,
+    "proposals": 3,
+    "snapshot_parts": 2,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 86,
+   "report": {
+    "complete": true,
+    "depth": 23,
+    "pruned": 35878,
+    "states": 40933,
+    "transitions": 141731,
+    "violation": {
+     "detail": "n2 holds a snapshot at index 2 whose state differs from another node's",
+     "kind": "state_machine_safety",
+     "trace": [
+      "n0 times out and campaigns for term 1",
+      "deliver n0 to n1: RequestVote t1 last 0@t0",
+      "deliver n0 to n2: RequestVote t1 last 0@t0",
+      "deliver n1 to n0: Vote t1 granted",
+      "deliver n0 to n1: Append t1 [1..1] commit 0",
+      "deliver n0 to n2: Append t1 [1..1] commit 0",
+      "deliver n1 to n0: Ack t1 match 1",
+      "deliver n2 to n0: Vote t1 granted",
+      "deliver n2 to n0: Ack t1 match 1",
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n1: Append t1 [2..2] commit 1",
+      "deliver n0 to n2: Append t1 [2..2] commit 1",
+      "deliver n1 to n0: Ack t1 match 2",
+      "a client sends put k=v2 to n0",
+      "drop n0 to n1: Append t1 [3..3] commit 2",
+      "deliver n0 to n2: InstallSnapshot t1 up to 2, part 1 of 2",
+      "deliver n2 to n0: Snapshot ack t1: 1 parts of 2",
+      "a client sends put k=v3 to n0",
+      "deliver n0 to n1: Append t1 [3..4] commit 2",
+      "deliver n1 to n0: Ack t1 match 4",
+      "deliver n2 to n0: Ack t1 match 2",
+      "deliver n0 to n2: InstallSnapshot t1 up to 4, part 1 of 2",
+      "deliver n0 to n2: InstallSnapshot t1 up to 2, part 2 of 2"
+     ]
+    },
+    "widest": 16708
+   },
+   "seconds": 0.232225717,
    "threads": 4
   },
   {
@@ -357,9 +538,10 @@
     "max_term": 3,
     "nodes": 3,
     "proposals": 2,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 94,
+   "peak_rss_mb": 108,
    "report": {
     "complete": true,
     "depth": 13,
@@ -387,7 +569,7 @@
     },
     "widest": 31949
    },
-   "seconds": 0.369064958,
+   "seconds": 0.349851806,
    "threads": 4
   },
   {
@@ -406,9 +588,10 @@
     "max_term": 4,
     "nodes": 3,
     "proposals": 2,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 178,
+   "peak_rss_mb": 226,
    "report": {
     "complete": true,
     "depth": 42,
@@ -465,7 +648,7 @@
     },
     "widest": 36731
    },
-   "seconds": 5.157297151,
+   "seconds": 5.191113237,
    "threads": 4
   },
   {
@@ -484,9 +667,10 @@
     "max_term": 3,
     "nodes": 3,
     "proposals": 3,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 219,
+   "peak_rss_mb": 296,
    "report": {
     "complete": true,
     "depth": 24,
@@ -525,7 +709,7 @@
     },
     "widest": 36633
    },
-   "seconds": 17.575088816,
+   "seconds": 17.03002265,
    "threads": 4
   },
   {
@@ -545,6 +729,7 @@
     "nodes": 3,
     "prevote": true,
     "proposals": 0,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
    "peak_rss_mb": 6,
@@ -570,7 +755,7 @@
     },
     "widest": 451
    },
-   "seconds": 0.005883789,
+   "seconds": 0.005049123,
    "threads": 4
   },
   {
@@ -590,9 +775,10 @@
     "nodes": 3,
     "prevote": true,
     "proposals": 0,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 99,
+   "peak_rss_mb": 112,
    "report": {
     "complete": true,
     "depth": 13,
@@ -620,7 +806,7 @@
     },
     "widest": 33165
    },
-   "seconds": 0.810977856,
+   "seconds": 0.825324009,
    "threads": 4
   },
   {
@@ -640,9 +826,10 @@
     "nodes": 3,
     "proposals": 2,
     "protocol": "vr",
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 7,
+   "peak_rss_mb": 8,
    "report": {
     "complete": true,
     "depth": 6,
@@ -663,7 +850,7 @@
     },
     "widest": 1071
    },
-   "seconds": 0.007208839,
+   "seconds": 0.00622585,
    "threads": 4
   },
   {
@@ -683,9 +870,10 @@
     "nodes": 3,
     "proposals": 2,
     "protocol": "vr",
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 206,
+   "peak_rss_mb": 229,
    "report": {
     "complete": true,
     "depth": 20,
@@ -720,7 +908,7 @@
     },
     "widest": 34014
    },
-   "seconds": 7.409434671,
+   "seconds": 6.747176479,
    "threads": 4
   },
   {
@@ -741,10 +929,11 @@
     "nodes": 4,
     "proposals": 1,
     "reconfigs": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 22,
+   "peak_rss_mb": 25,
    "report": {
     "complete": true,
     "depth": 14,
@@ -773,7 +962,7 @@
     },
     "widest": 3610
    },
-   "seconds": 0.043939,
+   "seconds": 0.036344284,
    "threads": 4
   }
  ],
@@ -792,9 +981,10 @@
     "max_term": 3,
     "nodes": 3,
     "proposals": 2,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1988,
+   "peak_rss_mb": 2437,
    "report": {
     "complete": false,
     "depth": 25,
@@ -804,7 +994,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 244.424886826,
+   "seconds": 259.211967675,
    "threads": 4
   },
   {
@@ -824,9 +1014,10 @@
     "progress": 200,
     "proposals": 1,
     "reconfigs": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1968,
+   "peak_rss_mb": 2437,
    "report": {
     "complete": false,
     "depth": 21,
@@ -836,7 +1027,7 @@
     "violation": null,
     "widest": 32377
    },
-   "seconds": 352.235266865,
+   "seconds": 357.335797351,
    "threads": 4
   },
   {
@@ -855,9 +1046,10 @@
     "progress": 200,
     "proposals": 1,
     "protocol": "vr",
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 612,
+   "peak_rss_mb": 707,
    "report": {
     "complete": true,
     "depth": 51,
@@ -867,7 +1059,7 @@
     "violation": null,
     "widest": 39197
    },
-   "seconds": 75.346119385,
+   "seconds": 73.861238572,
    "threads": 4
   },
   {
@@ -887,10 +1079,11 @@
     "progress": 200,
     "proposals": 1,
     "reconfigs": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 232,
+   "peak_rss_mb": 308,
    "report": {
     "complete": true,
     "depth": 64,
@@ -900,7 +1093,7 @@
     "violation": null,
     "widest": 38420
    },
-   "seconds": 34.996043471,
+   "seconds": 34.896448474,
    "threads": 4
   },
   {
@@ -920,9 +1113,10 @@
     "progress": 200,
     "proposals": 0,
     "reconfigs": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 574,
+   "peak_rss_mb": 700,
    "report": {
     "complete": true,
     "depth": 49,
@@ -932,7 +1126,7 @@
     "violation": null,
     "widest": 32833
    },
-   "seconds": 71.667405894,
+   "seconds": 69.391133783,
    "threads": 4
   },
   {
@@ -949,10 +1143,11 @@
     "max_term": 2,
     "nodes": 3,
     "proposals": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 1090,
+   "peak_rss_mb": 1322,
    "report": {
     "complete": true,
     "depth": 63,
@@ -962,7 +1157,7 @@
     "violation": null,
     "widest": 36343
    },
-   "seconds": 169.779774889,
+   "seconds": 158.218824544,
    "threads": 4
   },
   {
@@ -979,10 +1174,11 @@
     "max_term": 2,
     "nodes": 3,
     "proposals": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 1983,
+   "peak_rss_mb": 2430,
    "report": {
     "complete": false,
     "depth": 27,
@@ -992,7 +1188,7 @@
     "violation": null,
     "widest": 31247
    },
-   "seconds": 259.795003609,
+   "seconds": 260.022457826,
    "threads": 4
   },
   {
@@ -1010,10 +1206,11 @@
     "nodes": 3,
     "prevote": true,
     "proposals": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 1088,
+   "peak_rss_mb": 1314,
    "report": {
     "complete": true,
     "depth": 67,
@@ -1023,7 +1220,7 @@
     "violation": null,
     "widest": 33841
    },
-   "seconds": 219.732289594,
+   "seconds": 235.617701918,
    "threads": 4
   },
   {
@@ -1042,10 +1239,11 @@
     "nodes": 3,
     "proposals": 1,
     "reconfigs": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 370,
+   "peak_rss_mb": 481,
    "report": {
     "complete": true,
     "depth": 62,
@@ -1055,7 +1253,7 @@
     "violation": null,
     "widest": 34774
    },
-   "seconds": 66.021169585,
+   "seconds": 56.752779702,
    "threads": 4
   },
   {
@@ -1074,9 +1272,10 @@
     "nodes": 3,
     "proposals": 1,
     "reads": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1097,
+   "peak_rss_mb": 1326,
    "report": {
     "complete": true,
     "depth": 58,
@@ -1086,7 +1285,7 @@
     "violation": null,
     "widest": 33636
    },
-   "seconds": 183.469465231,
+   "seconds": 158.964660757,
    "threads": 4
   },
   {
@@ -1105,9 +1304,10 @@
     "nodes": 3,
     "proposals": 1,
     "reads": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1976,
+   "peak_rss_mb": 2422,
    "report": {
     "complete": false,
     "depth": 24,
@@ -1117,7 +1317,7 @@
     "violation": null,
     "widest": 32711
    },
-   "seconds": 230.038258846,
+   "seconds": 232.176090476,
    "threads": 4
   },
   {
@@ -1134,9 +1334,10 @@
     "max_term": 4,
     "nodes": 3,
     "proposals": 2,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1101,
+   "peak_rss_mb": 1337,
    "report": {
     "complete": true,
     "depth": 75,
@@ -1146,7 +1347,7 @@
     "violation": null,
     "widest": 36914
    },
-   "seconds": 145.416506814,
+   "seconds": 163.611683957,
    "threads": 4
   },
   {
@@ -1166,9 +1367,10 @@
     "nodes": 3,
     "proposals": 1,
     "reads": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2018,
+   "peak_rss_mb": 2473,
    "report": {
     "complete": false,
     "depth": 42,
@@ -1178,7 +1380,101 @@
     "violation": null,
     "widest": 33770
    },
-   "seconds": 378.209051345,
+   "seconds": 413.462589432,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "learners": true,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 4,
+    "proposals": 1,
+    "reconfigs": 1,
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2,
+    "voters": 3
+   },
+   "peak_rss_mb": 786,
+   "report": {
+    "complete": true,
+    "depth": 71,
+    "pruned": 10826483,
+    "states": 11292457,
+    "transitions": 59004062,
+    "violation": null,
+    "widest": 39760
+   },
+   "seconds": 152.454964021,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "corruptions": 1,
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 40000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 1,
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 754,
+   "report": {
+    "complete": true,
+    "depth": 61,
+    "pruned": 9291096,
+    "states": 13935079,
+    "transitions": 54022608,
+    "violation": null,
+    "widest": 35242
+   },
+   "seconds": 113.029125124,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 1,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 40000000,
+    "max_term": 2,
+    "nodes": 3,
+    "proposals": 3,
+    "snapshot_parts": 2,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 2466,
+   "report": {
+    "complete": false,
+    "depth": 35,
+    "pruned": 34835454,
+    "states": 40000001,
+    "transitions": 155375232,
+    "violation": null,
+    "widest": 33910
+   },
+   "seconds": 321.859056319,
    "threads": 4
   },
   {
@@ -1195,9 +1491,10 @@
     "max_term": 3,
     "nodes": 3,
     "proposals": 3,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2003,
+   "peak_rss_mb": 2482,
    "report": {
     "complete": false,
     "depth": 31,
@@ -1207,7 +1504,7 @@
     "violation": null,
     "widest": 36633
    },
-   "seconds": 253.530006273,
+   "seconds": 283.072687623,
    "threads": 4
   },
   {
@@ -1225,9 +1522,10 @@
     "nodes": 3,
     "prevote": true,
     "proposals": 2,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2000,
+   "peak_rss_mb": 2448,
    "report": {
     "complete": false,
     "depth": 30,
@@ -1237,7 +1535,7 @@
     "violation": null,
     "widest": 37842
    },
-   "seconds": 283.37514513,
+   "seconds": 299.451836642,
    "threads": 4
   },
   {
@@ -1255,9 +1553,10 @@
     "nodes": 3,
     "proposals": 2,
     "protocol": "vr",
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1060,
+   "peak_rss_mb": 1271,
    "report": {
     "complete": true,
     "depth": 48,
@@ -1267,7 +1566,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 122.228982558,
+   "seconds": 124.31007836,
    "threads": 4
   },
   {
@@ -1285,9 +1584,10 @@
     "nodes": 3,
     "proposals": 2,
     "protocol": "vr",
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1970,
+   "peak_rss_mb": 2398,
    "report": {
     "complete": false,
     "depth": 39,
@@ -1297,7 +1597,7 @@
     "violation": null,
     "widest": 34014
    },
-   "seconds": 217.448091984,
+   "seconds": 212.406606125,
    "threads": 4
   },
   {
@@ -1316,10 +1616,11 @@
     "nodes": 4,
     "proposals": 1,
     "reconfigs": 1,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 273,
+   "peak_rss_mb": 334,
    "report": {
     "complete": true,
     "depth": 64,
@@ -1329,7 +1630,7 @@
     "violation": null,
     "widest": 35541
    },
-   "seconds": 22.799643983,
+   "seconds": 22.303216741,
    "threads": 4
   },
   {
@@ -1347,9 +1648,10 @@
     "nodes": 3,
     "progress": 200,
     "proposals": 2,
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1990,
+   "peak_rss_mb": 2437,
    "report": {
     "complete": false,
     "depth": 25,
@@ -1359,7 +1661,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 349.449240294,
+   "seconds": 323.959686458,
    "threads": 4
   },
   {
@@ -1378,9 +1680,10 @@
     "progress": 200,
     "proposals": 2,
     "protocol": "vr",
+    "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1059,
+   "peak_rss_mb": 1271,
    "report": {
     "complete": true,
     "depth": 48,
@@ -1390,7 +1693,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 166.678538285,
+   "seconds": 148.228389061,
    "threads": 4
   }
  ]
