@@ -149,7 +149,17 @@ improvement can be named.
   Lab mc buttons for follower reads (b0f3e36). Learners (79bfd1f): catch-up rounds before the
   change; bug 24 `learner_counts` 19 / 3,000 locally, seed 122; mc finds it in 21 steps, correct
   complete at 11,292,457 states (b5df56e).
-  Next: Actions numbers for learners and bug 24; mc results for b14 to b16, c18 to c21.
+  Actions sweep 79bfd1f: bug 24 152 / 20,000; correct 0 in 340,000 across seventeen profiles.
+  Lab mc buttons for learners (2b68152); story beats for learner catch-ups (16198d4).
+- v15: storage corruption (455e8c5). Crash mode Corrupt: power loss plus one synced entry that
+  fails its checksum on restart. The node drops it and the rest and abstains from elections
+  (votes, pre-votes, campaigns, TimeoutNow) until its log holds an entry from a later term;
+  repair term kept with term and vote. Bug 25 `corrupt_truncates` (votes at once): 312 / 2,000
+  locally, seed 6; correct 0 / 5,000. Profile `corruption`. Lab: Damage an entry button; story
+  names the damaged entry. Model checker `--corruptions K` (958100e): bug 25 in 15 steps; correct
+  complete at 13,935,079 states (term 3, 1 proposal, 1 crash, 3 in flight).
+  Next: Actions numbers for bug 25 and `corruption` (sweep 46591933615); mc b14 to b17, c18 to
+  c22; site card (25 bugs, new correct total); hunt with bugs 23 to 25.
 
 ## Notes
 
