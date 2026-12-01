@@ -205,7 +205,10 @@ rule: keep going; never stop at "done" while an improvement can be named.
 - v22: Paxos snapshots (compaction at the Raft threshold; Promise carries a snapshot when the
   acceptor compacted past `from`; Snap to lagging acceptors). Correct 0 / 3,000 on five profiles;
   mc correct complete at 1,311,194 states (max-term 3, 3 proposals, compaction at 2). Pinned
-  stale_learn seed moved 2 to 0. Next: Actions sweep and mc at HEAD; README tables; site card.
+  stale_learn seed moved 2 to 0. Sweep e198fe4 failed 2 / 20,000 on liveness_one_way-paxos
+  (seed 4073): promising the deaf server's Prepares reset the healthy pair's timers; under
+  prevote a promise no longer resets it (0 / 20,000). mc at e198fe4 done (9515cb0). Next: sweep at
+  HEAD; README tables; site card.
 
 ## Notes
 

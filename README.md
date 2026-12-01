@@ -691,7 +691,10 @@ kept sending Accepts, so nobody timed out. A quorum check fixed that and exposed
 103 of 300: the deposed leader, hearing nothing, ran phase 1 again and again, and each Prepare with
 a higher ballot deposed whoever had just been elected. Promises, like Raft's granted votes, never
 reached it, so it never led and never stopped. Ignoring a Prepare while a leader is heard (the
-leader itself included) ended it: 0 of 3,000.
+leader itself included) ended it: 0 of 3,000. The 20,000-seed sweep then found a third, in 2 runs:
+when no leader was left to be heard, the healthy pair promised each of the deaf server's Prepares,
+and promising restarted their election timers, so they never ran phase 1 themselves (the Raft
+vote-grant stall again). With `prevote` on, a promise no longer restarts the timer: 0 of 20,000.
 
 ## Honest limits
 

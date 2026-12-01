@@ -308,7 +308,14 @@ impl PaxosReplica {
             return;
         }
         if ballot > self.promised {
+            // With `prevote` on, a promise does not restart the election timer. A candidate
+            // that cannot hear (a deaf server) would otherwise keep the healthy acceptors from
+            // ever timing out, as granted votes do in Raft without PreVote.
+            let deadline = self.deadline;
             self.step_down(ballot);
+            if self.cfg.prevote && !self.cfg.timeless {
+                self.deadline = deadline;
+            }
         }
         let snap = (self.snap >= from).then(|| (self.snap, self.snap_kv.clone()));
         let accepted = self.tail(from);

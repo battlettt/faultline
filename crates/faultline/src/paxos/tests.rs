@@ -58,3 +58,13 @@ fn a_deaf_paxos_server_stalls_without_either_guard() {
         assert!(!bad.is_empty(), "no stall without the {name}");
     }
 }
+
+/// Found by the 20,000-seed sweep: the healthy pair restarted its election timers on every
+/// Prepare it promised to the deaf server, so it never ran phase 1 itself.
+#[test]
+fn promises_to_a_deaf_server_do_not_hold_off_elections() {
+    let mut p = FaultProfile::named("liveness_one_way").unwrap();
+    p.protocol = crate::scenario::Protocol::Paxos;
+    let r = sim::run(&Scenario::random(4073, &p));
+    assert_eq!(r.verdict, Verdict::Pass, "{:?}", r.violation);
+}
