@@ -53,9 +53,10 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 220,000 runs** (20,000 seeds on each of the mixed,
+**The correct build: 0 violations in 240,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
-liveness with PreVote, joint consensus liveness and VR liveness profiles), 0 unknown verdicts.
+liveness with PreVote, joint consensus liveness with and without PreVote, and VR liveness
+profiles), 0 unknown verdicts.
 Getting there took real fixes: the VR bug in "The sweep found a bug in my VR" below, and in v11 a
 Raft membership liveness bug and a client that circled between removed servers (both in
 [`docs/liveness.md`](docs/liveness.md)).
@@ -190,11 +191,13 @@ The lab's Replay button does the same check in your browser.
   | Raft with PreVote | 54.1 | 527.2 | 730.3 | 1,505.1 |
   | VR (18,798 in model) | 57.1 | 518.1 | 982.7 | 1,384.5 |
   | Raft, joint consensus, aimed | 63.6 | 533.3 | 844.1 | 4,738.2 |
+  | the same with PreVote | 57.8 | 482.7 | 771.6 | 1,715.2 |
 
   Every run inside the model came back well within the 3 second grace period, except one: joint
   consensus seed 6393, where a server still inside a stale joint configuration kept starting
   elections for 4.7 s. It is a member in its own eyes, so only PreVote stops it, and the run
-  still passed the liveness check. A cluster that kept its
+  still passed the liveness check. With PreVote on every server (`joint_liveness_prevote`) the
+  worst case is 1,715 ms and the same seed recovers in 34 ms. A cluster that kept its
   leader answers in about 46 ms (p50); one that needs an election first takes about 470 ms.
   PreVote trims the tail (p99 730 ms against 837 ms) by needing fewer elections: 4,671 of 20,000
   runs elected a new leader after the settle with it, 6,357 without.
@@ -431,7 +434,7 @@ clients circling between removed servers that kept hinting a dead leader.
   single-server changes are allowed.
 - **The lease is only as good as the drift bound.** Scenarios that drift past it are marked "outside
   the fault model" and are not counted as failures.
-- **The checker can say unknown.** The budget keeps the browser responsive. None of the 220,000
+- **The checker can say unknown.** The budget keeps the browser responsive. None of the 240,000
   correct-build runs above came back unknown, but a longer history could.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), no reads, and membership changes only as one joint
