@@ -122,5 +122,7 @@ old leader 1 to 40 ms after half of its handovers. Seed 61 tells it in a few bea
 With the log check in place, the model checker explores the same bound to the end: 18,473,475
 states, no violation. Combined with joint consensus (one membership change, 3 messages in flight)
 the search completes at 7,199,013 states, and there the bug breaks election safety instead, in 19
-steps. Random runs of the `transfer` profile: 0 failures in 2,000 locally; the 20,000-seed numbers
-are in the README once the sweep has run.
+steps. On GitHub Actions, 20,000 seeds each: the bug fails 925 runs of the `transfer` profile (4.6%),
+`transfer_keeps_lease` fails 338 runs of `lease_transfer` (1.7%), and the correct build passes all
+20,000 of both. The first sweep of the `transfer` profile failed one correct run; that turned out
+to be a stale-read bug in ReadIndex after a leader restart, unrelated to transfers, and is fixed.

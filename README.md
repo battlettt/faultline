@@ -26,25 +26,28 @@ rest of the nemesis.
 
 | Planted bug | Caught | Detector | First failing seed | Faults, median of 5 shrinks |
 |---|---|---|---|---|
-| `no_dedup` | 17,094 / 20,000 (85.5%) | linearizability | 0 | 51 to 1 |
+| `no_dedup` | 17,093 / 20,000 (85.5%) | linearizability | 0 | 51 to 1 |
 | `stale_leader_read` | 5,905 / 20,000 (29.5%) | linearizability | 5 | 45 to 4 |
-| `ack_before_fsync` | 4,490 / 20,000 (22.5%) | state machine safety | 4 | 49 to 7 |
-| `lease_from_ack` | 3,550 / 20,000 (17.8%) | linearizability | 2 | 37 to 3 |
+| `ack_before_fsync` | 4,491 / 20,000 (22.5%) | state machine safety | 4 | 49 to 7 |
+| `lease_from_ack` | 3,548 / 20,000 (17.7%) | linearizability | 2 | 37 to 3 |
 | `stale_snapshot` | 28 / 20,000 (0.14%) | state machine safety | 536 | 40 to 22 |
-| `eager_config` | 28 / 20,000 (0.14%) | all three | 256 | 33 to 5 |
+| `eager_config` | 27 / 20,000 (0.14%) | all three | 256 | 33 to 5 |
 | `vote_not_persisted` | 15 / 20,000 (0.07%) | election safety | 1064 | 43 to 22 |
 | `commit_prior_term` | 1 / 20,000 (0.01%) | state machine safety | 2179 | 42 to 22 |
 | `txn_read_at_receipt` | 19,999 / 20,000 (100%) | isolation (Elle) | 0 | 49 to 0 |
 | `txn_split_apply` | 8,840 / 20,000 (44.2%) | isolation (Elle) | 3 | 39 to 5 |
 | `vr_skip_recovery` | 18,670 / 20,000 (93.4%) | state machine safety (VR) | 0 | 49 to 3 |
 | `txn_follower_read` | 19,997 / 20,000 (100%) | strict serializability | 0 | 49 to 0 |
-| `prevote_as_vote` | 6,068 / 20,000 (30.3%) | election safety | 2 | 43 to 2 |
+| `prevote_as_vote` | 6,069 / 20,000 (30.3%) | election safety | 2 | 43 to 2 |
 | `vr_truncate_on_prepare` | 1 / 20,000 (0.005%) | state machine safety (VR) | 9112 | 30 to 8 |
 | `joint_single_majority` | 241 / 20,000 (1.2%) | state machine safety, election safety | 62 | 35 to 5 |
 | `commit_needs_all` | 11,769 / 20,000 (58.8%) | liveness only | 0 | 52 to 1 |
 | `vr_view_change_needs_all` | 16,954 / 20,000 (84.8%) | liveness only (VR) | 1 | 29 to 3 |
-| `fixed_election_timeout` | 3,561 / 20,000 (17.8%) | liveness only | 3 | 37 to 1 |
+| `fixed_election_timeout` | 3,560 / 20,000 (17.8%) | liveness only | 3 | 37 to 1 |
 | `removed_never_campaigns` | 7 / 20,000 (0.035%) | liveness only | 3 | 45 to 25 |
+| `transfer_forces_vote` | 925 / 20,000 (4.6%) | state machine safety | 31 | 37 to 3 |
+| `transfer_keeps_lease` | 338 / 20,000 (1.7%) | linearizability | 61 | 39 to 13 |
+| `follower_read_no_wait` | 860 / 20,000 (4.3%) | linearizability | 0 | 37 to 4 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -53,10 +56,12 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 240,000 runs** (20,000 seeds on each of the mixed,
+**The correct build: 0 violations in 300,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, PreVote, Raft liveness, Raft
-liveness with PreVote, joint consensus liveness with and without PreVote, and VR liveness
-profiles), 0 unknown verdicts.
+liveness with PreVote, joint consensus liveness with and without PreVote, leadership transfer,
+transfer with lease reads, follower reads, and VR liveness profiles), 0 unknown verdicts. The
+first run of the new transfer profiles failed once, and that failure was a real stale read in
+ReadIndex (see "The sweep found a stale read in my ReadIndex" below).
 Getting there took real fixes: the VR bug in "The sweep found a bug in my VR" below, and in v11 a
 Raft membership liveness bug and a client that circled between removed servers (both in
 [`docs/liveness.md`](docs/liveness.md)).
@@ -249,13 +254,16 @@ failure in a trial, with a missed trial counted as 5,001.
 
 | Planted bug | Trials caught: random / swarm / pct / coverage | Median first catch: random, best |
 |---|---|---|
-| `commit_prior_term` | 4 / 5 / 4 / **8** of 10 | missed in most trials; coverage 2,475 |
+| `commit_prior_term` | 4 / 5 / 4 / **9** of 10 | missed in most trials; coverage 3,440 |
 | `vote_not_persisted` | 9 / 10 / 10 / 10 of 10 | 1,517; coverage **513**, swarm 515 |
 | `eager_config` | 10 of 10 for all | 515; coverage **224**, swarm 256 |
 | `stale_snapshot` | 10 / 9 / 10 / 10 of 10 | 665; no strategy beat random |
 | `vr_truncate_on_prepare` (VR) | 0 / **6** / 3 / **6** of 10 | missed by random in every trial; swarm 2,775 |
 | `joint_single_majority` | 10 of 10 for all | 63; swarm **45** |
-| `removed_never_campaigns` | 9 / 10 / 6 / 10 of 10 | 1,947; coverage **565**, swarm 628 |
+| `removed_never_campaigns` | 8 / 10 / 7 / 10 of 10 | 2,317; coverage **565**, swarm 628 |
+| `transfer_forces_vote` | 10 of 10 for all | 12; swarm and coverage **4** |
+| `transfer_keeps_lease` | 10 of 10 for all | 59; coverage **24**, swarm 27 |
+| `follower_read_no_wait` | 10 of 10 for all | **7**; random beat all three |
 | the four common bugs | 10 of 10 for all | 1 to 6 runs; random is already enough |
 
 The honest reading: coverage guidance doubles how often the rarest bug is found within the budget
@@ -263,7 +271,7 @@ and finds `vote_not_persisted` three times sooner, and swarm and coverage do the
 `eager_config`. The clearest case is `removed_never_campaigns`. Before the nemesis learned
 to aim at membership, random found it in 1 of 10 trials and coverage in all 10 (median 1,820),
 each catch passing on the correct build. With the aimed nemesis (the row above), random finds it
-in 9 of 10 and coverage cuts the median first catch to 565. On VR, where the bug the sweep found in my own code needs a rare view-change
+in 8 of 10 and coverage cuts the median first catch to 565. On VR, where the bug the sweep found in my own code needs a rare view-change
 order, random seeds missed it in all 10 trials of 5,000 runs; swarm and coverage each caught it in
 6 (0.18 and 0.24 catches per 1,000 runs), with VR's own status, gap and lag bits in the coverage
 map. It costs something on the common bugs: coverage mutates a few scenarios hard, so
@@ -309,9 +317,11 @@ memory. At term 2 with one proposal the search
 completes: 1,436,035 states, no violation. With joint consensus on 4 nodes (3 voters,
 one change to any voter set, term 2, one proposal) it completes too: 2,334,207 states in 35 s,
 no violation. With one leadership transfer at the `transfer_forces_vote` bound it
-completes at 18,473,475 states, no violation (106 s on a laptop). Combined with joint consensus (one
-membership change, 3 messages in flight) it completes at 7,199,013 states; there the bug breaks
-election safety instead, in 19 steps. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
+completes at 18,473,475 states, no violation (106 s on a laptop, 129 s on a 4-core Actions
+runner). With PreVote on as well it completes at 23,902,417 states; with joint consensus (one
+membership change, 3 messages in flight) at 7,199,013 states, and there the bug breaks election
+safety instead, in 19 steps. Adding one crash to the transfer bound is too big to finish: 40
+million states, no violation. PreVote pushes `vote_not_persisted` deeper: no violation at 4 messages in flight (a
 complete search), found at 5 and 6 (14 and 13 steps); [docs/prevote.md](docs/prevote.md) walks
 through why. The lab runs the same checker in the browser up to
 400,000 states. Its joint consensus button checks the correct build with one membership change and the
