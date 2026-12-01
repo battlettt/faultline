@@ -78,10 +78,14 @@ pub enum Bug {
     /// echoes the request's heartbeat round. A leader that crashed counts rounds from zero in
     /// its next term, so an old round echoed back confirms reads it never confirmed.
     StaleRoundEcho,
+    /// Learners: the leader counts the copy on a server it is still catching up toward a
+    /// majority sized by the voters alone, so the leader, the learner and one voter in five
+    /// "commit" an entry two of the five voters hold.
+    LearnerCounts,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 23] = [
+    pub const ALL: [Bug; 24] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -105,6 +109,7 @@ impl Bug {
         Bug::TransferKeepsLease,
         Bug::FollowerReadNoWait,
         Bug::StaleRoundEcho,
+        Bug::LearnerCounts,
     ];
 
     pub fn name(self) -> &'static str {
@@ -132,6 +137,7 @@ impl Bug {
             Bug::TransferKeepsLease => "transfer_keeps_lease",
             Bug::FollowerReadNoWait => "follower_read_no_wait",
             Bug::StaleRoundEcho => "stale_round_echo",
+            Bug::LearnerCounts => "learner_counts",
         }
     }
 

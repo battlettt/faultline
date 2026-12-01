@@ -30,14 +30,14 @@ USAGE:
                    [--threads N]   (workers; default every core; the result does not depend on N)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
-PROFILES: mixed (default), membership, joint, lease, txn, vr, prevote, liveness, liveness_prevote, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, calm, out_of_model
+PROFILES: mixed (default), membership, joint, lease, txn, vr, prevote, liveness, liveness_prevote, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
           lease_from_ack stale_snapshot no_dedup eager_config
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
           prevote_as_vote vr_truncate_on_prepare joint_single_majority
           commit_needs_all vr_view_change_needs_all fixed_election_timeout
           removed_never_campaigns transfer_forces_vote transfer_keeps_lease follower_read_no_wait
-          stale_round_echo";
+          stale_round_echo learner_counts";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()

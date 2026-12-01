@@ -629,3 +629,58 @@ fn a_reply_to_a_stale_term_echoes_no_round() {
         .collect();
     assert_eq!(rounds, vec![0]);
 }
+
+/// Learners: an added server catches up before the change is proposed, then joins.
+#[test]
+fn an_added_server_catches_up_as_a_learner_then_joins() {
+    let cfg = RaftConfig {
+        learners: true,
+        ..RaftConfig::default()
+    };
+    let mut c = Cluster::with_voters(4, vec![0, 1, 2], cfg);
+    let l = c.elect();
+    for i in 0..5 {
+        c.put(l, i + 1, "x");
+    }
+    let r = c.nodes[l].propose_config(c.now, ConfigChange::Add(3));
+    assert_eq!(r, Err("catching up"));
+    assert!(
+        !c.nodes[l].config.contains(&3),
+        "not a voter while it catches up"
+    );
+    c.collect(l);
+    c.deliver_all();
+    assert!(c.nodes[l].config.contains(&3), "{:?}", c.nodes[l].config);
+    assert_eq!(
+        c.nodes[l].propose_config(c.now, ConfigChange::Add(3)),
+        Err("already a member")
+    );
+}
+
+/// `learner_counts`: with two voters cut off, the leader and the learner alone "commit".
+#[test]
+fn a_learner_counted_toward_the_majority_commits_without_one() {
+    use crate::bugs::{Bug, BugSet};
+    let run = |bugs: BugSet| {
+        let cfg = RaftConfig {
+            learners: true,
+            bugs,
+            ..RaftConfig::default()
+        };
+        let mut c = Cluster::with_voters(4, vec![0, 1, 2], cfg);
+        let l = c.elect();
+        c.put(l, 1, "a");
+        let others: Vec<NodeId> = (0..3).filter(|&n| n != l).map(|n| n as NodeId).collect();
+        c.cut = others;
+        let before = c.nodes[l].commit;
+        // The write goes in while the learner is still catching up.
+        let _ = c.nodes[l].propose_config(c.now, ConfigChange::Add(3));
+        c.put(l, 2, "b");
+        c.nodes[l].commit > before
+    };
+    assert!(
+        !run(BugSet::NONE),
+        "the correct leader cannot commit with no other voter"
+    );
+    assert!(run(BugSet::only(Bug::LearnerCounts)));
+}

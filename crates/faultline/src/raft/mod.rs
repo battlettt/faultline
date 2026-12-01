@@ -98,6 +98,15 @@ struct PendingRead {
     forward: Option<NodeId>,
 }
 
+/// A server the leader is catching up before it proposes adding it.
+#[derive(Clone, Copy, Debug)]
+struct CatchUp {
+    node: NodeId,
+    /// The leader's last index when this round began; the round ends when the learner has it.
+    target: Index,
+    since: u64,
+}
+
 /// A read a follower holds while it waits for the leader's read index, then for its own apply.
 #[derive(Clone, Debug)]
 struct FollowerRead {
@@ -152,6 +161,9 @@ pub struct Node {
     transfer_deadline: u64,
     /// Candidate: this election was started by `TimeoutNow`.
     transfer_campaign: bool,
+    /// Leader only: a server being added, catching up as a learner before the change is
+    /// proposed (`RaftConfig::learners`).
+    catch_up: Option<CatchUp>,
     /// Leader: it sent `TimeoutNow` in this term. Transfer votes skip leader stickiness, which
     /// is what a lease rests on, so it serves no more lease reads until it leads a new term.
     lease_given_up: bool,
@@ -201,6 +213,7 @@ impl Node {
             transfer: None,
             transfer_deadline: 0,
             transfer_campaign: false,
+            catch_up: None,
             lease_given_up: false,
             follower_reads: Vec::new(),
         };
@@ -425,7 +438,7 @@ impl Node {
         change: ConfigChange,
     ) -> Result<Index, &'static str> {
         self.begin(now);
-        let r = self.on_propose_config(change);
+        let r = self.on_propose_config(change, false);
         self.end();
         r
     }
@@ -571,7 +584,9 @@ impl Node {
                 .copied()
                 .filter(|&n| n != self.id)
                 .collect();
-            self.progress.retain(|n, _| peers.contains(n));
+            let learner = self.catch_up.map(|c| c.node);
+            self.progress
+                .retain(|n, _| peers.contains(n) || Some(*n) == learner);
             for p in peers {
                 self.progress.entry(p).or_insert(Progress {
                     next: last + 1,
@@ -583,7 +598,12 @@ impl Node {
         }
     }
 
-    fn on_propose_config(&mut self, change: ConfigChange) -> Result<Index, &'static str> {
+    /// `promote`: the learner has caught up, so add it now instead of catching it up.
+    fn on_propose_config(
+        &mut self,
+        change: ConfigChange,
+        promote: bool,
+    ) -> Result<Index, &'static str> {
         if self.role != Role::Leader {
             return Err("not leader");
         }
@@ -600,6 +620,32 @@ impl Node {
             None => self.config.clone(),
         };
         match change {
+            ConfigChange::Add(n) if self.cfg.learners && !promote && !next.contains(&n) => {
+                // Catch the new server up first; the change itself comes from `catch_up_acked`.
+                if self.catch_up.is_some_and(|c| c.node == n) {
+                    return Err("catching up");
+                }
+                if self.catch_up.is_some() {
+                    return Err("another membership change is in flight");
+                }
+                let last = self.st.cur.log.last_index();
+                self.catch_up = Some(CatchUp {
+                    node: n,
+                    target: last,
+                    since: self.now,
+                });
+                self.progress.insert(
+                    n,
+                    Progress {
+                        next: last + 1,
+                        matched: 0,
+                        acked_round: 0,
+                        last_ack: self.now,
+                    },
+                );
+                self.send_append(n);
+                return Err("catching up");
+            }
             ConfigChange::Add(n) => {
                 if next.contains(&n) {
                     return Err("already a member");
@@ -674,6 +720,7 @@ impl Node {
         self.votes.clear();
         self.transfer = None;
         self.transfer_campaign = false;
+        self.catch_up = None;
     }
 
     /// PreVote: ask whether a majority would vote for us at term + 1 before raising the term.
@@ -1157,9 +1204,37 @@ impl Node {
         if success {
             self.maybe_commit();
             self.maybe_timeout_now();
+            self.catch_up_acked(from);
         }
         if more {
             self.send_append(from);
+        }
+    }
+
+    /// The learner acknowledged entries. Once it holds everything the leader had when this
+    /// round began, the round is over: if it took no longer than an election timeout the
+    /// learner is close enough to join, otherwise another round starts from the current end.
+    fn catch_up_acked(&mut self, from: NodeId) {
+        let Some(c) = self.catch_up else {
+            return;
+        };
+        let matched = self.progress.get(&from).map_or(0, |p| p.matched);
+        if c.node != from || matched < c.target {
+            return;
+        }
+        let quick = self.now.saturating_sub(c.since) <= self.cfg.election_min_us;
+        let free = self.commit >= self.term_start
+            && self.config_index <= self.commit
+            && self.joint.is_none();
+        if quick && free {
+            self.catch_up = None;
+            let _ = self.on_propose_config(ConfigChange::Add(from), true);
+        } else {
+            self.catch_up = Some(CatchUp {
+                target: self.st.cur.log.last_index(),
+                since: self.now,
+                ..c
+            });
         }
     }
 
@@ -1175,7 +1250,15 @@ impl Node {
                 self.progress.get(&n).map_or(0, |p| p.matched)
             }
         };
-        let n = if self.bug(Bug::CommitNeedsAll) {
+        let learner = self.catch_up.map(|c| c.node);
+        let n = if let (true, Some(l), None) = (self.bug(Bug::LearnerCounts), learner, &self.joint)
+        {
+            // Bug: the learner's copy counts toward a majority sized by the voters alone.
+            let mut v: Vec<Index> = self.config.iter().map(|&m| held(m)).collect();
+            v.push(held(l));
+            v.sort_unstable_by(|a, b| b.cmp(a));
+            v[self.config.len() / 2]
+        } else if self.bug(Bug::CommitNeedsAll) {
             self.config.iter().map(|&m| held(m)).min().unwrap_or(0)
         } else {
             self.quorum_value(held)
@@ -1259,6 +1342,7 @@ impl Node {
         let more = p.next <= last;
         self.update_lease();
         self.maybe_commit();
+        self.catch_up_acked(from);
         if more {
             self.send_append(from);
         }
@@ -1747,6 +1831,12 @@ impl Node {
         }
         if self.transfer_campaign {
             out.push(0xFB);
+        }
+        // Only while a learner is catching up, so states without learners hash as before.
+        if let Some(c) = self.catch_up {
+            out.push(0xF7);
+            out.push(perm[c.node as usize]);
+            put(out, c.target);
         }
         // Only when the model checker sends reads: rounds and pending reads decide whether a
         // read is answered, and when. Without reads none of this changes what a node does next.

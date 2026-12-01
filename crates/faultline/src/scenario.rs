@@ -234,6 +234,9 @@ pub struct Scenario {
     /// the JSON when off.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follower_reads: bool,
+    /// Raft adds servers as learners first. Left out of the JSON when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub learners: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -310,6 +313,7 @@ impl Default for Scenario {
             prevote: false,
             joint: false,
             follower_reads: false,
+            learners: false,
         }
     }
 }
@@ -322,6 +326,7 @@ impl Scenario {
             prevote: self.prevote,
             joint: self.joint,
             follower_reads: self.follower_reads,
+            learners: self.learners,
             ..RaftConfig::default()
         }
     }
@@ -368,6 +373,7 @@ impl Scenario {
             prevote: profile.prevote,
             joint: profile.joint,
             follower_reads: profile.follower_reads,
+            learners: profile.learners,
             ..Scenario::default()
         };
         let horizon = s.horizon_us;
@@ -764,6 +770,8 @@ pub struct FaultProfile {
     /// Half of the leader crashes are bounces: a delay spike holds the leader's last heartbeats
     /// in the network, the leader is back within 60 ms, and later whoever leads is cut off.
     pub aim_restart: bool,
+    /// New servers catch up as learners before they join (Raft only).
+    pub learners: bool,
 }
 
 impl Default for FaultProfile {
@@ -799,6 +807,7 @@ impl Default for FaultProfile {
             aim_transfer: false,
             follower_reads: false,
             aim_restart: false,
+            learners: false,
         }
     }
 }
@@ -884,6 +893,10 @@ impl FaultProfile {
                 Bug::FollowerReadNoWait => p.follower_reads = true,
                 // Needs a leader that restarts while its old heartbeats are still in flight.
                 Bug::StaleRoundEcho => p.aim_restart = true,
+                Bug::LearnerCounts => {
+                    p.membership = true;
+                    p.learners = true;
+                }
                 Bug::TransferKeepsLease => {
                     p.transfers = true;
                     p.aim_transfer = true;
@@ -918,6 +931,10 @@ impl FaultProfile {
             "transfer" => p.transfers = true,
             "follower_reads" => p.follower_reads = true,
             "leader_restart" => p.aim_restart = true,
+            "learners" => {
+                p.membership = true;
+                p.learners = true;
+            }
             "lease_transfer" => {
                 p.transfers = true;
                 p.aim_transfer = true;

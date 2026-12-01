@@ -99,6 +99,12 @@ acknowledging a snapshot). Leaders sync their own log before counting themselves
 - Reads: `ReadIndex` (record commit index, confirm leadership with a heartbeat round, wait for
   apply) or `Lease` (serve locally while the lease holds; lease starts at the time the heartbeat
   round was *sent*, shortened by the drift bound).
+- Learners (thesis §4.2.1), a switch. `Add(n)` starts a catch-up instead of a change: the
+  leader adds `n` to its progress map (so broadcasts reach it) but not to any quorum, and
+  answers "catching up" until it is done. A round ends when `n` has acked the leader's last
+  index from the round's start; if that took at most `election_min_us` and no other change is
+  in flight, the leader appends the change, otherwise a new round starts. The catch-up is
+  leader-local and volatile: a new leader starts over when the client retries.
 - Follower reads (thesis §6.4), a switch. A follower that gets a read sends the leader
   `ReadIndex{client, seq}`. The leader treats it like its own ReadIndex read (record the commit
   index, confirm with a quorum round) but, instead of answering, replies `ReadIndexResp` with the
@@ -202,6 +208,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `removed_never_campaigns` | a server removed by its newest, uncommitted config never campaigns | liveness only; found by the model checker's probe, not the nemesis |
 | `transfer_forces_vote` | a transfer vote is granted without the log check | overwritten commit; two leaders in one term under joint consensus |
 | `transfer_keeps_lease` | a leader keeps serving lease reads after sending `TimeoutNow` | stale read; needs the nemesis that cuts off the old leader |
+| `learner_counts` | the leader counts a learner's copy toward a majority sized by the voters alone | overwritten commit; needs the `learners` profile |
 | `stale_round_echo` | a reply to an older-term append echoes the request's heartbeat round, which a restarted leader counts as a quorum ack | stale read; found by the sweep in Faultline's own ReadIndex |
 | `follower_read_no_wait` | a follower answers a read as soon as it has the read index, without applying up to it | stale read; needs the `follower_reads` profile |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |

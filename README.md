@@ -10,7 +10,7 @@ model checker, and a shrinker. A second protocol, Viewstamped Replication, runs 
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.2 MB WebAssembly file that the lab runs in a worker.
 
-Twenty-three bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Twenty-four bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -145,6 +145,17 @@ the old leader only hands over to a caught-up server. That theory breaks because
 keeps committing while `TimeoutNow` is in flight: the model checker's 18-step trace commits a
 write on the old leader and one follower, then the target wins that follower's vote and
 overwrites the write. [`docs/leadership-transfer.md`](docs/leadership-transfer.md) walks through it.
+
+**Learners** (dissertation, section 4.2.1), a third switch: a server being added first catches
+up without a vote. The leader replicates to it in rounds, each ending when the learner holds what
+the leader had when the round began, and proposes the change only after a round that took no
+longer than an election timeout. Until then the learner counts toward nothing. The `learners`
+profile runs the membership nemesis with the switch on: 0 failures in 2,000 local runs, and 0.7%
+more completed client operations than plain single-server changes on the same seeds, a smaller
+gain than I expected, because the nemesis rarely adds a server that is far behind. The planted
+`learner_counts` counts the learner's copy toward a majority sized by the voters alone; with the
+other voters cut off, the leader and a non-member commit a write a later leader overwrites (19 of
+3,000 local runs, seed 122, and a hand-driven test).
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable

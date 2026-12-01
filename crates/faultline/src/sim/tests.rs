@@ -112,6 +112,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::FollowerReadNoWait, 0),
         // Needs the nemesis that bounces the leader (`aim_restart`).
         (Bug::StaleRoundEcho, 1220),
+        // Needs membership changes through learners.
+        (Bug::LearnerCounts, 122),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {
