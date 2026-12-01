@@ -158,8 +158,15 @@ improvement can be named.
   locally, seed 6; correct 0 / 5,000. Profile `corruption`. Lab: Damage an entry button; story
   names the damaged entry. Model checker `--corruptions K` (958100e): bug 25 in 15 steps; correct
   complete at 13,935,079 states (term 3, 1 proposal, 1 crash, 3 in flight).
-  Next: Actions numbers for bug 25 and `corruption` (sweep 46591933615); mc b14 to b17, c18 to
-  c22; site card (25 bugs, new correct total); hunt with bugs 23 to 25.
+  Actions sweep 455e8c5: bug 25 2,849 / 20,000; correct 0 in 360,000 across eighteen profiles.
+- v16: expiring client sessions (5498ad3), dissertation 6.3. Leader stamps commands; the state
+  machine expires by the newest applied stamp; Expired reply, client opens a new session (wire id
+  + 65536 per session). Bug 26 `session_expiry_local_clock`: 1,888 / 2,000 locally, seed 0 (one
+  isolate-the-leader fault after shrinking); correct 0 / 5,000 with 10 to 25 expiries per run.
+- v17: wall clock steps (c86d308). ClockStep / ClockStepLeader move the wall clock only. Bug 27
+  `lease_wall_clock`: 90 / 5,000 locally, seed 21 (40 faults to 3); correct 0 / 5,000.
+  Next: sweep 46594480337 and hunt 46594502495 (both c86d308) for bugs 26 and 27; mc again
+  at HEAD for b16, b17, c21, c22; site card.
 
 ## Notes
 
