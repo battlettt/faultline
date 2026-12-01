@@ -6,11 +6,12 @@ Break a Raft cluster on purpose, then prove whether it stayed correct.
 
 Faultline is a Raft key-value store, a deterministic simulator that owns its network, disks and
 clocks, a linearizability checker, an Elle-style transaction checker, a liveness check, a bounded
-model checker, and a shrinker. A second protocol, Viewstamped Replication, runs under the same simulator and checkers.
+model checker, and a shrinker. Two more protocols, Viewstamped Replication and Multi-Paxos, run
+under the same simulator and checkers.
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.6 MB WebAssembly file (410 KB gzipped) that the lab runs in a worker.
 
-Twenty-seven bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Thirty-two bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -94,6 +95,7 @@ crates/faultline        the library
   scenario.rs           seeded random fault schedules ("the nemesis")
   shrink.rs             delta debugging
   vr/                   Viewstamped Replication, behind the same Replica trait as Raft
+  paxos/                Multi-Paxos with a stable leader, behind the same trait
   mc/                   bounded breadth-first model checker over the real Raft node and VR replica
   check/elle.rs         transaction isolation checker (list-append, Elle-style)
   explain.rs            "why it broke": a failing run as a short story
@@ -568,6 +570,28 @@ the same fault schedules, Raft completed 4,799,027 client operations with 50,826
 completed 2,514,996 with 261,138 unknown. VR has no durable state, so crashing a majority leaves no
 quorum that can finish recovery: it stays safe and stops serving, where Raft recovers from disk.
 
+### Multi-Paxos
+
+The third protocol under the same trait, after "Paxos Made Simple" (Lamport) and "Paxos Made
+Moderately Complex" (van Renesse and Altinbuken), with a stable leader. Ballot `b` belongs to
+`members[b % n]`. A replica that hears no leader runs phase 1 for every slot past what it knows is
+chosen, in one round, and the new leader proposes, per slot, the value accepted in the highest
+ballot among a majority's promises. Every slot is its own instance, so there is no log matching:
+a follower can hold, below the leader's commit point, a value from an older ballot that was never
+chosen. It may apply a slot only when it holds that slot in the reporting leader's ballot (or a
+later one). Acceptors sync their promise and their accepted slots before every reply.
+
+Three bugs are planted: `paxos_forget_promise` keeps the promise in memory only (the classic:
+after a restart the acceptor takes a value from a ballot it promised to ignore),
+`paxos_first_value` takes the first value a promise shows instead of the highest-ballot one, and
+`paxos_stale_learn` applies whatever a follower holds in a slot it is told is chosen. Random runs
+catch the forgotten promise about once in 3,000 runs; the model checker finds it in 11 steps.
+
+With `prevote` on, Paxos uses the dissertation's other answer to disruptive servers (section
+4.2.3): an acceptor that heard its leader less than an election timeout ago, and a sitting leader,
+ignore a Prepare. With `vr_check_quorum` on, a leader that no majority has answered for an
+election timeout stops leading. `liveness_one_way` turns both on (see "Findings").
+
 ### The lab
 
 - **Share links**: the whole scenario, packed with deflate into the URL fragment, replays the run
@@ -658,6 +682,14 @@ healthy pair never got to campaign. PreVote ends it, because a pre-vote changes 
 resets no timer; with it, 2,000 of 2,000 runs pass. Faultline keeps PreVote off by default so the
 v1 fingerprints still hold, so this profile turns it on, and seed 7 is a test both ways.
 
+**A deaf server stalls Multi-Paxos twice over.** Under `liveness_one_way` (the leader deaf for
+good after the settle) the first Multi-Paxos build stalled in 300 of 300 runs: the deaf leader
+kept sending Accepts, so nobody timed out. A quorum check fixed that and exposed the second stall,
+103 of 300: the deposed leader, hearing nothing, ran phase 1 again and again, and each Prepare with
+a higher ballot deposed whoever had just been elected. Promises, like Raft's granted votes, never
+reached it, so it never led and never stopped. Ignoring a Prepare while a leader is heard (the
+leader itself included) ended it: 0 of 3,000.
+
 ## Honest limits
 
 - **Rare bugs are rare.** `commit_prior_term`, `vote_not_persisted`, `stale_snapshot` and
@@ -693,6 +725,9 @@ v1 fingerprints still hold, so this profile turns it on, and seed 7 is a test bo
 - **Session expiry trades certainty for memory.** An op that meets an expired session is
   recorded as unknown, which the checker must allow either way; with a 400 ms lifetime, 10 to 25
   ops per correct run end that way.
+- **Multi-Paxos is the core protocol only.** No snapshots (logs grow for the whole run), no
+  membership changes and no leadership transfer, and its disk is all or nothing: a crash keeps
+  every synced promise and slot, and the damaged-entry fault does not apply to it.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
   Faultline counts that as unavailable, not unsafe, and the liveness check counts it as outside
   VR's model.

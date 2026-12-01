@@ -28,11 +28,10 @@ pub fn explain(sc: &Scenario) -> Vec<Beat> {
     let Some(v) = report.violation.clone() else {
         return Vec::new();
     };
-    let vr = sc.protocol == Protocol::Vr;
-    let (leader, term) = if vr {
-        ("primary", "view")
-    } else {
-        ("leader", "term")
+    let (leader, term) = match sc.protocol {
+        Protocol::Vr => ("primary", "view"),
+        Protocol::Paxos => ("leader", "ballot"),
+        Protocol::Raft => ("leader", "term"),
     };
 
     // The operations the checker names.

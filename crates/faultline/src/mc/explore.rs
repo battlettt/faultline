@@ -217,6 +217,7 @@ pub fn check_threads(cfg: &McConfig, threads: usize) -> McReport {
     match cfg.protocol {
         Protocol::Raft => check_with::<Node>(cfg, threads.max(1)),
         Protocol::Vr => check_with::<VrReplica>(cfg, threads.max(1)),
+        Protocol::Paxos => check_with::<crate::paxos::PaxosReplica>(cfg, threads.max(1)),
     }
 }
 

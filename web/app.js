@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=44', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=45', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -61,13 +61,16 @@ const BUGS = {
   snapshot_chunks_mixed: 'A leader sends a large snapshot in parts, one at a time. The follower collects them by part number alone, without checking which snapshot each part belongs to. When the leader takes a newer snapshot while an older one is still on its way, the follower can put the first part of the old snapshot together with the last parts of the new one and install a state no server ever had. Raft\'s paper puts it in one line: a snapshot restarts on part 0. The fix is to tag every part with the snapshot\'s index and start over when it changes. Every snapshot at one index must hold the same state, and the simulator checks that. About one random run in thirty with snapshots in parts catches it.',
   no_check_quorum: 'A leader that never checks whether a majority still answers it. Cut off in both directions it is deposed anyway: the others stop hearing it and elect someone else. But a leader that only stops hearing (its inbound links fail, its outbound ones work) keeps sending heartbeats, so the others never time out, and nothing commits while a healthy majority waits. CheckQuorum is the fix: a leader that has heard from no majority for an election timeout steps down. The liveness_one_way profile leaves the leader deaf after the faults end, and every run with this bug stalls.',
   removed_never_campaigns: 'A liveness bug in membership changes, and the old behaviour of Faultline\'s own Raft: a server that its newest configuration removes never campaigns, even before that configuration commits. If the leader removes itself and is deposed before C(new) spreads, its longer log keeps its vote from the others, and with one more server down nobody can win. Plain random schedules never caught it in 40,000 runs; a nemesis that removes the leader and then cuts it off catches it about 3 times in 10,000; the model checker\'s progress probe finds it in 13 steps.',
+  paxos_forget_promise: 'Multi-Paxos: an acceptor keeps its promise in memory and writes only the values it accepts to disk. After a restart its promise falls back to the highest ballot it accepted something in, so it accepts a value from a ballot it had promised to ignore. The new leader counted that promise and never sees the value, and two different values are chosen for one slot. The classic reason Paxos says an acceptor must persist its promise. Random runs catch it about twice in 5,000; the model checker finds it in 11 steps.',
+  paxos_first_value: 'Multi-Paxos: a new leader, choosing what to propose for a slot, takes the value from the first promise that has one instead of the value accepted in the highest ballot. If an older ballot\'s value sits at a lower-numbered acceptor, it replaces a value that was already chosen.',
+  paxos_stale_learn: 'Multi-Paxos: a follower told that slots up to c are chosen applies whatever it holds there. But a follower can hold, in a slot below c, a value from an older ballot that was never chosen and that the leader has since replaced. Without log matching, a follower may only trust a slot it accepted in the leader\'s own ballot (or later). The leader sends the replacement first, but a later message can overtake it.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
 // One seed per bug that the nemesis is known to catch; pinned by a regression test in the repo.
 const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
-  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3], ['transfer_forces_vote', 31], ['transfer_keeps_lease', 61], ['follower_read_no_wait', 0], ['stale_round_echo', 1220], ['learner_counts', 122], ['corrupt_truncates', 6], ['session_expiry_local_clock', 0], ['lease_wall_clock', 21], ['snapshot_chunks_mixed', 1], ['no_check_quorum', 0],
+  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3], ['transfer_forces_vote', 31], ['transfer_keeps_lease', 61], ['follower_read_no_wait', 0], ['stale_round_echo', 1220], ['learner_counts', 122], ['corrupt_truncates', 6], ['session_expiry_local_clock', 0], ['lease_wall_clock', 21], ['snapshot_chunks_mixed', 1], ['no_check_quorum', 0], ['paxos_forget_promise', 2898], ['paxos_first_value', 1], ['paxos_stale_learn', 2],
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
 const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety', leader_completeness: 'Leader completeness', liveness: 'Liveness' };
@@ -405,18 +408,19 @@ function renderVerdict() {
   $('#fp').textContent = r.fingerprint;
   $('#tofail').hidden = S.failT == null;
   $('#shrink').hidden = r.verdict !== 'fail';
-  const vr = S.scenario.protocol === 'vr';
-  $('#compare').textContent = vr ? 'Same faults under Raft' : 'Same faults under VR';
+  const proto = S.scenario.protocol || 'raft';
+  $('#compare').textContent = `Same faults under ${PROTO_NAME[proto === 'raft' ? 'vr' : 'raft']}`;
   $('#cmp').hidden = true;
-  items[5][0] = vr ? 'primaries' : 'leaders';
+  items[5][0] = proto === 'vr' ? 'primaries' : 'leaders';
   $('#stats').innerHTML = items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 }
 
-const PROTO_NAME = { raft: 'Raft', vr: 'VR' };
+const PROTO_NAME = { raft: 'Raft', vr: 'VR', paxos: 'Paxos' };
+const TERM_NAME = { raft: 'term', vr: 'view', paxos: 'ballot' };
 async function compare() {
   if (!S.scenario || S.busy) return;
-  const mine = S.scenario.protocol === 'vr' ? 'vr' : 'raft';
-  const other = mine === 'vr' ? 'raft' : 'vr';
+  const mine = S.scenario.protocol || 'raft';
+  const other = mine === 'raft' ? 'vr' : 'raft';
   $('#compare').disabled = true;
   try {
     const o = await rpc('judge', withProtocol(S.scenario, other));
@@ -543,7 +547,7 @@ function drawCluster() {
     h += `<text class="nlabel" x="${x}" y="${y}">${nodeName(i)}</text>`;
     const below = y + 48;
     if (up) {
-      h += `<text class="nsub" x="${x}" y="${below}">${S.scenario.protocol === 'vr' ? 'view' : 'term'} ${v[2]}</text>`;
+      h += `<text class="nsub" x="${x}" y="${below}">${TERM_NAME[S.scenario.protocol || 'raft']} ${v[2]}</text>`;
       const w = 64, lw = (w * v[4]) / maxLast, cw = (w * Math.min(v[3], v[4])) / maxLast;
       h += `<rect class="meter" x="${x - w / 2}" y="${below + 8}" width="${w}" height="4" rx="2"/>`;
       h += `<rect class="meter-last" x="${x - w / 2}" y="${below + 8}" width="${lw.toFixed(1)}" height="4" rx="2"/>`;
@@ -893,6 +897,12 @@ async function inspect() {
       <div class="actions"><button type="button" class="small" data-act="restart">Restart ${nodeName(S.sel)}</button></div>`;
     return;
   }
+  if (!nd.up && nd.protocol === 'paxos') {
+    body.innerHTML = `<dl class="kvs"><div><dt>state</dt><dd>down</dd></div><div><dt>promised on disk</dt><dd>b${nd.term ?? '-'}</dd></div><div><dt>slots on disk</dt><dd>${nd.durable_last ?? '-'}</dd></div></dl>
+      <p class="hint">An acceptor writes its promise and every value it accepts to disk before it answers. What it knew was chosen is not kept: after a restart it learns that again from the leader.</p>
+      <div class="actions"><button type="button" class="small" data-act="restart">Restart ${nodeName(S.sel)}</button></div>`;
+    return;
+  }
   if (!nd.up) {
     body.innerHTML = `<dl class="kvs"><div><dt>state</dt><dd>down</dd></div><div><dt>term on disk</dt><dd>${nd.term ?? '-'}</dd></div><div><dt>log on disk</dt><dd>${nd.durable_last ?? '-'}</dd></div></dl>
       <p class="hint">Whatever was on disk at the crash is all this node keeps. Restart it to see it recover.</p>
@@ -901,6 +911,7 @@ async function inspect() {
   }
   const last = nd.log.length ? nd.log[nd.log.length - 1][0] : nd.snapshot;
   if (nd.protocol === 'vr') return inspectVr(body, nd, last);
+  if (nd.protocol === 'paxos') return inspectPaxos(body, nd, last);
   const kv = [
     ['role', nd.role], ['term', nd.term], ['voted for', nd.voted_for == null ? '-' : nodeName(nd.voted_for)],
     ['commit', nd.commit], ['applied', nd.applied], ['last', last],
@@ -945,6 +956,29 @@ function inspectVr(body, nd, last) {
   body.innerHTML = `<dl class="kvs">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     <div class="loglist" aria-label="Log, newest first">${logHtml || '<div><span></span><span></span><span>empty log</span></div>'}</div>
     <p class="hint">Newest first. Grey: not committed. VR keeps nothing on disk: a crash loses the whole log, and the replica must recover from the others before it answers again.</p>
+    <div class="kvtable">${kvRows}</div>
+    <div class="actions">
+      <button type="button" class="small danger" data-act="crash" data-disk="clean">Crash</button>
+      <button type="button" class="small danger" data-act="isolate">Isolate</button>
+      <button type="button" class="small danger" data-act="drift">Clock +5000 ppm</button>
+    </div>`;
+}
+
+function inspectPaxos(body, nd, last) {
+  const kv = [
+    ['role', nd.status], ['promised', 'b' + nd.term], ['chosen to', nd.commit], ['applied', nd.applied], ['last slot', last],
+    ['leader', nd.leader == null ? '-' : nodeName(nd.leader)], ['acceptors', '{' + nd.config.map(nodeName).join(',') + '}'],
+  ];
+  if (nd.clock_ppm) kv.push(['clock', (nd.clock_ppm > 0 ? '+' : '') + fmtInt(nd.clock_ppm) + ' ppm']);
+  let logHtml = '';
+  for (const [i, ballot, what] of nd.log.slice().reverse()) {
+    const cls = [i > nd.commit ? 'uncommitted' : '', i === nd.commit ? 'commitline' : ''].join(' ');
+    logHtml += `<div class="${cls}" title="${i > nd.commit ? 'accepted, not known chosen' : 'chosen'}"><span class="i">${i}</span><span>b${ballot}</span><span>${esc(what)}</span></div>`;
+  }
+  const kvRows = nd.kv.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('');
+  body.innerHTML = `<dl class="kvs">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <div class="loglist" aria-label="Slots, newest first">${logHtml || '<div><span></span><span></span><span>no slots</span></div>'}</div>
+    <p class="hint">Newest first, each with the ballot it was last accepted in. Grey: accepted but not known chosen; a new leader may still replace it.</p>
     <div class="kvtable">${kvRows}</div>
     <div class="actions">
       <button type="button" class="small danger" data-act="crash" data-disk="clean">Crash</button>
@@ -1015,7 +1049,7 @@ function readControls() {
 }
 function withProtocol(sc, protocol) {
   const out = { ...sc };
-  if (protocol === 'vr') out.protocol = 'vr';
+  if (protocol === 'vr' || protocol === 'paxos') out.protocol = protocol;
   else if (protocol === 'raft') delete out.protocol;
   return out;
 }
@@ -1159,7 +1193,7 @@ async function loadSweep() {
     return `<tr><td>${esc(b.bug)}</td><td>${pct >= 1 ? pct.toFixed(1) : pct.toFixed(pct >= 0.01 ? 2 : 3)}% <span class="hint">(${fmtInt(b.failed)})</span></td><td>${esc(kinds)}${seed != null ? ` <button type="button" data-preset="${esc(b.bug)}:${seed}">seed ${seed}</button>` : ''}</td><td>${shrunk}</td><td>${steps}</td></tr>`;
   });
   for (const c of d.correct) {
-    const name = c.protocol === 'vr' && c.profile !== 'vr' ? `${c.profile} (VR)` : c.profile;
+    const name = c.protocol && c.protocol !== 'raft' && c.profile !== c.protocol ? `${c.profile} (${PROTO_NAME[c.protocol]})` : c.profile;
     const verdict = (c.failed ? 'failures' : 'no violation') + (c.out_of_model ? `; ${fmtInt(c.out_of_model)} outside the model` : '');
     const rec = c.recovery_ms;
     const back = rec && rec.measured ? `; back in ${rec.p50} ms (p50), ${rec.p99} ms (p99)` : '';
@@ -1172,7 +1206,7 @@ async function loadSweep() {
   $('#recgrid').innerHTML = recs.map((c) => {
     const r = c.recovery_ms, edges = r.bin_edges_ms, max = Math.max(...r.bins_ms, 1);
     const label = (i) => i === 0 ? `<${edges[0]}` : i === edges.length ? `${edges[i - 1]}+` : `${edges[i - 1]}`;
-    const name = c.protocol === 'vr' && c.profile !== 'vr' ? `${c.profile} (VR)` : c.profile;
+    const name = c.protocol && c.protocol !== 'raft' && c.profile !== c.protocol ? `${c.profile} (${PROTO_NAME[c.protocol]})` : c.profile;
     const bars = r.bins_ms.map((n, i) => `<span style="height:${(100 * n / max).toFixed(1)}%" title="${label(i)} ms: ${fmtInt(n)} runs"></span>`).join('');
     // Label every other edge so the axis stays readable at phone width.
     const axis = r.bins_ms.map((_, i) => `<span>${i % 2 === 1 ? edges[i - 1] : ''}</span>`).join('');
@@ -1200,11 +1234,14 @@ const MC = {
   corrupt_truncates: { label: 'corrupt_truncates', bug: 'corrupt_truncates', config: { corruptions: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3 } },
   parts_correct: { label: 'the correct build with snapshots in parts', config: { snapshot_parts: 2, max_term: 1, proposals: 3, crashes: 0, drops: 1, duplicates: 0, max_msgs: 3 } },
   snapshot_chunks_mixed: { label: 'snapshot_chunks_mixed', bug: 'snapshot_chunks_mixed', config: { snapshot_parts: 2, max_term: 1, proposals: 3, crashes: 0, drops: 1, duplicates: 0, max_msgs: 3 } },
+  paxos_correct: { label: 'the correct Multi-Paxos build', config: { protocol: 'paxos', max_term: 2, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 4 } },
+  paxos_forget_promise: { label: 'paxos_forget_promise', bug: 'paxos_forget_promise', config: { protocol: 'paxos', max_term: 2, proposals: 1, crashes: 1, drops: 0, duplicates: 0, max_msgs: 5 } },
+  paxos_first_value: { label: 'paxos_first_value', bug: 'paxos_first_value', config: { protocol: 'paxos', max_term: 3, proposals: 2, crashes: 0, drops: 0, duplicates: 0, max_msgs: 4 } },
   removed_never_campaigns: { label: 'removed_never_campaigns', bug: 'removed_never_campaigns', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
 };
 
 function mcBound(c) {
-  const what = c.protocol === 'vr' ? 'Viewstamped Replication, views' : 'terms';
+  const what = c.protocol === 'vr' ? 'Viewstamped Replication, views' : c.protocol === 'paxos' ? 'Multi-Paxos, ballots' : 'terms';
   const probe = c.progress ? `, and from every state a ${c.progress}-step check that the cluster still progresses once the faults stop` : '';
   const handover = c.transfers ? `, ${c.transfers} leadership transfer${c.transfers === 1 ? '' : 's'}` : '';
   const reads = c.reads ? `, ${c.reads} read${c.reads === 1 ? '' : 's'}${c.follower_reads ? ' to any node' : ' to the leader'}, heartbeats up to round ${c.max_round}` : '';
@@ -1458,7 +1495,7 @@ async function start() {
     if (sc) {
       $('#seed').value = sc.seed;
       $('#bug').value = (sc.bugs && sc.bugs[0]) || '';
-      $('#protocol').value = sc.protocol === 'vr' ? 'vr' : '';
+      $('#protocol').value = sc.protocol || '';
       updateBugNote();
       await runScenario(sc);
       if (S.failT != null) jumpFail();
@@ -1512,7 +1549,7 @@ async function openGallery(i) {
   $('#seed').value = sc.seed;
   $('#bug').value = g.bug;
   $('#profile').value = '';
-  $('#protocol').value = sc.protocol === 'vr' ? 'vr' : '';
+  $('#protocol').value = sc.protocol || '';
   updateBugNote();
   $('#lab').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
   await runScenario(sc);

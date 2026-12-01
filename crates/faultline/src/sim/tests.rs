@@ -121,6 +121,11 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::SnapshotChunksMixed, 1),
         // Needs a leader left deaf after the settle (`liveness_one_way`).
         (Bug::NoCheckQuorum, 0),
+        // Multi-Paxos. A forgotten promise needs a restart between a promise and a late Accept
+        // from the older ballot: 2 in 5,000 random runs.
+        (Bug::PaxosForgetPromise, 2898),
+        (Bug::PaxosFirstValue, 1),
+        (Bug::PaxosStaleLearn, 2),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

@@ -120,6 +120,11 @@ pub fn call(cmd: u32, input: &str) -> String {
                     w.run_until(req.events);
                     state(&w)
                 }
+                Protocol::Paxos => {
+                    let mut w = Sim::<faultline::paxos::PaxosReplica>::new(&req.scenario);
+                    w.run_until(req.events);
+                    state(&w)
+                }
             })
         }
         CMD_SHRINK => {
@@ -287,6 +292,39 @@ impl Inspect for VrReplica {
     }
     fn inspect_down(d: &VrDisk) -> Value {
         json!({ "up": false, "protocol": "vr", "term": VrReplica::disk_summary(d).0 })
+    }
+}
+
+impl Inspect for faultline::paxos::PaxosReplica {
+    fn inspect(&self) -> Value {
+        use faultline::paxos::Status;
+        let n = self;
+        let first = n.log.len().saturating_sub(40);
+        // The second field is the ballot the slot was last accepted in.
+        let entries: Vec<Value> = n.log[first..]
+            .iter()
+            .enumerate()
+            .map(|(i, s)| json!([first + i + 1, s.ballot, entry_text(&s.entry)]))
+            .collect();
+        let kv: Vec<Value> = n.kv.entries().map(|(k, v)| json!([k, v])).collect();
+        json!({
+            "up": true,
+            "protocol": "paxos",
+            "role": role_name(n.role()),
+            "status": match n.status { Status::Leader => "leader", Status::Candidate => "phase 1", Status::Follower => "acceptor" },
+            "term": n.promised,
+            "leader": n.leader(),
+            "commit": n.commit,
+            "applied": n.applied,
+            "config": n.members,
+            "snapshot": 0,
+            "log": entries,
+            "kv": kv,
+        })
+    }
+    fn inspect_down(d: &Self::Disk) -> Value {
+        let (promised, last, _, _) = faultline::paxos::PaxosReplica::disk_summary(d);
+        json!({ "up": false, "protocol": "paxos", "term": promised, "durable_last": last })
     }
 }
 

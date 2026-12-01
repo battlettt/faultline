@@ -44,6 +44,10 @@ jobs:
           $F mc --bug stale_leader_read --reads 1 --max-round 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b14.json
           # A crashed server's disk damages one synced entry.
           $F mc --bug corrupt_truncates --corruptions 1 --max-term 3 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --out b17.json
+          # Multi-Paxos.
+          $F mc --protocol paxos --bug paxos_forget_promise --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 5 --out b19.json
+          $F mc --protocol paxos --bug paxos_first_value    --max-term 3 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b20.json
+          $F mc --protocol paxos --bug paxos_stale_learn    --max-term 2 --proposals 3 --crashes 0 --drops 2 --dups 0 --max-msgs 5 --max-states 6000000 --out b21.json
           # Snapshots in parts: parts of two snapshots collected as one.
           $F mc --bug snapshot_chunks_mixed --snapshot-parts 2 --max-term 1 --proposals 3 --crashes 0 --drops 1 --dups 0 --max-msgs 3 --out b18.json
       - name: correct build at the same bounds
@@ -82,6 +86,8 @@ jobs:
           $F mc --learners --reconfigs 1 --nodes 4 --voters 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c21.json
           $F mc --corruptions 1 --max-term 3 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c22.json
           $F mc --snapshot-parts 2 --max-term 2 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --max-states $S --out c23.json
+          $F mc --protocol paxos --max-term 2 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c24.json
+          $F mc --protocol paxos --max-term 3 --proposals 2 --crashes 0 --drops 1 --dups 0 --max-msgs 4 --max-states $S --out c25.json
       - name: merge
         run: |
           python3 - <<'PY'

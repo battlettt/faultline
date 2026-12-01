@@ -10,6 +10,7 @@ pub mod config;
 pub mod explain;
 pub mod kv;
 pub mod mc;
+pub mod paxos;
 pub mod raft;
 pub mod replica;
 pub mod rng;

@@ -633,3 +633,76 @@ fn parts_of_two_snapshots_install_as_one() {
     assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
     assert_eq!(r.states, 256_247);
 }
+
+fn paxos(bug: Option<Bug>) -> McConfig {
+    McConfig {
+        protocol: crate::scenario::Protocol::Paxos,
+        max_term: 2,
+        proposals: 2,
+        crashes: 0,
+        drops: 0,
+        duplicates: 0,
+        max_msgs: 4,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    }
+}
+
+#[test]
+fn paxos_correct_build_is_safe_within_a_small_bound() {
+    let r = check(&McConfig {
+        proposals: 1,
+        ..paxos(None)
+    });
+    assert!(r.violation.is_none(), "{:?}", r.violation);
+    assert!(r.complete);
+    assert_eq!(r.states, 284_749);
+}
+
+/// The classic: an acceptor that forgets its promise in a restart accepts a value from the
+/// ballot it promised to ignore, and the new leader, counting that promise, never sees it.
+#[test]
+fn paxos_forget_promise_is_found_in_eleven_steps() {
+    let v = check(&McConfig {
+        proposals: 1,
+        crashes: 1,
+        max_msgs: 5,
+        ..paxos(Some(Bug::PaxosForgetPromise))
+    })
+    .violation
+    .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::LeaderCompleteness);
+    assert_eq!(v.trace.len(), 11, "{:?}", v.trace);
+    assert!(v.trace.iter().any(|t| t.contains("restarts")));
+}
+
+/// A new leader that takes the first value it is shown, not the highest-ballot one, replaces a
+/// chosen value. Needs a third ballot.
+#[test]
+fn paxos_first_value_is_found_in_eighteen_steps() {
+    let v = check(&McConfig {
+        max_term: 3,
+        ..paxos(Some(Bug::PaxosFirstValue))
+    })
+    .violation
+    .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::LeaderCompleteness);
+    assert_eq!(v.trace.len(), 18, "{:?}", v.trace);
+}
+
+/// A follower holding an old ballot's value in a slot learns that the slot is chosen from a
+/// later Accept that overtook the one carrying the new value, and applies the old one.
+#[test]
+fn paxos_stale_learn_is_found_in_fourteen_steps() {
+    let v = check(&McConfig {
+        proposals: 3,
+        drops: 2,
+        max_msgs: 5,
+        max_states: 4_000_000,
+        ..paxos(Some(Bug::PaxosStaleLearn))
+    })
+    .violation
+    .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::StateMachineSafety);
+    assert_eq!(v.trace.len(), 14, "{:?}", v.trace);
+}

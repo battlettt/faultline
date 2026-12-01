@@ -102,10 +102,20 @@ pub enum Bug {
     /// is deposed anyway, but a leader that only stops hearing keeps sending heartbeats, so the
     /// others never time out, and nothing commits while a healthy majority waits.
     NoCheckQuorum,
+    /// Multi-Paxos: the promise is kept in memory; only accepted slots reach the disk. After a
+    /// restart the acceptor's promise falls back to the highest ballot it accepted a value in,
+    /// so it can accept a value from a ballot it had promised to ignore.
+    PaxosForgetPromise,
+    /// Multi-Paxos: a new leader takes, per slot, the value from the first promise that has
+    /// one (by acceptor id), not the value accepted in the highest ballot.
+    PaxosFirstValue,
+    /// Multi-Paxos: a follower told that slots up to `c` are chosen applies whatever it holds
+    /// there, even a value from an older ballot that the leader has since replaced.
+    PaxosStaleLearn,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 29] = [
+    pub const ALL: [Bug; 32] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -135,6 +145,9 @@ impl Bug {
         Bug::LeaseWallClock,
         Bug::SnapshotChunksMixed,
         Bug::NoCheckQuorum,
+        Bug::PaxosForgetPromise,
+        Bug::PaxosFirstValue,
+        Bug::PaxosStaleLearn,
     ];
 
     pub fn name(self) -> &'static str {
@@ -168,6 +181,9 @@ impl Bug {
             Bug::LeaseWallClock => "lease_wall_clock",
             Bug::SnapshotChunksMixed => "snapshot_chunks_mixed",
             Bug::NoCheckQuorum => "no_check_quorum",
+            Bug::PaxosForgetPromise => "paxos_forget_promise",
+            Bug::PaxosFirstValue => "paxos_first_value",
+            Bug::PaxosStaleLearn => "paxos_stale_learn",
         }
     }
 

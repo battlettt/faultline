@@ -6,9 +6,8 @@ Plan: `docs/superpowers/plans/2026-11-28-faultline.md` (v1, done), `docs/superpo
 
 ## Current phase
 
-v20 (one-way links, liveness_one_way, bug 29 no_check_quorum, VR's optional CheckQuorum) is
-committed; waiting on the mc run (b16 to b18, c21 to c23) and a sweep at HEAD before the README
-table rows and the portfolio card. The latest entries are at the end of "Next step". Standing
+v21 (checker pruning, Multi-Paxos as a third protocol with bugs 30 to 32) is committed; waiting
+on the sweep and mc runs at HEAD before the README table rows and the portfolio card. The latest entries are at the end of "Next step". Standing
 rule: keep going; never stop at "done" while an improvement can be named.
 
 ## Done
@@ -194,6 +193,15 @@ rule: keep going; never stop at "done" while an improvement can be named.
   steps. Checker now drops an indeterminate write whose value no read of its key ever shows (it
   can always be placed "never"); the seed passes in 192 steps, catch rates unchanged
   (stale_leader_read 418 / 1,500, lease_from_ack 256 / 1,500). Sweep re-dispatched at HEAD.
+- v21b: Multi-Paxos, the third protocol (`paxos/`, `--protocol paxos`, profile `paxos`, lab
+  selector and inspector, three mc buttons). Correct: 0 / 3,000 on paxos, combined, one_way,
+  sessions, liveness_one_way locally; mc correct complete at 284,749 states (max-term 2, 1
+  proposal). Bugs 30 to 32: paxos_forget_promise (1 / 3,000 random, seed 2898; mc 11 steps),
+  paxos_first_value (386 / 3,000, seed 1; mc 18), paxos_stale_learn (1,600 / 3,000, seed 2; mc 14).
+  Finding: a deaf leader stalls Paxos twice (no quorum check 300 / 300; quorum check only
+  103 / 300, the deposed leader's Prepares depose each new leader); sticky leader under `prevote`
+  ends it. Invariant details now say term, view or ballot. Next: Actions sweep and mc for the
+  Paxos rows; README tables; site card.
 
 ## Notes
 

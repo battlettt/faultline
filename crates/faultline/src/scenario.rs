@@ -289,6 +289,8 @@ pub enum Protocol {
     Raft,
     /// Viewstamped Replication (Revisited).
     Vr,
+    /// Multi-Paxos with a stable leader.
+    Paxos,
 }
 
 impl Protocol {
@@ -300,6 +302,7 @@ impl Protocol {
         match s {
             "raft" => Some(Protocol::Raft),
             "vr" => Some(Protocol::Vr),
+            "paxos" => Some(Protocol::Paxos),
             _ => None,
         }
     }
@@ -308,6 +311,7 @@ impl Protocol {
         match self {
             Protocol::Raft => "raft",
             Protocol::Vr => "vr",
+            Protocol::Paxos => "paxos",
         }
     }
 }
@@ -1017,6 +1021,9 @@ impl FaultProfile {
                     p.workload = Workload::ListAppend
                 }
                 Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
+                Bug::PaxosForgetPromise | Bug::PaxosFirstValue | Bug::PaxosStaleLearn => {
+                    p.protocol = Protocol::Paxos
+                }
                 Bug::PrevoteAsVote => p.prevote = true,
                 Bug::CommitNeedsAll | Bug::FixedElectionTimeout => p.settle_us = LIVENESS_TAIL_US,
                 Bug::NoCheckQuorum => {
@@ -1074,6 +1081,7 @@ impl FaultProfile {
             "membership" => p.membership = true,
             "txn" => p.workload = Workload::ListAppend,
             "vr" => p.protocol = Protocol::Vr,
+            "paxos" => p.protocol = Protocol::Paxos,
             "prevote" => p.prevote = true,
             "joint" => {
                 p.membership = true;

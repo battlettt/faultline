@@ -69,6 +69,7 @@ fn judge(sc: &Scenario) -> (bool, Option<&'static str>, Bitmap) {
     match sc.protocol {
         Protocol::Raft => judge_with::<crate::raft::Node>(sc),
         Protocol::Vr => judge_with::<crate::vr::VrReplica>(sc),
+        Protocol::Paxos => judge_with::<crate::paxos::PaxosReplica>(sc),
     }
 }
 

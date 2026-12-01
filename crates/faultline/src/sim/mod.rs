@@ -316,7 +316,11 @@ impl<R: Replica> Sim<R> {
             clients,
             ops_issued: 0,
             history: History::default(),
-            inv: Invariants::default(),
+            inv: Invariants::named(match sc.protocol {
+                crate::scenario::Protocol::Raft => "term",
+                crate::scenario::Protocol::Vr => "view",
+                crate::scenario::Protocol::Paxos => "ballot",
+            }),
             violation: None,
             fp: Fnv::new(),
             events: 0,
@@ -1767,6 +1771,7 @@ pub fn run_recorded(sc: &Scenario, lin_budget: u64) -> (RunReport, Recording) {
     match sc.protocol {
         Protocol::Raft => go::<Node>(sc, lin_budget),
         Protocol::Vr => go::<crate::vr::VrReplica>(sc, lin_budget),
+        Protocol::Paxos => go::<crate::paxos::PaxosReplica>(sc, lin_budget),
     }
 }
 
@@ -1775,6 +1780,7 @@ pub fn run(sc: &Scenario) -> RunReport {
     match sc.protocol {
         Protocol::Raft => World::new(sc).run(),
         Protocol::Vr => Sim::<crate::vr::VrReplica>::new(sc).run(),
+        Protocol::Paxos => Sim::<crate::paxos::PaxosReplica>::new(sc).run(),
     }
 }
 

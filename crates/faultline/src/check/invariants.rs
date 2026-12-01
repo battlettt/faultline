@@ -9,16 +9,34 @@ pub struct Invariants {
     leaders: BTreeMap<Term, NodeId>,
     applied: BTreeMap<Index, (Term, u64, NodeId)>,
     snapshots: BTreeMap<Index, (u64, NodeId)>,
+    /// What the protocol calls a term ("term", "view", "ballot"); empty means "term".
+    unit: &'static str,
 }
 
 impl Invariants {
+    pub fn named(unit: &'static str) -> Invariants {
+        Invariants {
+            unit,
+            ..Invariants::default()
+        }
+    }
+
+    fn unit(&self) -> &'static str {
+        if self.unit.is_empty() {
+            "term"
+        } else {
+            self.unit
+        }
+    }
+
     /// Election Safety: at most one leader per term.
     pub fn leader(&mut self, now: u64, term: Term, node: NodeId) -> Option<Violation> {
         let first = *self.leaders.entry(term).or_insert(node);
+        let unit = self.unit();
         (first != node).then(|| Violation {
             kind: ViolationKind::ElectionSafety,
             at_us: now,
-            detail: format!("n{first} and n{node} were both leader in term {term}"),
+            detail: format!("n{first} and n{node} were both leader in {unit} {term}"),
         })
     }
 
@@ -32,11 +50,12 @@ impl Invariants {
         digest: u64,
     ) -> Option<Violation> {
         let (t0, d0, n0) = *self.applied.entry(index).or_insert((term, digest, node));
+        let unit = self.unit();
         (d0 != digest).then(|| Violation {
             kind: ViolationKind::StateMachineSafety,
             at_us: now,
             detail: format!(
-                "n{n0} applied a term-{t0} entry at index {index}, n{node} applied a different term-{term} entry there"
+                "n{n0} applied a {unit}-{t0} entry at index {index}, n{node} applied a different {unit}-{term} entry there"
             ),
         })
     }

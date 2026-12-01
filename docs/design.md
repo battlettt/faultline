@@ -142,6 +142,26 @@ and runs recovery (Recovery with a fresh nonce, RecoveryResponse from a majority
 primary) before it may take part. Requests, replies and the client table are shared with Raft, so
 the same clients and linearizability checker run unchanged.
 
+## Multi-Paxos
+
+One Paxos instance per slot, with a stable leader. Ballot `b` belongs to `members[b % n]`, so a
+ballot number is also an election term for the shared invariants (one leader per ballot). Phase 1
+covers every slot from the candidate's commit point on in one Prepare; each Promise carries the
+acceptor's slots from there with the ballot each was accepted in, and the new leader keeps, per
+slot, the value with the highest ballot and re-stamps all of them with its own. Phase 2 batches
+slots like Raft's AppendEntries: `Accept{ballot, start, entries, commit}`, answered with
+`Accepted{ballot, upto}`, where `upto` is the longest prefix the acceptor holds in that ballot or
+knows chosen. That prefix is what the leader counts toward a majority, and also what bounds what a
+follower may apply: the leader's commit point says which slots are chosen, but only a slot held in
+the leader's ballot (or a later one) holds the chosen value. A Nack carries the higher promise and
+deposes a stale leader or candidate.
+
+The disk holds the promise and the slots, synced before any reply; the commit point and the state
+machine are rebuilt from the leader after a restart. With `prevote` on, an acceptor that heard its
+leader within the minimum election timeout, and a sitting leader, ignore Prepares; with
+`vr_check_quorum` on, a leader without a majority of Accepted replies for that long stops leading.
+Both default off, like Raft's PreVote.
+
 ## Simulator
 
 `World` owns nodes, storages, the network, clients, the event queue and the trace. Fault schedule
@@ -226,6 +246,9 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `stale_round_echo` | a reply to an older-term append echoes the request's heartbeat round, which a restarted leader counts as a quorum ack | stale read; found by the sweep in Faultline's own ReadIndex |
 | `follower_read_no_wait` | a follower answers a read as soon as it has the read index, without applying up to it | stale read; needs the `follower_reads` profile |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
+| `paxos_forget_promise` | a Paxos acceptor writes its accepted slots but not its promise, which falls back to its highest accepted ballot after a restart | two values chosen for a slot; 1 in 3,000 random runs, 11 steps in the model checker |
+| `paxos_first_value` | a new Paxos leader takes the first value a promise shows for a slot, not the highest-ballot one | a chosen value replaced; leader completeness in the model checker |
+| `paxos_stale_learn` | a Paxos follower applies whatever it holds in a slot the leader says is chosen | divergent apply when a later Accept overtakes the one carrying the new value |
 
 A bug that was tried and dropped: a follower that acknowledges an append up to the end of its own
 log, not up to the last entry the append checked, with a leader that takes the ack as given (the

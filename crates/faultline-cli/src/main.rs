@@ -15,11 +15,11 @@ faultline: break a Raft cluster on purpose and prove whether it stayed correct
 
 USAGE:
   faultline run   [--events]  --seed N [--profile P] [--bug B] [--json] | --scenario FILE
-  faultline sweep  --seeds A..B [--profile P] [--protocol raft|vr] [--bug B|all|none] [--shrink K] [--out FILE]
+  faultline sweep  --seeds A..B [--profile P] [--protocol raft|vr|paxos] [--bug B|all|none] [--shrink K] [--out FILE]
   faultline shrink --seed N [--profile P] [--bug B] [--max-runs R]
   faultline bench  [--seeds A..B]
   faultline fingerprints [--seeds A..B]   (one line per seed: seed, profile, fingerprint, events)
-  faultline mc     [--protocol raft|vr] [--bug B|none|all] [--nodes N] [--max-term T]
+  faultline mc     [--protocol raft|vr|paxos] [--bug B|none|all] [--nodes N] [--max-term T]
                    [--proposals P] [--crashes C] [--drops D] [--dups U] [--max-msgs M]
                    [--prevote] [--joint] [--voters V] [--reconfigs R] [--max-states S] [--out FILE]   (--drops 255: any message may be lost)
                    [--progress K]   (from every state, stop the faults; K fair steps must apply something new)
@@ -33,7 +33,7 @@ USAGE:
                    [--threads N]   (workers; default every core; the result does not depend on N)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
-PROFILES: mixed (default), membership, joint, lease, txn, vr, prevote, liveness, liveness_prevote, liveness_one_way, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, corruption, sessions, clock_steps, snapshot_parts, one_way, combined, combined_lease, calm, out_of_model
+PROFILES: mixed (default), membership, joint, lease, txn, vr, paxos, prevote, liveness, liveness_prevote, liveness_one_way, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, corruption, sessions, clock_steps, snapshot_parts, one_way, combined, combined_lease, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
           lease_from_ack stale_snapshot no_dedup eager_config
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
@@ -42,7 +42,8 @@ BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_rea
           removed_never_campaigns transfer_forces_vote transfer_keeps_lease follower_read_no_wait
           stale_round_echo learner_counts corrupt_truncates
           session_expiry_local_clock lease_wall_clock
-          snapshot_chunks_mixed no_check_quorum";
+          snapshot_chunks_mixed no_check_quorum paxos_forget_promise paxos_first_value
+          paxos_stale_learn";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()
