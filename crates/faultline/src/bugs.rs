@@ -98,10 +98,14 @@ pub enum Bug {
     /// Snapshots in parts: the follower collects parts by number alone, not by which snapshot
     /// they belong to, so parts of an older and a newer snapshot can be installed as one.
     SnapshotChunksMixed,
+    /// A leader never checks that a majority still answers it. Cut off in both directions it
+    /// is deposed anyway, but a leader that only stops hearing keeps sending heartbeats, so the
+    /// others never time out, and nothing commits while a healthy majority waits.
+    NoCheckQuorum,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 28] = [
+    pub const ALL: [Bug; 29] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -130,6 +134,7 @@ impl Bug {
         Bug::SessionExpiryLocalClock,
         Bug::LeaseWallClock,
         Bug::SnapshotChunksMixed,
+        Bug::NoCheckQuorum,
     ];
 
     pub fn name(self) -> &'static str {
@@ -162,6 +167,7 @@ impl Bug {
             Bug::SessionExpiryLocalClock => "session_expiry_local_clock",
             Bug::LeaseWallClock => "lease_wall_clock",
             Bug::SnapshotChunksMixed => "snapshot_chunks_mixed",
+            Bug::NoCheckQuorum => "no_check_quorum",
         }
     }
 

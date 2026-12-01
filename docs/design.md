@@ -214,6 +214,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `commit_needs_all` | the leader commits only what every voter holds | liveness only |
 | `vr_view_change_needs_all` | a new VR primary waits for every replica's DoViewChange | liveness only |
 | `fixed_election_timeout` | every server waits the top of the election range, not a random timeout | liveness only; slower recovery in the runs that pass |
+| `no_check_quorum` | a leader never steps down for want of acks | liveness only; needs a leader left deaf (`liveness_one_way`) |
 | `removed_never_campaigns` | a server removed by its newest, uncommitted config never campaigns | liveness only; found by the model checker's probe, not the nemesis |
 | `transfer_forces_vote` | a transfer vote is granted without the log check | overwritten commit; two leaders in one term under joint consensus |
 | `transfer_keeps_lease` | a leader keeps serving lease reads after sending `TimeoutNow` | stale read; needs the nemesis that cuts off the old leader |

@@ -181,7 +181,10 @@ improvement can be named.
 - v20: tried bug ack_last_index (ack to own log end); unreachable (no-op + exact backoff), written
   up in design.md, not planted. One-way link faults: Deafen / Mute / DeafenLeader / MuteLeader,
   profile one_way; correct 0 / 3,000; deaf-leader test (CheckQuorum steps it down).
-  Next: fold mc 46640815016; sweep at HEAD for one_way.
+  v20b: liveness_one_way (settle, then the leader deaf for good). Finding: without PreVote a deaf
+  server with an up-to-date log stalls the cluster (224 / 1,000; votes granted reset timers;
+  test seed 7). Profile runs with PreVote: 0 / 2,000. Bug 29 no_check_quorum: 1,000 / 1,000,
+  seed 0. Next: fold mc 46640815016; sweep at HEAD (one_way, liveness_one_way, bug 29); site card.
 
 ## Notes
 

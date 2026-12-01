@@ -1040,7 +1040,7 @@ impl Node {
                     .get(&n)
                     .is_some_and(|p| now.saturating_sub(p.last_ack) < window)
         });
-        if !alive && !self.bug(Bug::LeaseFromAck) {
+        if !alive && !self.bug(Bug::LeaseFromAck) && !self.bug(Bug::NoCheckQuorum) {
             let term = self.st.cur.term;
             self.become_follower(term, None);
             self.reset_election();

@@ -119,6 +119,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::LeaseWallClock, 21),
         // Needs snapshots sent in parts (`snapshot_parts`).
         (Bug::SnapshotChunksMixed, 1),
+        // Needs a leader left deaf after the settle (`liveness_one_way`).
+        (Bug::NoCheckQuorum, 0),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {
@@ -450,4 +452,21 @@ fn a_deaf_leader_steps_down_and_writes_go_on() {
     assert!(r.stats.leaders_elected >= 2, "{:?}", r.stats);
     // Fault-free, this scenario completes 297 writes; with the leader cut off entirely, 268.
     assert!(r.ops_completed >= 200, "completed {}", r.ops_completed);
+}
+
+/// Without PreVote, one deaf server with an up-to-date log stalls the cluster for good: it times
+/// out and asks for votes in ever higher terms, the others grant them and reset their timers, and
+/// it never hears the grants. Nobody else ever campaigns. PreVote fixes it, since granting a
+/// pre-vote does not reset a timer. Seed 7 of `liveness_one_way` shows both.
+#[test]
+fn deaf_node_without_prevote_stalls_the_cluster() {
+    use crate::check::ViolationKind;
+    let p = FaultProfile::named("liveness_one_way").unwrap();
+    let mut s = Scenario::random(7, &p);
+    assert!(s.prevote);
+    assert_eq!(run(&s).verdict, Verdict::Pass);
+    s.prevote = false;
+    let r = run(&s);
+    assert_eq!(r.verdict, Verdict::Fail);
+    assert_eq!(r.violation.unwrap().kind, ViolationKind::Liveness);
 }

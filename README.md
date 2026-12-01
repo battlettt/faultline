@@ -230,14 +230,22 @@ part 2 of the old. With the same bound the correct build completes at 256,247 st
 
 **One-way links.** Partitions in Faultline cut both directions. Real ones often do not: a node
 whose inbound traffic is dropped still sends, and a node whose outbound traffic is dropped still
-hears. The `one_way` profile adds both, half the time aimed at the leader. A deaf leader keeps
-sending heartbeats, so its followers never time out; it is CheckQuorum that saves the cluster,
-since the leader hears no acks and steps down, and leader stickiness keeps the deaf node's own
-campaigns from deposing whoever wins next. A hand-driven test deafens the leader at 1 s: a new
-leader is elected and 243 writes complete in 6 s, against 268 when the leader is cut off in both
-directions and 297 with no fault. The correct build passes 3,000 of 3,000 local runs. No planted
-bug became easier to catch, which says these two defences cover the case; a build without them
-would show it as lost availability rather than lost safety.
+hears. The `one_way` profile adds both, half the time aimed at the leader; the correct build
+passes 3,000 of 3,000 local runs. A deaf leader keeps sending heartbeats, so its followers never
+time out. CheckQuorum is what saves the cluster: the leader hears no acks and steps down. A
+hand-driven test deafens the leader at 1 s; a new leader is elected and 243 writes complete in
+6 s, against 268 when the leader is cut off both ways and 297 with no fault.
+
+Stepping down is not the end of it. The deaf server, now a follower, hears no leader, times out
+and asks for votes in a higher term. Its log is as long as anyone's, so the others grant the
+vote, and granting a vote resets their election timers. It never hears the grants, so it times
+out again, one term higher, and nobody else ever campaigns. The `liveness_one_way` profile
+leaves the leader deaf after the faults end, with every other server healthy; without PreVote
+the cluster stalled for good in 224 of 1,000 runs. With PreVote the deaf server asks for
+pre-votes, which do not reset anyone's timer, the healthy pair elect a leader, and all 2,000 runs
+pass, so the profile runs with PreVote, the configuration etcd recommends for the same reason. A
+test pins seed 7 both ways. The planted `no_check_quorum` drops CheckQuorum: the deaf leader is
+never deposed and every run with it stalls.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable

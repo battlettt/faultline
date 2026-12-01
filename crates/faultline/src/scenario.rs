@@ -791,10 +791,19 @@ impl Scenario {
             srng.shuffle(&mut all);
             all.truncate(srng.below(f + 1) as usize);
             all.sort_unstable();
+            if profile.settle_deaf_leader {
+                all.clear();
+            }
             faults.push(TimedFault {
                 at_us: horizon,
                 fault: Fault::Settle { down: all },
             });
+            if profile.settle_deaf_leader {
+                faults.push(TimedFault {
+                    at_us: horizon + 1_000_000,
+                    fault: Fault::DeafenLeader,
+                });
+            }
             s.horizon_us = horizon + profile.settle_us;
         }
         s.faults = faults;
@@ -854,6 +863,9 @@ pub struct FaultProfile {
     /// After the horizon, a `Settle` fault keeps up to a minority down, then this much quiet time
     /// in which the cluster must make progress. Zero: no settle, no liveness check.
     pub settle_us: u64,
+    /// The settle leaves nobody down, but a second later the leader goes deaf for good: it still
+    /// sends heartbeats and hears nothing. The others are a healthy majority and must go on.
+    pub settle_deaf_leader: bool,
     /// Half of the membership faults remove the current leader and isolate it a few
     /// milliseconds later (`RemoveLeader`, then `IsolateLeader`).
     pub aim_membership: bool,
@@ -922,6 +934,7 @@ impl Default for FaultProfile {
             clock_steps: false,
             snapshot_parts: 0,
             one_way: false,
+            settle_deaf_leader: false,
         }
     }
 }
@@ -997,6 +1010,12 @@ impl FaultProfile {
                 Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
                 Bug::PrevoteAsVote => p.prevote = true,
                 Bug::CommitNeedsAll | Bug::FixedElectionTimeout => p.settle_us = LIVENESS_TAIL_US,
+                Bug::NoCheckQuorum => {
+                    p.one_way = true;
+                    p.prevote = true;
+                    p.settle_us = LIVENESS_TAIL_US;
+                    p.settle_deaf_leader = true;
+                }
                 Bug::VrViewChangeNeedsAll => {
                     p.settle_us = LIVENESS_TAIL_US;
                     p.protocol = Protocol::Vr;
@@ -1064,6 +1083,14 @@ impl FaultProfile {
                 p.read_mode = ReadMode::Lease;
             }
             "liveness" => p.settle_us = LIVENESS_TAIL_US,
+            // Without PreVote a deaf node with an up-to-date log stalls the cluster for good
+            // (see `deaf_node_without_prevote_stalls_the_cluster`), so this profile runs with it.
+            "liveness_one_way" => {
+                p.one_way = true;
+                p.prevote = true;
+                p.settle_us = LIVENESS_TAIL_US;
+                p.settle_deaf_leader = true;
+            }
             "joint_liveness" => {
                 p.membership = true;
                 p.joint = true;
