@@ -1036,6 +1036,30 @@ impl FaultProfile {
             }
             "corruption" => p.disk_modes.push(DiskMode::Corrupt),
             "sessions" => p.session_ttl_us = SESSION_TTL_US,
+            // Every Raft feature at once, for the faults where they meet.
+            "combined" => {
+                p.membership = true;
+                p.joint = true;
+                p.prevote = true;
+                p.transfers = true;
+                p.follower_reads = true;
+                p.disk_modes.push(DiskMode::Corrupt);
+                p.session_ttl_us = SESSION_TTL_US;
+                p.clock_steps = true;
+            }
+            // The other half: learners instead of joint consensus, lease reads instead of
+            // follower reads.
+            "combined_lease" => {
+                p.membership = true;
+                p.learners = true;
+                p.prevote = true;
+                p.transfers = true;
+                p.aim_transfer = true;
+                p.read_mode = ReadMode::Lease;
+                p.disk_modes.push(DiskMode::Corrupt);
+                p.session_ttl_us = SESSION_TTL_US;
+                p.clock_steps = true;
+            }
             "clock_steps" => {
                 p.clock_steps = true;
                 p.read_mode = ReadMode::Lease;
