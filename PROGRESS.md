@@ -134,7 +134,10 @@ improvement can be named.
   steps; sim 84 / 2,000 locally, seed 31; correct build complete at 18,473,475 states.
   Bug 21 `transfer_keeps_lease` (1451e4c): a real bug in my transfer, leases kept after
   TimeoutNow; fixed; aimed nemesis 53 / 4,000, seed 61. c13 clean, 8,389,244 states.
-  Next: Actions numbers for bugs 20 and 21, c14 to c17, hunt.
+  Follower reads and bug 22 `follower_read_no_wait` (dc0f3c9): 142 / 3,000 locally, seed 0.
+  The 20,000-seed sweep failed one correct `transfer` run (seed 19083): a restarted leader counted
+  a round echoed on a reply to its old term; replies to an older term now echo round 0 (d1a30ca).
+  Next: Actions numbers for bugs 20 to 22, c14 to c17, hunt.
 
 ## Notes
 
