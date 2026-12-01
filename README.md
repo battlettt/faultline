@@ -131,7 +131,7 @@ a random voter. `transfer_forces_vote` drops the log check for transfer votes, o
 the old leader only hands over to a caught-up server. That theory breaks because the old leader
 keeps committing while `TimeoutNow` is in flight: the model checker's 18-step trace commits a
 write on the old leader and one follower, then the target wins that follower's vote and
-overwrites the write.
+overwrites the write. [`docs/leadership-transfer.md`](docs/leadership-transfer.md) walks through it.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
