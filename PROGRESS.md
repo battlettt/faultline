@@ -173,8 +173,11 @@ improvement can be named.
   correct 0 / 3,000 on snapshot_parts. Profile snapshot_parts snapshots every 8 entries.
   Actions sweep aaa4a11: bug 26 16,215 / 20,000, bug 27 382 / 20,000; correct 0 in 440,000
   across 22 profiles. Actions sweep 35a8a51: bug 28 712 / 20,000 (41 faults to 8); correct
-  0 in 460,000 across 23 profiles. Next:
-  mc at HEAD for b16, b17, c21, c22; site card.
+  0 in 460,000 across 23 profiles.
+- v19: model checker sends snapshots in parts (`--snapshot-parts`): bug 28 in 23 steps (40,933
+  states); correct complete at 256,247 (term 1, 3 proposals, 1 drop); 5M states clean at term 2
+  with a crash. Snapshot ghost and per-peer part progress encoded only when parts > 1.
+  Next: mc at HEAD (46639907293 predates this; dispatch again) for b16 to b18, c21 to c23.
 
 ## Notes
 

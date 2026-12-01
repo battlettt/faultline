@@ -223,7 +223,10 @@ parts of a new one then install as one state that no server ever had. The log ch
 it, since nothing is applied out of order; what catches it is a new invariant: every snapshot at
 one index, taken or installed, must hold the same state. It is caught in 712 of 20,000 runs on Actions
 (the first version, without that invariant, caught 3 in 3,000), and seed 1 shrinks from 51 faults
-to 7. The correct build passes all 20,000 with snapshots in parts.
+to 7. The correct build passes all 20,000 with snapshots in parts. The model checker sends snapshots in
+parts too (`--snapshot-parts`) and finds the bug in 23 steps: a dropped append makes the leader
+send a snapshot, a newer one overtakes it, and the follower installs part 1 of the new snapshot with
+part 2 of the old. With the same bound the correct build completes at 256,247 states.
 
 The node is a pure function of its inputs (`tick`, `handle_message`, `handle_client`), with storage
 split into what has been written and what has been synced. Every reply that depends on durable
@@ -386,6 +389,7 @@ flight):
 | `follower_read_no_wait` | linearizability, 17 steps (1 read to a follower) | 2,780 | 0.0 s |
 | `learner_counts` | state machine safety, 21 steps (4 nodes, 1 learner catch-up) | 377,095 | 1.9 s |
 | `corrupt_truncates` | state machine safety, 15 steps (1 crash, 1 damaged entry) | 26,469 | 0.1 s |
+| `snapshot_chunks_mixed` | state machine safety (snapshots), 23 steps (snapshots in 2 parts, 1 drop) | 40,933 | 0.2 s (local) |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,
@@ -629,7 +633,7 @@ the plain rate, and the correct build passes all 20,000.
 - **The model checker is bounded and abstract.** Three nodes, a few messages in flight, no
   timers (time is a choice, not a clock), so no leases, session expiry or clock steps
   (`transfer_keeps_lease`, `session_expiry_local_clock` and `lease_wall_clock` are out of its
-  reach), snapshots go in one message (so `snapshot_chunks_mixed` is out of reach too), reads only with heartbeat rounds bounded, and membership changes only as one joint
+  reach), reads only with heartbeat rounds bounded, and membership changes only as one joint
   change or one learner catch-up on four nodes. VR's state space grows fast without symmetry. A clean result without
   "complete" means nothing was found in that many states.
 - **Real time is the client's view.** The real-time edges use call and return times as the clients

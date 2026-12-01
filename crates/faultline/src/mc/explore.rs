@@ -69,6 +69,8 @@ pub struct McConfig {
     /// Synced log entries a crashed server's disk may damage (one per fault; Raft only).
     #[serde(skip_serializing_if = "is_zero")]
     pub corruptions: u8,
+    /// Snapshots go in this many parts (0 or 1: one message).
+    pub snapshot_parts: u8,
     /// Followers answer reads too, and the model checker sends reads to any up node.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follower_reads: bool,
@@ -125,6 +127,7 @@ impl Default for McConfig {
             transfers: 0,
             reads: 0,
             corruptions: 0,
+            snapshot_parts: 0,
             follower_reads: false,
             learners: false,
             max_round: 0,
@@ -145,6 +148,7 @@ impl McConfig {
             follower_reads: self.follower_reads,
             encode_reads: self.reads > 0,
             learners: self.learners,
+            snapshot_parts: self.snapshot_parts,
             ..RaftConfig::default()
         }
     }
@@ -274,6 +278,8 @@ type Fresh<R> = (u32, Action, McState<R>, (u64, u64));
 type Stop = (u32, Action, Option<(ViolationKind, String)>);
 
 /// What one action from one state led to.
+// Successors are built and consumed in place; boxing the state would cost an allocation each.
+#[allow(clippy::large_enum_variant)]
 enum Outcome<R: Checkable> {
     /// A safety invariant broke.
     Violation(ViolationKind, String),

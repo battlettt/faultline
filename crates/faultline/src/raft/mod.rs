@@ -2063,6 +2063,21 @@ impl Node {
             put(out, next);
             put(out, matched);
         }
+        // Only when snapshots go in parts: which snapshot each peer is being sent, and how far.
+        if self.cfg.snapshot_parts > 1 {
+            let mut sp: Vec<(u8, Index, u8)> = self
+                .progress
+                .iter()
+                .map(|(&p, pr)| (perm[p as usize], pr.snap_at, pr.snap_part))
+                .collect();
+            sp.sort_unstable();
+            out.push(0xF2);
+            for (p, at, part) in sp {
+                out.push(p);
+                put(out, at);
+                out.push(part);
+            }
+        }
         put(out, self.pending_writes.len() as u64);
         for (i, (t, c, s)) in &self.pending_writes {
             put(out, *i);

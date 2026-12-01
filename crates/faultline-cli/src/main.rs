@@ -29,6 +29,7 @@ USAGE:
                    [--max-round R]   (with reads: a leader sends heartbeats only below round R)
                    [--learners]   (with --reconfigs: a leader adds a spare, which catches up as a learner first)
                    [--corruptions K]   (a crashed server's disk may damage one synced log entry, K times)
+                   [--snapshot-parts P]   (snapshots go in P parts, one per ack)
                    [--threads N]   (workers; default every core; the result does not depend on N)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
@@ -634,6 +635,7 @@ fn cmd_mc(args: &[String]) {
         transfers: num("--transfers", base.transfers as u64) as u8,
         reads: num("--reads", base.reads as u64) as u8,
         corruptions: num("--corruptions", base.corruptions as u64) as u8,
+        snapshot_parts: num("--snapshot-parts", base.snapshot_parts as u64) as u8,
         follower_reads: args.iter().any(|a| a == "--follower-reads") || base.follower_reads,
         max_round: num("--max-round", base.max_round),
         learners: args.iter().any(|a| a == "--learners") || base.learners,

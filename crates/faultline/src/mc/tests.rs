@@ -605,3 +605,31 @@ fn a_damaged_follower_that_votes_at_once_loses_a_commit() {
     assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
     assert_eq!(r.states, 153_055);
 }
+
+/// Snapshots in parts in the model checker: with `snapshot_chunks_mixed`, a follower puts the
+/// first part of a newer snapshot together with the last part of an older one. The correct build
+/// asks for the first part again, and is clean.
+#[test]
+fn parts_of_two_snapshots_install_as_one() {
+    let cfg = |bug: Option<Bug>| McConfig {
+        snapshot_parts: 2,
+        max_term: 1,
+        proposals: 3,
+        crashes: 0,
+        drops: 1,
+        duplicates: 0,
+        max_msgs: 3,
+        max_states: 2_000_000,
+        bugs: bug.map_or(BugSet::NONE, BugSet::only),
+        ..McConfig::default()
+    };
+    let v = check(&cfg(Some(Bug::SnapshotChunksMixed)))
+        .violation
+        .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::StateMachineSafety);
+    assert_eq!(v.trace.len(), 23, "{:?}", v.trace);
+    assert!(v.detail.contains("snapshot"), "{}", v.detail);
+    let r = check(&cfg(None));
+    assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
+    assert_eq!(r.states, 256_247);
+}

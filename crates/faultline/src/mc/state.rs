@@ -76,6 +76,10 @@ pub struct McState<R: Checkable> {
     pub used: Used,
     /// Reads are on, so heartbeat rounds on messages are part of the state.
     rounds: bool,
+    /// State digest of every snapshot taken or installed, by index; kept only when snapshots
+    /// are sent in parts, so other states hash as before.
+    pub snapshots: BTreeMap<Index, u64>,
+    parts: bool,
 }
 
 impl<R: Checkable> Clone for McState<R> {
@@ -91,6 +95,8 @@ impl<R: Checkable> Clone for McState<R> {
             reads: self.reads.clone(),
             used: self.used,
             rounds: self.rounds,
+            snapshots: self.snapshots.clone(),
+            parts: self.parts,
         }
     }
 }
@@ -194,6 +200,8 @@ impl<R: Checkable> McState<R> {
             reads: Vec::new(),
             used: Used::default(),
             rounds: cfg.reads > 0,
+            snapshots: BTreeMap::new(),
+            parts: cfg.snapshot_parts > 1,
         };
         for i in 0..n {
             s.step(i, |_| {});
@@ -283,6 +291,13 @@ impl<R: Checkable> McState<R> {
         if self.used.corruptions > 0 {
             out.push(0xF5);
             out.push(self.used.corruptions);
+        }
+        if !self.snapshots.is_empty() {
+            out.push(0xF3);
+            for (i, d) in &self.snapshots {
+                put(out, *i);
+                put(out, *d);
+            }
         }
         if self.used.reads > 0 {
             out.push(0xF9);
@@ -447,7 +462,18 @@ impl<R: Checkable> McState<R> {
                         }
                     }
                 }
-                Output::Reply(_) | Output::Snapshot { .. } => {}
+                Output::Reply(_) => {}
+                Output::Snapshot { index, state } => {
+                    if self.parts {
+                        let d0 = *self.snapshots.entry(index).or_insert(state);
+                        if d0 != state && bad.is_none() {
+                            bad = Some((
+                                ViolationKind::StateMachineSafety,
+                                format!("n{i} holds a snapshot at index {index} whose state differs from another node's"),
+                            ));
+                        }
+                    }
+                }
                 Output::Applied { index, digest, .. } => {
                     if R::CHECK_COMPLETENESS {
                         let t = self.applied_in.entry(index).or_insert(term);

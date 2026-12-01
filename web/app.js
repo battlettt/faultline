@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=40', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=41', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1185,6 +1185,8 @@ const MC = {
   learner_counts: { label: 'learner_counts', bug: 'learner_counts', config: { learners: true, reconfigs: 1, nodes: 4, voters: 3, max_term: 2, proposals: 1, crashes: 0, drops: 0, duplicates: 0, max_msgs: 4 } },
   corruption_correct: { label: 'the correct build with a damaged disk', config: { corruptions: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3 } },
   corrupt_truncates: { label: 'corrupt_truncates', bug: 'corrupt_truncates', config: { corruptions: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3 } },
+  parts_correct: { label: 'the correct build with snapshots in parts', config: { snapshot_parts: 2, max_term: 1, proposals: 3, crashes: 0, drops: 1, duplicates: 0, max_msgs: 3 } },
+  snapshot_chunks_mixed: { label: 'snapshot_chunks_mixed', bug: 'snapshot_chunks_mixed', config: { snapshot_parts: 2, max_term: 1, proposals: 3, crashes: 0, drops: 1, duplicates: 0, max_msgs: 3 } },
   removed_never_campaigns: { label: 'removed_never_campaigns', bug: 'removed_never_campaigns', config: { joint: true, reconfigs: 1, max_term: 2, proposals: 0, crashes: 1, drops: 0, duplicates: 0, max_msgs: 3, progress: 200 } },
 };
 
@@ -1197,7 +1199,8 @@ function mcBound(c) {
   const change = c.reconfigs ? `, ${c.reconfigs} membership change${c.reconfigs === 1 ? '' : 's'} ${how}` : '';
   const nodes = c.voters ? `${c.nodes} nodes (${c.voters} voters)` : `${c.nodes || 3} nodes`;
   const damage = c.corruptions ? `, ${c.corruptions} damaged log entr${c.corruptions === 1 ? 'y' : 'ies'} on a crashed disk` : '';
-  return `${nodes}, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}${change}${handover}${reads}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}${damage}, at most ${c.max_msgs} messages in flight${probe}`;
+  const parts = c.snapshot_parts > 1 ? `, snapshots sent in ${c.snapshot_parts} parts` : '';
+  return `${nodes}, ${what} up to ${c.max_term}, ${c.proposals} proposal${c.proposals === 1 ? '' : 's'}${change}${handover}${reads}${parts}, ${c.crashes} crash${c.crashes === 1 ? '' : 'es'}${damage}, at most ${c.max_msgs} messages in flight${probe}`;
 }
 
 async function runMc(key) {

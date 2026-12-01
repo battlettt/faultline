@@ -44,6 +44,8 @@ jobs:
           $F mc --bug stale_leader_read --reads 1 --max-round 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b14.json
           # A crashed server's disk damages one synced entry.
           $F mc --bug corrupt_truncates --corruptions 1 --max-term 3 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --out b17.json
+          # Snapshots in parts: parts of two snapshots collected as one.
+          $F mc --bug snapshot_chunks_mixed --snapshot-parts 2 --max-term 1 --proposals 3 --crashes 0 --drops 1 --dups 0 --max-msgs 3 --out b18.json
       - name: correct build at the same bounds
         run: |
           F="/usr/bin/time -v ./target/release/faultline"
@@ -79,6 +81,7 @@ jobs:
           $F mc --follower-reads --reads 1 --max-round 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c20.json
           $F mc --learners --reconfigs 1 --nodes 4 --voters 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c21.json
           $F mc --corruptions 1 --max-term 3 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c22.json
+          $F mc --snapshot-parts 2 --max-term 2 --proposals 3 --crashes 1 --drops 1 --dups 0 --max-msgs 3 --max-states $S --out c23.json
       - name: merge
         run: |
           python3 - <<'PY'
