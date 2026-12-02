@@ -1,0 +1,144 @@
+{
+ "protocol": "vr",
+ "seeds": 2000,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "quorum one short",
+   "sweep": 594,
+   "liveness": 1211,
+   "mc": "leader_completeness, 6 steps"
+  },
+  {
+   "mutant": "view change one short",
+   "sweep": 177,
+   "liveness": 445,
+   "mc": "leader_completeness, 5 steps"
+  },
+  {
+   "mutant": "sends its log one vote short",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "new primary need not be in the quorum",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "picks the longest log",
+   "sweep": 71,
+   "liveness": 131,
+   "mc": null
+  },
+  {
+   "mutant": "picks the newest view only",
+   "sweep": 630,
+   "liveness": 1450,
+   "mc": "leader_completeness, 7 steps"
+  },
+  {
+   "mutant": "lowest commit in the view change",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "mixes view changes",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "mixes view-change votes",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "accepts prepares of old views",
+   "sweep": 368,
+   "liveness": 945,
+   "mc": "leader_completeness, 13 steps"
+  },
+  {
+   "mutant": "prepares from anyone",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "counts acks of other views",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "writes past a gap",
+   "sweep": 1951,
+   "liveness": 2000,
+   "mc": "state_machine_safety, 5 steps"
+  },
+  {
+   "mutant": "believes the primary's commit point",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "forgets it is behind",
+   "sweep": 360,
+   "liveness": 1039,
+   "mc": "leader_completeness, 20 steps"
+  },
+  {
+   "mutant": "old log counts as the new view's",
+   "sweep": 126,
+   "liveness": 352,
+   "mc": "leader_completeness, 16 steps"
+  },
+  {
+   "mutant": "takes part while recovering",
+   "sweep": 191,
+   "liveness": 73,
+   "mc": "leader_completeness, 11 steps"
+  },
+  {
+   "mutant": "answers recovery outside normal status",
+   "sweep": 1334,
+   "liveness": 107,
+   "mc": "leader_completeness, 16 steps"
+  },
+  {
+   "mutant": "ignores the nonce",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "recovers from one answer",
+   "sweep": 26,
+   "liveness": 18,
+   "mc": null
+  },
+  {
+   "mutant": "recovers from an older primary",
+   "sweep": 25,
+   "liveness": 37,
+   "mc": null
+  },
+  {
+   "mutant": "no resend",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  }
+ ]
+}
