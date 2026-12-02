@@ -1,0 +1,34 @@
+name: mutants
+# Break one protocol's code one line at a time and record which check notices
+# (scripts/mutants.py). Each protocol runs on its own machine; results go to docs/results.
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: random runs per broken version
+        default: "2000"
+
+permissions:
+  contents: write
+
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        protocol: [paxos, raft, vr]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: python3 scripts/mutants.py ${{ matrix.protocol }} ${{ inputs.seeds || '2000' }} docs/results/mutants-${{ matrix.protocol }}.json
+      - name: commit results
+        run: |
+          git config user.name "faultline-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/results
+          git diff --cached --quiet || git commit -m "mutants: ${{ matrix.protocol }} results"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push && exit 0; sleep 5; done
+          exit 1

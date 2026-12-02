@@ -243,3 +243,71 @@ fn a_replica_that_missed_start_view_does_not_shorten_the_chosen_log() {
     let r = sim::run(&Scenario::random(9112, &p));
     assert_eq!(r.verdict, Verdict::Pass, "{:?}", r.violation);
 }
+
+fn alone(size: u8) -> VrReplica {
+    let members: Vec<NodeId> = (0..size).collect();
+    let disk = VrReplica::fresh_disk(0, &members);
+    VrReplica::boot(0, &RaftConfig::default(), disk, Rng::new(1), 0)
+}
+
+fn tell(r: &mut VrReplica, from: NodeId, msg: Msg) {
+    r.handle_message(1_000, Envelope { from, to: 0, msg });
+}
+
+/// A log sent for view 3 must not count toward view 6, which has the same primary: ops may have
+/// been chosen in between. The model checker stops before any server is primary twice.
+#[test]
+fn a_view_change_ignores_logs_sent_for_an_earlier_view() {
+    let mut r = alone(3);
+    let dvc = |view| Msg::DoViewChange {
+        view,
+        log: Arc::new(Vec::new()),
+        last_normal: 0,
+        commit: 0,
+    };
+    tell(&mut r, 2, dvc(3));
+    tell(&mut r, 1, Msg::StartViewChange { view: 4 });
+    tell(&mut r, 1, Msg::StartViewChange { view: 6 });
+    assert_eq!(r.status, Status::ViewChange, "no log for view 6 came in");
+    tell(&mut r, 1, dvc(6));
+    assert_eq!(r.status, Status::Normal);
+}
+
+/// A primary that leads again must not count an answer from its first time. This needs five
+/// servers to do harm, as in Multi-Paxos.
+#[test]
+fn a_primary_ignores_acks_from_its_earlier_view() {
+    let mut r = alone(5);
+    for from in [1, 2] {
+        tell(&mut r, from, Msg::StartViewChange { view: 5 });
+    }
+    for from in [1, 2] {
+        tell(
+            &mut r,
+            from,
+            Msg::DoViewChange {
+                view: 5,
+                log: Arc::new(Vec::new()),
+                last_normal: 4,
+                commit: 0,
+            },
+        );
+    }
+    assert_eq!(r.role(), Role::Leader);
+    r.handle_client(
+        1_000,
+        ClientRequest {
+            client: 1,
+            seq: 1,
+            op: Op::Put {
+                key: "k".into(),
+                value: "v".into(),
+            },
+        },
+    );
+    tell(&mut r, 1, Msg::PrepareOk { view: 5, op: 1 });
+    tell(&mut r, 2, Msg::PrepareOk { view: 0, op: 1 });
+    assert_eq!(r.commit(), 0, "two of five hold it in view 5");
+    tell(&mut r, 2, Msg::PrepareOk { view: 5, op: 1 });
+    assert_eq!(r.commit(), 1);
+}
