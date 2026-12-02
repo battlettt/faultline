@@ -434,6 +434,7 @@ flight):
 | `paxos_forget_promise` | leader completeness, 11 steps (Multi-Paxos, 1 crash) | 122,242 | 0.6 s |
 | `paxos_first_value` | leader completeness, 18 steps (Multi-Paxos, ballots up to 3) | 272,540 | 2.2 s |
 | `paxos_stale_learn` | state machine safety, 14 steps (Multi-Paxos, 3 proposals, 2 drops) | 2,004,942 | 13.3 s |
+| `paxos_promise_offset` | leader completeness, 16 steps (Multi-Paxos, 3 proposals) | 8,770 | 0.0 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,
@@ -460,9 +461,11 @@ safety instead, in 19 steps. Adding one crash to the transfer bound is too big t
 million states, no violation.
 
 Multi-Paxos, correct build: with one crash, two proposals and ballots up to 2 the search
-completes at 36,335,663 states (298 s), no violation; with three proposals and compaction after
+completes at 36,335,663 states (340 s), no violation; with three proposals and compaction after
 two applied slots (so snapshots travel in promises and to lagging acceptors) it completes at
 1,311,194 states. With one drop and ballots up to 3 it stops at 40 million states, no violation.
+All three runs compare snapshots too; the first time I ran them, they did not (see "My model
+checker skipped the snapshots it claimed to check").
 
 **Reads.** `--reads K` lets a client send up to K reads to a leader, or with `--follower-reads` to
 any node. A ghost records, when each read starts, the newest write any up node has applied, and

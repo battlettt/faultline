@@ -222,6 +222,9 @@ rule: keep going; never stop at "done" while an improvement can be named.
   hand-driven tests in paxos/tests.rs; three look harmless. Sweep 46874017957 (bug 34) is running;
   mc must be dispatched again for b23 and c27 after 46871490017 lands. Then the card: 34 of 34.
   Next: the same one-line breaking for Raft and VR.
+  Sweep at 8fb3fbc: 34 of 34, correct 0 / 580,000 (29 sets). mc at 07befae folded in (b22, c24-c26
+  with the snapshot check). Card updated. VR: two survivors now have tests. The Mac ran out of
+  memory, so mutants run in the mutants workflow. Waiting on 46892984788 (mutants, all three).
 
 ## Notes
 
