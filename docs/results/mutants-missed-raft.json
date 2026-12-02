@@ -1,6 +1,6 @@
 {
  "protocol": "raft",
- "seeds": 20000,
+ "seeds": 100000,
  "rows": [
   {
    "mutant": "unchanged",
@@ -18,24 +18,24 @@
   },
   {
    "mutant": "believes the leader's commit point",
-   "sweep": 0,
-   "churn": 0,
-   "late": 1,
-   "leads_twice": 21
+   "sweep": 3,
+   "churn": 1,
+   "late": 6,
+   "leads_twice": 80
   },
   {
    "mutant": "acks its whole log",
    "sweep": 0,
    "churn": 0,
    "late": 0,
-   "leads_twice": 0
+   "leads_twice": 1
   },
   {
    "mutant": "counts acks of other terms",
-   "sweep": 1,
+   "sweep": 3,
    "churn": 0,
    "late": 0,
-   "leads_twice": 5
+   "leads_twice": 19
   },
   {
    "mutant": "matched may go back",
@@ -49,7 +49,7 @@
    "sweep": 0,
    "churn": 0,
    "late": 0,
-   "leads_twice": 0
+   "leads_twice": 1
   }
  ]
 }
