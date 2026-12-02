@@ -233,8 +233,10 @@ rule: keep going; never stop at "done" while an improvement can be named.
   
 - v25: profiles `churn` and `late` (`NetConfig::late_ppm`). Missed mistakes rerun at 20,000 seeds
   each way: 3 of the 9 real gaps are ever caught, rarely (docs/results/mutants-missed-*.json). mc at
-  9b03e1e: 0 violations in 29 correct runs; VR at 3 views stops at 40M states. Next: aim the search
-  at the gaps (a nemesis that returns the old leader to power while its old replies are held).
+  9b03e1e: 0 violations in 29 correct runs; VR at 3 views stops at 40M states.
+- v26: profile `leads_twice` (late messages, handovers, quick leader restarts). 4 of the 9 real gaps
+  are now caught at random (68, 21, 5 and 1 in 20,000). In ci and the sweep from here on. Next:
+  look at the five still unseen; run the sweep so the README totals include the new profile.
 
 ## Notes
 
