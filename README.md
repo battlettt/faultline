@@ -60,6 +60,7 @@ rest of the nemesis.
 | `paxos_first_value` | 2,379 / 20,000 (11.9%) | state machine safety (Paxos) | 1 | 51 to 5 |
 | `paxos_stale_learn` | 12,370 / 20,000 (61.9%) | state machine safety (Paxos) | 0 | 51 to 2 |
 | `paxos_promise_offset` | 9,868 / 20,000 (49.3%) | state machine safety (Paxos) | 7 | 43 to 4 |
+| `paxos_transfer_skips_phase1` | 3,304 / 20,000 (16.5%) | state machine safety (Paxos) | 2 | 30 to 7 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -68,12 +69,12 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 560,000 runs** (20,000 seeds on each of the mixed,
+**The correct build: 0 violations in 580,000 runs** (20,000 seeds on each of the mixed,
 membership change, joint consensus, lease-read, transaction, VR, Multi-Paxos, PreVote, Raft liveness, Raft
 liveness with PreVote, joint consensus liveness with and without PreVote, leadership transfer,
 transfer with lease reads, follower reads, leader restart, learners, damaged log entries,
 expiring sessions, wall clock steps, snapshots in parts, one-way links, everything combined (with and without lease reads), VR
-liveness, and a deaf leader under Raft, VR and Multi-Paxos), 0 unknown verdicts. The
+liveness, leadership transfer under Multi-Paxos, and a deaf leader under Raft, VR and Multi-Paxos), 0 unknown verdicts. The
 first run of the new transfer profiles failed once, and that failure was a real stale read in
 ReadIndex (see "The sweep found a stale read in my ReadIndex" below).
 Getting there took real fixes: the VR bug in "The sweep found a bug in my VR" below, and in v11 a
