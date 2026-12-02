@@ -5,37 +5,44 @@
   {
    "mutant": "unchanged",
    "sweep": 0,
-   "churn": 0
+   "churn": 0,
+   "late": 0
   },
   {
    "mutant": "grants votes for old terms",
    "sweep": 0,
-   "churn": 0
+   "churn": 0,
+   "late": 0
   },
   {
    "mutant": "believes the leader's commit point",
    "sweep": 0,
-   "churn": 0
+   "churn": 0,
+   "late": 1
   },
   {
    "mutant": "acks its whole log",
    "sweep": 0,
-   "churn": 0
+   "churn": 0,
+   "late": 0
   },
   {
    "mutant": "counts acks of other terms",
    "sweep": 1,
-   "churn": 0
+   "churn": 0,
+   "late": 0
   },
   {
    "mutant": "matched may go back",
    "sweep": 0,
-   "churn": 0
+   "churn": 0,
+   "late": 0
   },
   {
    "mutant": "commits entries of old terms",
    "sweep": 0,
-   "churn": 0
+   "churn": 0,
+   "late": 0
   }
  ]
 }
