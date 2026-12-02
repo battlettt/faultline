@@ -230,8 +230,11 @@ rule: keep going; never stop at "done" while an improvement can be named.
   in: 0 violations in 29 correct runs. c29 (VR, term 3, no drops) reached only 2,032 states, so it
   shows nothing; it now allows drops. The Paxos mutants run is dispatched again with the term-5
   bound: does it catch "keeps old ballots on merge"? Cancelled macOS CI jobs never got a runner.
-  Next: five-server runs of the
-  "leads twice" mistakes, to see whether a nemesis can catch them at random.
+  
+- v25: profiles `churn` and `late` (`NetConfig::late_ppm`). Missed mistakes rerun at 20,000 seeds
+  each way: 3 of the 9 real gaps are ever caught, rarely (docs/results/mutants-missed-*.json). mc at
+  9b03e1e: 0 violations in 29 correct runs; VR at 3 views stops at 40M states. Next: aim the search
+  at the gaps (a nemesis that returns the old leader to power while its old replies are held).
 
 ## Notes
 

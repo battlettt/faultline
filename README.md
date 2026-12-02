@@ -750,6 +750,21 @@ The nine real gaps share a few causes:
 - **A restarted server trusts old answers** (VR). Replies meant for its previous restart must not
   count.
 
+**Could more random runs have found them? Mostly not.** I reran only the missed mistakes, 20,000
+runs each, in three ways: normal faults, faults that come much faster (`churn`), and fast faults
+where 1 message in 20 can arrive up to 3 seconds late (`late`).
+
+| Real gap | Normal | Churn | Late |
+|---|---|---|---|
+| Paxos: keeps an old ballot number | 20 | 51 | 46 |
+| Raft: counts replies from its first time | 1 | 0 | 0 |
+| Raft: applies leftover entries | 0 | 0 | 1 |
+| The other six | 0 | 0 | 0 |
+
+I expected late messages to fix this, because normal delays usually end before the next election
+starts. They added one catch. The correct code had no failures in any of these runs, and none of the
+twelve "harmless" mistakes failed either. For the other six, only the small tests help.
+
 Each gap now has a small test of its own. The raw results are in `docs/results/mutants-paxos.json`,
 `mutants-raft.json` and `mutants-vr.json`.
 
