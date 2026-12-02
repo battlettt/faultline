@@ -1,0 +1,144 @@
+{
+ "protocol": "raft",
+ "seeds": 2000,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "votes twice in a term",
+   "sweep": 531,
+   "liveness": 540,
+   "mc": "election_safety, 8 steps"
+  },
+  {
+   "mutant": "votes without the log check",
+   "sweep": 1696,
+   "liveness": 1742,
+   "mc": "state_machine_safety, 11 steps"
+  },
+  {
+   "mutant": "log check ignores terms",
+   "sweep": 58,
+   "liveness": 65,
+   "mc": "state_machine_safety, 28 steps"
+  },
+  {
+   "mutant": "log check ignores length",
+   "sweep": 1289,
+   "liveness": 1344,
+   "mc": "state_machine_safety, 16 steps"
+  },
+  {
+   "mutant": "grants votes for old terms",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "counts votes of other terms",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": "election_safety, 12 steps"
+  },
+  {
+   "mutant": "counts refused votes",
+   "sweep": 1844,
+   "liveness": 1871,
+   "mc": "election_safety, 8 steps"
+  },
+  {
+   "mutant": "votes are not kept on a new candidacy",
+   "sweep": 4,
+   "liveness": 4,
+   "mc": null
+  },
+  {
+   "mutant": "votes for itself without recording it",
+   "sweep": 137,
+   "liveness": 140,
+   "mc": "election_safety, 8 steps"
+  },
+  {
+   "mutant": "accepts appends of old terms",
+   "sweep": 46,
+   "liveness": 49,
+   "mc": "state_machine_safety, 27 steps"
+  },
+  {
+   "mutant": "skips the previous-entry check",
+   "sweep": 797,
+   "liveness": 839,
+   "mc": "state_machine_safety, 29 steps"
+  },
+  {
+   "mutant": "appends past a gap",
+   "sweep": 1955,
+   "liveness": 1970,
+   "mc": "state_machine_safety, 15 steps"
+  },
+  {
+   "mutant": "keeps conflicting entries",
+   "sweep": 1455,
+   "liveness": 1505,
+   "mc": "state_machine_safety, 15 steps"
+  },
+  {
+   "mutant": "truncates on every append",
+   "sweep": 604,
+   "liveness": 1814,
+   "mc": "state_machine_safety, 16 steps"
+  },
+  {
+   "mutant": "believes the leader's commit point",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "acks its whole log",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "counts acks of other terms",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "matched may go back",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "commits entries of old terms",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "snapshot without the state",
+   "sweep": 72,
+   "liveness": 81,
+   "mc": null
+  },
+  {
+   "mutant": "snapshot always replaces the log",
+   "sweep": 0,
+   "liveness": 2,
+   "mc": null
+  },
+  {
+   "mutant": "new leader adds no empty entry",
+   "sweep": 0,
+   "liveness": 1,
+   "mc": null
+  }
+ ]
+}
