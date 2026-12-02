@@ -218,8 +218,10 @@ rule: keep going; never stop at "done" while an improvement can be named.
   0 / 3,000 (transfer profile); mc correct complete at 2,069,436 states (max-term 3, 2 proposals,
   1 transfer, 3 messages). Bug 34 paxos_transfer_skips_phase1 (495 / 3,000; mc 8). Also running:
   scripts/mutants.py breaks the Paxos code one line at a time and records which check notices.
-  Already visible: "counts acks of other ballots" survives. To count a stale ack, one server must
-  lead twice, so the mc needs max-term 4 or more; at 3 each server owns one ballot.
+  Result: 20 of 25 caught (docs/results/mutants.json). Two survivors were real gaps and now have
+  hand-driven tests in paxos/tests.rs; three look harmless. Sweep 46874017957 (bug 34) is running;
+  mc must be dispatched again for b23 and c27 after 46871490017 lands. Then the card: 34 of 34.
+  Next: the same one-line breaking for Raft and VR.
 
 ## Notes
 

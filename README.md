@@ -719,6 +719,24 @@ when no leader was left to be heard, the healthy pair promised each of the deaf 
 and promising restarted their election timers, so they never ran phase 1 themselves (the Raft
 vote-grant stall again). With `prevote` on, a promise no longer restarts the timer: 0 of 20,000.
 
+**I broke my Paxos on purpose, 25 ways, and 5 slipped through.** `scripts/mutants.py` makes one
+small change to the Paxos code, then runs three checks: 1,000 random runs, 1,000 runs that also
+check for stalls, and the model checker. Together they caught 20 of the 25 (two of those by
+crashing). No check was enough alone: random runs caught 18, stall runs 19, the model checker 17.
+
+Two of the five that slipped through were real holes in my testing:
+
+- *Counting an old answer.* A server leads, loses the lead, then leads again, and counts an answer
+  left over from its first time. This needs five servers to do harm; the model checker uses three.
+- *Keeping an old ballot number.* A new leader proposes an old value again but does not update its
+  ballot number. This needs four leaderships in a row, more than the model checker's limit.
+
+Each now has a test of its own that passes on the correct code and fails on the broken code. The
+other three look harmless, by reasoning and not by proof. Answering a Prepare from an old ballot
+lets no value in, because the Accept that follows is still refused. Ignoring a refusal, or never
+resending, only wastes time, because the next election repairs it. Full results:
+[`docs/results/mutants.json`](docs/results/mutants.json).
+
 **My model checker skipped the snapshots it claimed to check.** When Multi-Paxos got snapshots, I
 made the leader-completeness check skip compacted slots and wrote that a snapshot check covered
 them. It did not: that check ran only with snapshots in parts. With every installed snapshot

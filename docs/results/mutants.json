@@ -1,0 +1,161 @@
+{
+ "seeds": 1000,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "quorum one short",
+   "sweep": 635,
+   "liveness": 638,
+   "mc": "leader_completeness, 7 steps"
+  },
+  {
+   "mutant": "phase 1 one promise short",
+   "sweep": 688,
+   "liveness": 713,
+   "mc": "leader_completeness, 5 steps"
+  },
+  {
+   "mutant": "accepts any ballot",
+   "sweep": 499,
+   "liveness": 608,
+   "mc": "leader_completeness, 9 steps"
+  },
+  {
+   "mutant": "promises any ballot",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "counts acks of other ballots",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "counts promises of other ballots",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": "leader_completeness, 12 steps"
+  },
+  {
+   "mutant": "acks its whole log",
+   "sweep": 745,
+   "liveness": 770,
+   "mc": "state_machine_safety, 19 steps"
+  },
+  {
+   "mutant": "keeps the lowest ballot",
+   "sweep": 225,
+   "liveness": 244,
+   "mc": "leader_completeness, 18 steps"
+  },
+  {
+   "mutant": "drops merged values",
+   "sweep": 998,
+   "liveness": 1000,
+   "mc": "leader_completeness, 9 steps"
+  },
+  {
+   "mutant": "keeps old ballots on merge",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "overwrites only new slots",
+   "sweep": 0,
+   "liveness": 1000,
+   "mc": null
+  },
+  {
+   "mutant": "writes past a gap",
+   "sweep": 971,
+   "liveness": 990,
+   "mc": "state_machine_safety, 8 steps"
+  },
+  {
+   "mutant": "installs older snapshots",
+   "sweep": "panic",
+   "liveness": "panic",
+   "mc": "panic"
+  },
+  {
+   "mutant": "snapshot without the state",
+   "sweep": 961,
+   "liveness": 982,
+   "mc": "state_machine_safety, 13 steps"
+  },
+  {
+   "mutant": "snapshot keeps covered slots",
+   "sweep": 649,
+   "liveness": 827,
+   "mc": "state_machine_safety, 19 steps"
+  },
+  {
+   "mutant": "compacts one slot too many",
+   "sweep": 618,
+   "liveness": 882,
+   "mc": "leader_completeness, 21 steps"
+  },
+  {
+   "mutant": "snapshot not on disk",
+   "sweep": 413,
+   "liveness": 417,
+   "mc": null
+  },
+  {
+   "mutant": "log not on disk",
+   "sweep": 703,
+   "liveness": 704,
+   "mc": "leader_completeness, 11 steps"
+  },
+  {
+   "mutant": "restart believes the whole log",
+   "sweep": 74,
+   "liveness": 74,
+   "mc": "leader_completeness, 14 steps"
+  },
+  {
+   "mutant": "no dedup",
+   "sweep": 885,
+   "liveness": 893,
+   "mc": null
+  },
+  {
+   "mutant": "candidate skips a slot",
+   "sweep": 262,
+   "liveness": 273,
+   "mc": "leader_completeness, 10 steps"
+  },
+  {
+   "mutant": "ballots not owned",
+   "sweep": 337,
+   "liveness": 781,
+   "mc": "election_safety, 6 steps"
+  },
+  {
+   "mutant": "leader ignores Nacks",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "no resend",
+   "sweep": 0,
+   "liveness": 0,
+   "mc": null
+  },
+  {
+   "mutant": "never sends snapshots",
+   "sweep": "panic",
+   "liveness": "panic",
+   "mc": "panic"
+  }
+ ]
+}
