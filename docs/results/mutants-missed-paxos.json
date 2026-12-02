@@ -1,0 +1,36 @@
+{
+ "protocol": "paxos",
+ "seeds": 20000,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "promises any ballot",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "counts acks of other ballots",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "keeps old ballots on merge",
+   "sweep": 20,
+   "churn": 51
+  },
+  {
+   "mutant": "leader ignores Nacks",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "no resend",
+   "sweep": 0,
+   "churn": 0
+  }
+ ]
+}
