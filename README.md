@@ -750,27 +750,32 @@ The nine real gaps share a few causes:
 - **A restarted server trusts old answers** (VR). Replies meant for its previous restart must not
   count.
 
-**Could more random runs have found them? Four of the nine, sometimes.** I reran only the missed
-mistakes, 20,000 runs for each of four kinds of faults:
+**Could more random runs have found them? Six of the nine, though most are rare.** I reran only the
+missed mistakes, 100,000 runs for each of four kinds of faults:
 
 - `Normal`: the usual mix.
 - `Churn`: faults come much faster.
 - `Late`: churn, and 1 message in 20 can arrive up to 3 seconds late.
 - `Leads twice`: late messages, plus leaders that hand over or restart and may lead again.
 
-The table shows how many of the 20,000 runs failed.
+The table shows how many of the 100,000 runs failed.
 
 | Real gap | Normal | Churn | Late | Leads twice |
 |---|---|---|---|---|
-| Paxos: keeps an old ballot number | 20 | 51 | 46 | 68 |
-| Raft: applies leftover entries | 0 | 0 | 1 | 21 |
-| Raft: counts replies from its first time | 1 | 0 | 0 | 5 |
-| VR: mixes logs from two view changes | 0 | 0 | 0 | 1 |
-| The other five | 0 | 0 | 0 | 0 |
+| Paxos: keeps an old ballot number | 97 | 229 | 211 | 409 |
+| Raft: applies leftover entries | 3 | 1 | 6 | 80 |
+| Raft: counts replies from its first time | 3 | 0 | 0 | 19 |
+| Raft: claims to hold leftover entries | 0 | 0 | 0 | 1 |
+| Raft: commits an old entry too early | 0 | 0 | 0 | 1 |
+| VR: mixes logs from two view changes | 4 | 0 | 0 | 2 |
+| Paxos: counts replies from its first time | 0 | 0 | 0 | 0 |
+| VR: counts replies from its first time | 0 | 0 | 0 | 0 |
+| VR: trusts answers to an earlier restart | 0 | 0 | 0 | 0 |
 
-I expected late messages alone to fix this, and they added only one catch. Aiming the faults at the
-problem helped more. The correct code had no failures in any of these runs, and none of the twelve
-"harmless" mistakes failed either. For the other five gaps, only the small tests help.
+Aiming the faults at the problem helped most. Late messages alone did little, which surprised me.
+Two gaps were caught only once each, so that could be luck. The correct code had no failures in any
+of these runs, and neither did the twelve "harmless" mistakes. For the last three gaps, only the
+small tests help.
 
 Each gap now has a small test of its own. The raw results are in `docs/results/mutants-paxos.json`,
 `mutants-raft.json` and `mutants-vr.json`.

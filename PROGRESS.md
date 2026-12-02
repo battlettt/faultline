@@ -238,6 +238,9 @@ rule: keep going; never stop at "done" while an improvement can be named.
   are now caught at random (68, 21, 5 and 1 in 20,000). In ci and the sweep from here on. Next:
   look at the five still unseen. Sweep at 87538a2: 34 of 34, correct 0 / 600,000 (30 sets, 26
   profiles; leads_twice runs under Raft only there).
+- v27: missed mistakes rerun at 100,000 seeds per profile: 6 of 9 real gaps caught at random. Still
+  unseen: stale acks in Paxos and VR (need five servers), and VR's recovery nonce. Next: a fault
+  aimed at VR that crashes a server twice while its first recovery answers are held.
 
 ## Notes
 
