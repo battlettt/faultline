@@ -59,6 +59,7 @@ rest of the nemesis.
 | `paxos_forget_promise` | 9 / 20,000 (0.045%) | state machine safety (Paxos) | 2898 | 38 to 8 |
 | `paxos_first_value` | 2,379 / 20,000 (11.9%) | state machine safety (Paxos) | 1 | 51 to 5 |
 | `paxos_stale_learn` | 12,370 / 20,000 (61.9%) | state machine safety (Paxos) | 0 | 51 to 2 |
+| `paxos_promise_offset` | 9,868 / 20,000 (49.3%) | state machine safety (Paxos) | 7 | 43 to 4 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
