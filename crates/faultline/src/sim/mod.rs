@@ -173,6 +173,7 @@ struct Net {
     bridge: Option<usize>,
     drop_ppm: u32,
     dup_ppm: u32,
+    late_ppm: u32,
     min_delay: u64,
     max_delay: u64,
     /// Per node: (extra delay, until) for `Fault::Stall`.
@@ -288,6 +289,7 @@ impl<R: Replica> Sim<R> {
             bridge: None,
             drop_ppm: sc.net.drop_ppm,
             dup_ppm: sc.net.dup_ppm,
+            late_ppm: sc.net.late_ppm,
             min_delay: sc.net.min_delay_us,
             max_delay: sc.net.max_delay_us.max(sc.net.min_delay_us),
             stall: vec![(0, 0); n],
@@ -1092,6 +1094,13 @@ impl<R: Replica> Sim<R> {
         }
         let (extra, until) = self.net.stall[from];
         let d = Self::delay(rng, &self.net) + if self.now < until { extra } else { 0 };
+        // Drawn only when the fault is on, so runs without it stay as they were.
+        let late = self.net.late_ppm > 0 && rng.chance_ppm(self.net.late_ppm);
+        let d = if late {
+            d + rng.range(0, crate::scenario::LATE_US + 1)
+        } else {
+            d
+        };
         let dup = rng.chance_ppm(self.net.dup_ppm).then(|| {
             // Duplicates arrive late, so they also reorder.
             rng.range(self.net.min_delay, self.net.max_delay * 4 + 1)

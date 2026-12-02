@@ -221,7 +221,18 @@ pub struct NetConfig {
     pub max_delay_us: u64,
     pub drop_ppm: u32,
     pub dup_ppm: u32,
+    /// Chance that a message between servers is held for up to `LATE_US`, longer than it takes
+    /// to elect a few leaders.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub late_ppm: u32,
 }
+
+fn is_zero(x: &u32) -> bool {
+    *x == 0
+}
+
+/// The longest a late message is held.
+pub const LATE_US: u64 = 3_000_000;
 
 impl Default for NetConfig {
     fn default() -> Self {
@@ -230,6 +241,7 @@ impl Default for NetConfig {
             max_delay_us: 10_000,
             drop_ppm: 0,
             dup_ppm: 0,
+            late_ppm: 0,
         }
     }
 }
@@ -435,6 +447,7 @@ impl Scenario {
             vr_check_quorum: profile.vr_check_quorum,
             ..Scenario::default()
         };
+        s.net.late_ppm = profile.late_ppm;
         let horizon = s.horizon_us;
         let mut faults = Vec::new();
         let mut down_until = vec![0u64; nodes as usize];
@@ -898,6 +911,8 @@ pub struct FaultProfile {
     pub clock_steps: bool,
     /// Raft sends snapshots in this many parts (0: whole).
     pub snapshot_parts: u8,
+    /// See `NetConfig::late_ppm`.
+    pub late_ppm: u32,
     /// One-way link faults: a node that cannot hear, or cannot be heard.
     pub one_way: bool,
     /// VR primaries step aside when no majority answers them.
@@ -945,6 +960,7 @@ impl Default for FaultProfile {
             session_ttl_us: 0,
             clock_steps: false,
             snapshot_parts: 0,
+            late_ppm: 0,
             one_way: false,
             settle_deaf_leader: false,
             vr_check_quorum: false,
@@ -1137,6 +1153,12 @@ impl FaultProfile {
             "churn" => {
                 p.gap_min_us = 20_000;
                 p.gap_max_us = 120_000;
+            }
+            // Churn, and one message in twenty arrives up to three seconds late.
+            "late" => {
+                p.gap_min_us = 20_000;
+                p.gap_max_us = 120_000;
+                p.late_ppm = 50_000;
             }
             "calm" => {
                 p.partitions = false;

@@ -154,9 +154,9 @@ try:
         if r is None or r.returncode:
             rows.append(dict(mutant=name, build="failed")); print(name, "| does not build", flush=True); continue
         if MISSED:
-            x, c = sweep(d, "mixed"), sweep(d, "churn")
-            rows.append(dict(mutant=name, sweep=x, churn=c))
-            print(f"{name} | sweep {x} | churn {c}", flush=True); continue
+            x, c, t = sweep(d, "mixed"), sweep(d, "churn"), sweep(d, "late")
+            rows.append(dict(mutant=name, sweep=x, churn=c, late=t))
+            print(f"{name} | sweep {x} | churn {c} | late {t}", flush=True); continue
         s, l, m = sweep(d, "mixed"), sweep(d, "liveness"), mc(d)
         rows.append(dict(mutant=name, sweep=s, liveness=l, mc=m))
         print(f"{name} | sweep {s} | liveness {l} | mc {m}", flush=True)
