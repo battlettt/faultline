@@ -11,7 +11,7 @@ under the same simulator and checkers.
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.6 MB WebAssembly file (410 KB gzipped) that the lab runs in a worker.
 
-Thirty-two bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Thirty-three bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -598,11 +598,12 @@ compact applied slots into a snapshot like Raft does. A Promise from an acceptor
 slots the candidate lacks carries its snapshot, and a leader sends its snapshot to an acceptor that
 needs a compacted slot; the simulator checks that every snapshot at one slot holds the same state.
 
-Three bugs are planted: `paxos_forget_promise` keeps the promise in memory only (the classic:
+Four bugs are planted: `paxos_forget_promise` keeps the promise in memory only (the classic:
 after a restart the acceptor takes a value from a ballot it promised to ignore),
 `paxos_first_value` takes the first value a promise shows instead of the highest-ballot one, and
-`paxos_stale_learn` applies whatever a follower holds in a slot it is told is chosen. Random runs
-catch the forgotten promise about once in 3,000 runs; the model checker finds it in 11 steps.
+`paxos_stale_learn` applies whatever a follower holds in a slot it is told is chosen.
+`paxos_promise_offset` ignores the snapshot in a promise, so values land in the wrong slots. Random runs
+catch the forgotten promise in 9 of 20,000 runs; the model checker finds it in 11 steps.
 
 With `prevote` on, Paxos uses the dissertation's other answer to disruptive servers (section
 4.2.3): an acceptor that heard its leader less than an election timeout ago, and a sitting leader,
@@ -709,6 +710,13 @@ leader itself included) ended it: 0 of 3,000. The 20,000-seed sweep then found a
 when no leader was left to be heard, the healthy pair promised each of the deaf server's Prepares,
 and promising restarted their election timers, so they never ran phase 1 themselves (the Raft
 vote-grant stall again). With `prevote` on, a promise no longer restarts the timer: 0 of 20,000.
+
+**My model checker skipped the snapshots it claimed to check.** When Multi-Paxos got snapshots, I
+made the leader-completeness check skip compacted slots and wrote that a snapshot check covered
+them. It did not: that check ran only with snapshots in parts. With every installed snapshot
+emptied on purpose, the checker searched two million states and reported nothing. With the check
+switched on for Paxos it finds the fault in 15 steps. The correct build still passes the same
+bound. The simulator's own snapshot check was on throughout.
 
 ## Honest limits
 

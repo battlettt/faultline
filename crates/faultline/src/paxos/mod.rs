@@ -341,6 +341,8 @@ impl PaxosReplica {
         if self.status != Status::Candidate || ballot != self.promised || from != self.from {
             return;
         }
+        // Bug: the slots after the snapshot are read as if they began at `from`.
+        let snap = snap.filter(|_| !self.cfg.bugs.has(Bug::PaxosPromiseOffset));
         self.promises.insert(from_node, (snap, accepted));
         self.maybe_lead();
     }

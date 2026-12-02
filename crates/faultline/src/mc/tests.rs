@@ -706,3 +706,32 @@ fn paxos_stale_learn_is_found_in_fourteen_steps() {
     assert_eq!(v.kind, crate::check::ViolationKind::StateMachineSafety);
     assert_eq!(v.trace.len(), 14, "{:?}", v.trace);
 }
+
+/// Compaction inside the bound: a new leader that ignores the snapshot in a promise puts the
+/// values after it in the wrong slots. The correct build explores the same bound clean.
+#[test]
+fn paxos_promise_offset_is_found_in_sixteen_steps() {
+    let cfg = |bug| McConfig {
+        max_term: 3,
+        proposals: 3,
+        max_msgs: 3,
+        ..paxos(bug)
+    };
+    let v = check(&cfg(Some(Bug::PaxosPromiseOffset)))
+        .violation
+        .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::LeaderCompleteness);
+    assert_eq!(v.trace.len(), 16, "{:?}", v.trace);
+    let r = check(&cfg(None));
+    assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
+    assert_eq!(r.states, 1_311_194);
+}
+
+/// Two nodes with different snapshots of one slot must be reported. Leader completeness skips
+/// compacted slots, so under Paxos this is the only check that looks at them.
+#[test]
+fn paxos_snapshots_are_compared() {
+    let cfg = paxos(None);
+    let s = McState::<crate::paxos::PaxosReplica>::initial(&cfg);
+    assert!(s.compares_snapshots());
+}

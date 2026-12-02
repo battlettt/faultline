@@ -1021,9 +1021,10 @@ impl FaultProfile {
                     p.workload = Workload::ListAppend
                 }
                 Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
-                Bug::PaxosForgetPromise | Bug::PaxosFirstValue | Bug::PaxosStaleLearn => {
-                    p.protocol = Protocol::Paxos
-                }
+                Bug::PaxosForgetPromise
+                | Bug::PaxosFirstValue
+                | Bug::PaxosStaleLearn
+                | Bug::PaxosPromiseOffset => p.protocol = Protocol::Paxos,
                 Bug::PrevoteAsVote => p.prevote = true,
                 Bug::CommitNeedsAll | Bug::FixedElectionTimeout => p.settle_us = LIVENESS_TAIL_US,
                 Bug::NoCheckQuorum => {

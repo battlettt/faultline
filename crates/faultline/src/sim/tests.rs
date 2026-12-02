@@ -126,6 +126,7 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::PaxosForgetPromise, 2898),
         (Bug::PaxosFirstValue, 1),
         (Bug::PaxosStaleLearn, 0),
+        (Bug::PaxosPromiseOffset, 7),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

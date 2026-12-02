@@ -249,8 +249,9 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `stale_round_echo` | a reply to an older-term append echoes the request's heartbeat round, which a restarted leader counts as a quorum ack | stale read; found by the sweep in Faultline's own ReadIndex |
 | `follower_read_no_wait` | a follower answers a read as soon as it has the read index, without applying up to it | stale read; needs the `follower_reads` profile |
 | `vr_truncate_on_prepare` | a VR backup that learns of a view from a Prepare cuts its log to its commit number | divergent apply; leader completeness in the model checker |
-| `paxos_forget_promise` | a Paxos acceptor writes its accepted slots but not its promise, which falls back to its highest accepted ballot after a restart | two values chosen for a slot; 1 in 3,000 random runs, 11 steps in the model checker |
+| `paxos_forget_promise` | a Paxos acceptor writes its accepted slots but not its promise, which falls back to its highest accepted ballot after a restart | two values chosen for a slot; 9 in 20,000 random runs, 11 steps in the model checker |
 | `paxos_first_value` | a new Paxos leader takes the first value a promise shows for a slot, not the highest-ballot one | a chosen value replaced; leader completeness in the model checker |
+| `paxos_promise_offset` | a new Paxos leader ignores the snapshot in a promise and reads the slots after it from the wrong start | chosen values in the wrong slots; 16 steps in the model checker |
 | `paxos_stale_learn` | a Paxos follower applies whatever it holds in a slot the leader says is chosen | divergent apply when a later Accept overtakes the one carrying the new value |
 
 A bug that was tried and dropped: a follower that acknowledges an append up to the end of its own

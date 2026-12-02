@@ -209,6 +209,11 @@ rule: keep going; never stop at "done" while an improvement can be named.
   (seed 4073): promising the deaf server's Prepares reset the healthy pair's timers; under
   prevote a promise no longer resets it (0 / 20,000). mc at e198fe4 done (9515cb0). Sweep at
   ec8873b: correct 0 / 560,000 (28 sets); paxos bugs 9, 2,379, 12,370 / 20,000. README rows in.
+- v23: audit of v22. The mc compared snapshots only with snapshot_parts > 1, so Paxos compacted
+  slots went unchecked (leader completeness skips them). Now on for Paxos; a mutation (installed
+  snapshot emptied) goes from unseen in 2M states to 15 steps; correct build still 1,311,194.
+  Bug 33 paxos_promise_offset (1,489 / 3,000; mc 16). BugSet is u64. Card said 28 profiles; it is
+  25 (28 profile and protocol pairs). mc and sweep re-dispatched: fold in, then the card's 33.
 
 ## Notes
 

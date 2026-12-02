@@ -112,10 +112,13 @@ pub enum Bug {
     /// Multi-Paxos: a follower told that slots up to `c` are chosen applies whatever it holds
     /// there, even a value from an older ballot that the leader has since replaced.
     PaxosStaleLearn,
+    /// Multi-Paxos: a new leader ignores the snapshot that comes with a promise and reads the
+    /// slots after it as if they began where it asked, so chosen values land in lower slots.
+    PaxosPromiseOffset,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 32] = [
+    pub const ALL: [Bug; 33] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -148,6 +151,7 @@ impl Bug {
         Bug::PaxosForgetPromise,
         Bug::PaxosFirstValue,
         Bug::PaxosStaleLearn,
+        Bug::PaxosPromiseOffset,
     ];
 
     pub fn name(self) -> &'static str {
@@ -184,6 +188,7 @@ impl Bug {
             Bug::PaxosForgetPromise => "paxos_forget_promise",
             Bug::PaxosFirstValue => "paxos_first_value",
             Bug::PaxosStaleLearn => "paxos_stale_learn",
+            Bug::PaxosPromiseOffset => "paxos_promise_offset",
         }
     }
 
@@ -191,15 +196,15 @@ impl Bug {
         Bug::ALL.iter().copied().find(|b| b.name() == s)
     }
 
-    fn bit(self) -> u32 {
-        1 << (self as u32)
+    fn bit(self) -> u64 {
+        1 << (self as u64)
     }
 }
 
 /// A set of planted bugs. Serialised as a list of names.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(from = "Vec<Bug>", into = "Vec<Bug>")]
-pub struct BugSet(u32);
+pub struct BugSet(u64);
 
 impl BugSet {
     pub const NONE: BugSet = BugSet(0);
@@ -221,7 +226,7 @@ impl BugSet {
         self.0 == 0
     }
 
-    pub fn bits(self) -> u32 {
+    pub fn bits(self) -> u64 {
         self.0
     }
 

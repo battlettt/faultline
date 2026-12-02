@@ -77,7 +77,8 @@ pub struct McState<R: Checkable> {
     /// Reads are on, so heartbeat rounds on messages are part of the state.
     rounds: bool,
     /// State digest of every snapshot taken or installed, by index; kept only when snapshots
-    /// are sent in parts, so other states hash as before.
+    /// are sent in parts and under Paxos (its leader-completeness check cannot see compacted
+    /// slots), so other states hash as before.
     pub snapshots: BTreeMap<Index, u64>,
     parts: bool,
 }
@@ -201,7 +202,7 @@ impl<R: Checkable> McState<R> {
             used: Used::default(),
             rounds: cfg.reads > 0,
             snapshots: BTreeMap::new(),
-            parts: cfg.snapshot_parts > 1,
+            parts: cfg.snapshot_parts > 1 || cfg.protocol == crate::scenario::Protocol::Paxos,
         };
         for i in 0..n {
             s.step(i, |_| {});
@@ -518,6 +519,11 @@ impl<R: Checkable> McState<R> {
             }
         }
         bad
+    }
+
+    #[cfg(test)]
+    pub fn compares_snapshots(&self) -> bool {
+        self.parts
     }
 
     /// The successor after `a`, and the violation it reached, if any.
