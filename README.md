@@ -735,7 +735,7 @@ Each now has a test of its own that passes on the correct code and fails on the 
 other three look harmless, by reasoning and not by proof. Answering a Prepare from an old ballot
 lets no value in, because the Accept that follows is still refused. Ignoring a refusal, or never
 resending, only wastes time, because the next election repairs it. Full results:
-[`docs/results/mutants.json`](docs/results/mutants.json).
+[`docs/results/mutants-paxos.json`](docs/results/mutants-paxos.json).
 
 **My model checker skipped the snapshots it claimed to check.** When Multi-Paxos got snapshots, I
 made the leader-completeness check skip compacted slots and wrote that a snapshot check covered
