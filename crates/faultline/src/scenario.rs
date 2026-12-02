@@ -1160,6 +1160,15 @@ impl FaultProfile {
                 p.gap_max_us = 120_000;
                 p.late_ppm = 50_000;
             }
+            // Leaders hand over, restart and come back, while some old messages are held.
+            "leads_twice" => {
+                p.gap_min_us = 50_000;
+                p.gap_max_us = 300_000;
+                p.late_ppm = 50_000;
+                p.transfers = true;
+                p.aim_transfer = true;
+                p.aim_restart = true;
+            }
             "calm" => {
                 p.partitions = false;
                 p.crashes = false;
