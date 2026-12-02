@@ -723,23 +723,31 @@ when no leader was left to be heard, the healthy pair promised each of the deaf 
 and promising restarted their election timers, so they never ran phase 1 themselves (the Raft
 vote-grant stall again). With `prevote` on, a promise no longer restarts the timer: 0 of 20,000.
 
-**I broke my Paxos on purpose, 25 ways, and 5 slipped through.** `scripts/mutants.py` makes one
-small change to the Paxos code, then runs three checks: 1,000 random runs, 1,000 runs that also
-check for stalls, and the model checker. Together they caught 20 of the 25 (two of those by
-crashing). No check was enough alone: random runs caught 18, stall runs 19, the model checker 17.
+**I broke my own code 69 ways to test my tests. They missed 21.** `scripts/mutants.py` makes one
+small mistake in the code, then runs three checks: 2,000 random runs, 2,000 runs that also look for
+stalls, and the model checker.
 
-Two of the five that slipped through were real holes in my testing:
+| Protocol | Mistakes made | Caught | Missed, looks harmless | Missed, real gap |
+|---|---|---|---|---|
+| Multi-Paxos | 25 | 20 | 3 | 2 |
+| Raft | 22 | 16 | 2 | 4 |
+| VR | 22 | 12 | 7 | 3 |
 
-- *Counting an old answer.* A server leads, loses the lead, then leads again, and counts an answer
-  left over from its first time. This needs five servers to do harm; the model checker uses three.
-- *Keeping an old ballot number.* A new leader proposes an old value again but does not update its
-  ballot number. This needs four leaderships in a row, more than the model checker's limit.
+Two of the Paxos catches were crashes. The "harmless" calls are my reasoning, not a proof.
 
-Each now has a test of its own that passes on the correct code and fails on the broken code. The
-other three look harmless, by reasoning and not by proof. Answering a Prepare from an old ballot
-lets no value in, because the Accept that follows is still refused. Ignoring a refusal, or never
-resending, only wastes time, because the next election repairs it. Full results:
-[`docs/results/mutants-paxos.json`](docs/results/mutants-paxos.json).
+The nine real gaps share a few causes:
+
+- **A server leads, loses the lead, and leads again** (all three protocols). It must ignore replies
+  left over from its first time. Harm needs five servers in two cases, and the model checker uses
+  three. In VR, old logs from an earlier view change can slip in the same way.
+- **Old entries look new** (Raft and Paxos). A Raft follower must not apply, or claim to hold,
+  leftovers from an old leader. A Raft leader must not treat an old entry as safe just because
+  most servers have it. A Paxos leader must put its own ballot number on values it proposes again.
+- **A restarted server trusts old answers** (VR). Replies meant for its previous restart must not
+  count.
+
+Each gap now has a small test of its own. The raw results are in `docs/results/mutants-paxos.json`,
+`mutants-raft.json` and `mutants-vr.json`.
 
 **My model checker skipped the snapshots it claimed to check.** When Multi-Paxos got snapshots, I
 made the leader-completeness check skip compacted slots and wrote that a snapshot check covered

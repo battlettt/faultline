@@ -311,3 +311,28 @@ fn a_primary_ignores_acks_from_its_earlier_view() {
     tell(&mut r, 2, Msg::PrepareOk { view: 5, op: 1 });
     assert_eq!(r.commit(), 1);
 }
+
+/// A restarted server must not use answers meant for its previous life: they may be out of date.
+#[test]
+fn recovery_ignores_answers_to_an_earlier_restart() {
+    let disk = VrDisk {
+        members: vec![0, 1, 2],
+        restarted: true,
+        view: 0,
+    };
+    let mut r = VrReplica::boot(0, &RaftConfig::default(), disk, Rng::new(1), 0);
+    let answer = |nonce, state| Msg::RecoveryResponse {
+        view: 1,
+        nonce,
+        state,
+    };
+    let state = || Some((Arc::new(Vec::new()), 0));
+    let nonce = r.nonce;
+    let old = nonce ^ 1;
+    tell(&mut r, 1, answer(old, state()));
+    tell(&mut r, 2, answer(old, None));
+    assert_eq!(r.status, Status::Recovering);
+    tell(&mut r, 1, answer(nonce, state()));
+    tell(&mut r, 2, answer(nonce, None));
+    assert_eq!(r.status, Status::Normal);
+}

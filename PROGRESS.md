@@ -224,7 +224,11 @@ rule: keep going; never stop at "done" while an improvement can be named.
   Next: the same one-line breaking for Raft and VR.
   Sweep at 8fb3fbc: 34 of 34, correct 0 / 580,000 (29 sets). mc at 07befae folded in (b22, c24-c26
   with the snapshot check). Card updated. VR: two survivors now have tests. The Mac ran out of
-  memory, so mutants run in the mutants workflow. Waiting on 46892984788 (mutants, all three).
+  memory, so mutants run in the mutants workflow. Mutants run 46892984788:
+  caught 20 / 25 Paxos, 16 / 22 Raft, 12 / 22 VR. Nine misses are real gaps, each with a test that
+  was seen to fail on its mistake; twelve look harmless by reasoning. mc 46898609072 is running
+  (b23, c27, and c28, c29 where a server can lead twice): fold in. Next: five-server runs of the
+  "leads twice" mistakes, to see whether a nemesis can catch them at random.
 
 ## Notes
 

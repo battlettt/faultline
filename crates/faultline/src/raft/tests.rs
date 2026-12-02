@@ -864,3 +864,119 @@ fn a_wall_clock_step_back_does_not_stretch_the_lease() {
     );
     assert!(run(BugSet::only(Bug::LeaseWallClock)));
 }
+
+// Mistakes that every check missed when `scripts/mutants.py` made them on purpose.
+
+fn lone(size: u8) -> Node {
+    let voters: Vec<NodeId> = (0..size).collect();
+    Node::new(
+        0,
+        &RaftConfig::default(),
+        Storage::new(voters),
+        Rng::new(7),
+        0,
+    )
+}
+
+fn tell(n: &mut Node, from: NodeId, msg: Msg) {
+    let now = n.now;
+    n.handle_message(now, Envelope { from, to: 0, msg });
+}
+
+fn append(term: Term, prev: (Index, Term), terms: &[Term], commit: Index) -> Msg {
+    Msg::Append {
+        term,
+        prev_index: prev.0,
+        prev_term: prev.1,
+        entries: terms
+            .iter()
+            .map(|&t| Arc::new(Entry::new(t, EntryData::Noop)))
+            .collect(),
+        commit,
+        round: 0,
+    }
+}
+
+fn acked(term: Term, match_index: Index) -> Msg {
+    Msg::AppendResp {
+        term,
+        success: true,
+        match_index,
+        conflict_index: 0,
+        conflict_term: None,
+        round: 0,
+    }
+}
+
+/// Time out and win with the votes of `from`.
+fn win(n: &mut Node, from: &[NodeId]) {
+    let at = n.next_deadline();
+    n.tick(at);
+    let term = n.term();
+    for &f in from {
+        tell(
+            n,
+            f,
+            Msg::VoteResp {
+                term,
+                granted: true,
+            },
+        );
+    }
+    assert_eq!(n.role, Role::Leader);
+}
+
+/// A follower's entries past what the leader just checked may be leftovers from an old leader. It
+/// must neither apply them nor report that it holds them.
+#[test]
+fn a_follower_vouches_only_for_entries_the_leader_checked() {
+    let mut n = lone(3);
+    tell(&mut n, 1, append(1, (0, 0), &[1, 1], 0));
+    n.take_outbox();
+    tell(&mut n, 2, append(2, (1, 1), &[], 2));
+    assert_eq!(n.commit, 1, "entry 2 is a leftover");
+    let matched: Vec<Index> = n
+        .take_outbox()
+        .into_iter()
+        .filter_map(|o| match o {
+            Output::Send(Envelope {
+                msg: Msg::AppendResp { match_index, .. },
+                ..
+            }) => Some(match_index),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(matched, vec![1]);
+}
+
+/// A server that leads twice must not count an answer from its first time.
+#[test]
+fn a_leader_ignores_acks_from_its_earlier_term() {
+    let mut n = lone(5);
+    win(&mut n, &[1, 2]);
+    assert_eq!(n.term(), 1);
+    // n1 leads term 2 and replaces whatever came after entry 1.
+    tell(&mut n, 1, append(2, (1, 1), &[2], 0));
+    win(&mut n, &[1, 3]);
+    assert_eq!((n.term(), n.log().last_index()), (3, 3));
+    tell(&mut n, 1, acked(3, 3));
+    tell(&mut n, 2, acked(1, 3));
+    assert_eq!(n.commit, 0, "two of five hold entry 3 in term 3");
+    tell(&mut n, 3, acked(3, 3));
+    assert_eq!(n.commit, 3);
+}
+
+/// Copies of an old leader's entry on a majority do not make it safe (Raft paper, figure 8); an
+/// entry of the new leader's own term on top of it does.
+#[test]
+fn a_leader_does_not_commit_an_old_entry_by_counting_copies() {
+    let mut n = lone(3);
+    win(&mut n, &[1]);
+    tell(&mut n, 2, append(2, (0, 0), &[], 0));
+    win(&mut n, &[1]);
+    assert_eq!(n.term(), 3);
+    tell(&mut n, 1, acked(3, 1));
+    assert_eq!(n.commit, 0, "entry 1 is from term 1");
+    tell(&mut n, 1, acked(3, 2));
+    assert_eq!(n.commit, 2);
+}
