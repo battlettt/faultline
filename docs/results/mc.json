@@ -1,6 +1,6 @@
 {
- "commit": "e198fe45144c8eca8941088664ebc0a25f60f54e",
- "date": "2026-12-01",
+ "commit": "07befae3f4c6115e5e576c1cca6f0d9ab67b9c75",
+ "date": "2026-12-02",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
   {
@@ -46,7 +46,7 @@
     },
     "widest": 3386
    },
-   "seconds": 0.02984748,
+   "seconds": 0.021788263,
    "threads": 4
   },
   {
@@ -85,7 +85,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000381702,
+   "seconds": 0.0004002,
    "threads": 4
   },
   {
@@ -125,7 +125,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000345204,
+   "seconds": 0.000293122,
    "threads": 4
   },
   {
@@ -178,7 +178,7 @@
     },
     "widest": 11119
    },
-   "seconds": 0.154134792,
+   "seconds": 0.121074913,
    "threads": 4
   },
   {
@@ -234,7 +234,7 @@
     },
     "widest": 36311
    },
-   "seconds": 1.260910312,
+   "seconds": 1.090443174,
    "threads": 4
   },
   {
@@ -288,7 +288,7 @@
     },
     "widest": 13211
    },
-   "seconds": 0.169721252,
+   "seconds": 0.137515373,
    "threads": 4
   },
   {
@@ -345,7 +345,7 @@
     },
     "widest": 1287
    },
-   "seconds": 0.018206538,
+   "seconds": 0.015097733,
    "threads": 4
   },
   {
@@ -370,7 +370,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 202,
+   "peak_rss_mb": 201,
    "report": {
     "complete": true,
     "depth": 21,
@@ -406,7 +406,7 @@
     },
     "widest": 39760
    },
-   "seconds": 3.822539633,
+   "seconds": 3.213573773,
    "threads": 4
   },
   {
@@ -459,7 +459,7 @@
     },
     "widest": 16219
    },
-   "seconds": 0.153210479,
+   "seconds": 0.123407172,
    "threads": 4
   },
   {
@@ -519,7 +519,7 @@
     },
     "widest": 16708
    },
-   "seconds": 0.309839851,
+   "seconds": 0.263885203,
    "threads": 4
   },
   {
@@ -568,7 +568,7 @@
     },
     "widest": 33772
    },
-   "seconds": 0.636378161,
+   "seconds": 0.530919886,
    "threads": 4
   },
   {
@@ -618,7 +618,7 @@
     },
     "widest": 31949
    },
-   "seconds": 0.434435104,
+   "seconds": 0.359629282,
    "threads": 4
   },
   {
@@ -641,7 +641,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 166,
+   "peak_rss_mb": 168,
    "report": {
     "complete": true,
     "depth": 18,
@@ -674,7 +674,7 @@
     },
     "widest": 36685
    },
-   "seconds": 2.1815897,
+   "seconds": 1.940065992,
    "threads": 4
   },
   {
@@ -697,7 +697,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 252,
+   "peak_rss_mb": 256,
    "report": {
     "complete": true,
     "depth": 14,
@@ -726,7 +726,61 @@
     },
     "widest": 35560
    },
-   "seconds": 13.343402227,
+   "seconds": 11.62349724,
+   "threads": 4
+  },
+  {
+   "bug": "paxos_promise_offset",
+   "config": {
+    "bugs": [
+     "paxos_promise_offset"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 3,
+    "max_states": 2000000,
+    "max_term": 3,
+    "nodes": 3,
+    "proposals": 3,
+    "protocol": "paxos",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2
+   },
+   "peak_rss_mb": 21,
+   "report": {
+    "complete": true,
+    "depth": 16,
+    "pruned": 14006,
+    "states": 8770,
+    "transitions": 32740,
+    "violation": {
+     "detail": "n2 leads ballot 2 without the entry at index 2, applied in ballot 1",
+     "kind": "leader_completeness",
+     "trace": [
+      "n1 times out and runs phase 1 for ballot 1",
+      "deliver n1 to n0: Prepare b1 from slot 1",
+      "deliver n0 to n1: Promise b1 nothing accepted from slot 1",
+      "deliver n1 to n2: Prepare b1 from slot 1",
+      "deliver n2 to n1: Promise b1 nothing accepted from slot 1",
+      "a client sends put k=v1 to n1",
+      "deliver n1 to n0: Accept b1 slots 1..1 commit 0",
+      "deliver n0 to n1: Accepted b1 up to slot 1",
+      "deliver n1 to n2: Accept b1 slots 1..1 commit 0",
+      "deliver n2 to n1: Accepted b1 up to slot 1",
+      "a client sends put k=v2 to n1",
+      "deliver n1 to n0: Accept b1 slots 2..2 commit 1",
+      "deliver n0 to n1: Accepted b1 up to slot 2",
+      "n2 times out and runs phase 1 for ballot 2",
+      "deliver n2 to n1: Prepare b2 from slot 1",
+      "deliver n1 to n2: Promise b2 snapshot to slot 2, nothing accepted from slot 3"
+     ]
+    },
+    "widest": 3539
+   },
+   "seconds": 0.047372592,
    "threads": 4
   },
   {
@@ -748,7 +802,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 227,
+   "peak_rss_mb": 226,
    "report": {
     "complete": true,
     "depth": 42,
@@ -805,7 +859,7 @@
     },
     "widest": 36731
    },
-   "seconds": 6.452011514,
+   "seconds": 5.193714473,
    "threads": 4
   },
   {
@@ -866,7 +920,7 @@
     },
     "widest": 36633
    },
-   "seconds": 22.800489761,
+   "seconds": 18.355959016,
    "threads": 4
   },
   {
@@ -912,7 +966,7 @@
     },
     "widest": 451
    },
-   "seconds": 0.006286614,
+   "seconds": 0.004999886,
    "threads": 4
   },
   {
@@ -963,7 +1017,7 @@
     },
     "widest": 33165
    },
-   "seconds": 1.011217328,
+   "seconds": 0.803000062,
    "threads": 4
   },
   {
@@ -1007,7 +1061,7 @@
     },
     "widest": 1071
    },
-   "seconds": 0.008483271,
+   "seconds": 0.006341615,
    "threads": 4
   },
   {
@@ -1065,7 +1119,7 @@
     },
     "widest": 34014
    },
-   "seconds": 8.750000004,
+   "seconds": 8.215780633,
    "threads": 4
   },
   {
@@ -1119,7 +1173,7 @@
     },
     "widest": 3610
    },
-   "seconds": 0.055686112,
+   "seconds": 0.039359998,
    "threads": 4
   }
  ],
@@ -1141,7 +1195,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2438,
+   "peak_rss_mb": 2437,
    "report": {
     "complete": false,
     "depth": 25,
@@ -1151,7 +1205,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 312.529705504,
+   "seconds": 270.470032159,
    "threads": 4
   },
   {
@@ -1174,7 +1228,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2437,
+   "peak_rss_mb": 2436,
    "report": {
     "complete": false,
     "depth": 21,
@@ -1184,7 +1238,7 @@
     "violation": null,
     "widest": 32377
    },
-   "seconds": 382.634036368,
+   "seconds": 365.472709058,
    "threads": 4
   },
   {
@@ -1206,7 +1260,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 715,
+   "peak_rss_mb": 714,
    "report": {
     "complete": true,
     "depth": 51,
@@ -1216,7 +1270,7 @@
     "violation": null,
     "widest": 39197
    },
-   "seconds": 83.507180177,
+   "seconds": 80.103985718,
    "threads": 4
   },
   {
@@ -1240,7 +1294,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 303,
+   "peak_rss_mb": 302,
    "report": {
     "complete": true,
     "depth": 64,
@@ -1250,7 +1304,7 @@
     "violation": null,
     "widest": 38420
    },
-   "seconds": 37.725762249,
+   "seconds": 35.129788284,
    "threads": 4
   },
   {
@@ -1273,7 +1327,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 700,
+   "peak_rss_mb": 699,
    "report": {
     "complete": true,
     "depth": 49,
@@ -1283,7 +1337,7 @@
     "violation": null,
     "widest": 32833
    },
-   "seconds": 80.625431082,
+   "seconds": 73.253413094,
    "threads": 4
   },
   {
@@ -1314,7 +1368,7 @@
     "violation": null,
     "widest": 36343
    },
-   "seconds": 186.411222967,
+   "seconds": 199.482703861,
    "threads": 4
   },
   {
@@ -1335,7 +1389,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 2429,
+   "peak_rss_mb": 2430,
    "report": {
     "complete": false,
     "depth": 27,
@@ -1345,7 +1399,7 @@
     "violation": null,
     "widest": 31247
    },
-   "seconds": 283.634815936,
+   "seconds": 282.007128343,
    "threads": 4
   },
   {
@@ -1367,7 +1421,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 1315,
+   "peak_rss_mb": 1313,
    "report": {
     "complete": true,
     "depth": 67,
@@ -1377,7 +1431,7 @@
     "violation": null,
     "widest": 33841
    },
-   "seconds": 243.126852364,
+   "seconds": 248.286105658,
    "threads": 4
   },
   {
@@ -1400,7 +1454,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 480,
+   "peak_rss_mb": 481,
    "report": {
     "complete": true,
     "depth": 62,
@@ -1410,7 +1464,7 @@
     "violation": null,
     "widest": 34774
    },
-   "seconds": 68.527111532,
+   "seconds": 77.228511953,
    "threads": 4
   },
   {
@@ -1442,7 +1496,7 @@
     "violation": null,
     "widest": 33636
    },
-   "seconds": 194.328567728,
+   "seconds": 218.365641839,
    "threads": 4
   },
   {
@@ -1464,7 +1518,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2423,
+   "peak_rss_mb": 2422,
    "report": {
     "complete": false,
     "depth": 24,
@@ -1474,7 +1528,7 @@
     "violation": null,
     "widest": 32711
    },
-   "seconds": 252.61952981,
+   "seconds": 297.592493997,
    "threads": 4
   },
   {
@@ -1504,7 +1558,7 @@
     "violation": null,
     "widest": 36914
    },
-   "seconds": 186.961373012,
+   "seconds": 145.388179247,
    "threads": 4
   },
   {
@@ -1527,7 +1581,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2473,
+   "peak_rss_mb": 2474,
    "report": {
     "complete": false,
     "depth": 42,
@@ -1537,7 +1591,7 @@
     "violation": null,
     "widest": 33770
    },
-   "seconds": 413.475990009,
+   "seconds": 438.058763038,
    "threads": 4
   },
   {
@@ -1560,7 +1614,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 787,
+   "peak_rss_mb": 786,
    "report": {
     "complete": true,
     "depth": 71,
@@ -1570,7 +1624,7 @@
     "violation": null,
     "widest": 39760
    },
-   "seconds": 149.538117643,
+   "seconds": 148.734501486,
    "threads": 4
   },
   {
@@ -1591,7 +1645,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 754,
+   "peak_rss_mb": 755,
    "report": {
     "complete": true,
     "depth": 61,
@@ -1601,7 +1655,7 @@
     "violation": null,
     "widest": 35242
    },
-   "seconds": 99.627934485,
+   "seconds": 112.882434972,
    "threads": 4
   },
   {
@@ -1631,7 +1685,7 @@
     "violation": null,
     "widest": 33910
    },
-   "seconds": 310.282461213,
+   "seconds": 321.483284009,
    "threads": 4
   },
   {
@@ -1652,7 +1706,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2431,
+   "peak_rss_mb": 2437,
    "report": {
     "complete": true,
     "depth": 54,
@@ -1662,7 +1716,7 @@
     "violation": null,
     "widest": 31199
    },
-   "seconds": 297.945318534,
+   "seconds": 339.785627856,
    "threads": 4
   },
   {
@@ -1683,7 +1737,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2444,
+   "peak_rss_mb": 2448,
    "report": {
     "complete": false,
     "depth": 31,
@@ -1693,7 +1747,7 @@
     "violation": null,
     "widest": 33475
    },
-   "seconds": 318.984377675,
+   "seconds": 356.962214655,
    "threads": 4
   },
   {
@@ -1714,7 +1768,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 233,
+   "peak_rss_mb": 239,
    "report": {
     "complete": true,
     "depth": 59,
@@ -1724,7 +1778,7 @@
     "violation": null,
     "widest": 36710
    },
-   "seconds": 10.895908048,
+   "seconds": 10.672513697,
    "threads": 4
   },
   {
@@ -1754,7 +1808,7 @@
     "violation": null,
     "widest": 36633
    },
-   "seconds": 324.297103549,
+   "seconds": 267.675540902,
    "threads": 4
   },
   {
@@ -1785,7 +1839,7 @@
     "violation": null,
     "widest": 37842
    },
-   "seconds": 311.391614615,
+   "seconds": 287.552110054,
    "threads": 4
   },
   {
@@ -1806,7 +1860,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1278,
+   "peak_rss_mb": 1277,
    "report": {
     "complete": true,
     "depth": 48,
@@ -1816,7 +1870,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 136.079134305,
+   "seconds": 152.31392605,
    "threads": 4
   },
   {
@@ -1837,7 +1891,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2402,
+   "peak_rss_mb": 2403,
    "report": {
     "complete": false,
     "depth": 39,
@@ -1847,7 +1901,7 @@
     "violation": null,
     "widest": 34014
    },
-   "seconds": 240.150208587,
+   "seconds": 264.115598021,
    "threads": 4
   },
   {
@@ -1880,7 +1934,7 @@
     "violation": null,
     "widest": 35541
    },
-   "seconds": 24.902037488,
+   "seconds": 25.088309102,
    "threads": 4
   },
   {
@@ -1911,7 +1965,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 387.115148252,
+   "seconds": 376.021758147,
    "threads": 4
   },
   {
@@ -1943,7 +1997,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 177.384401656,
+   "seconds": 189.000152976,
    "threads": 4
   }
  ]
