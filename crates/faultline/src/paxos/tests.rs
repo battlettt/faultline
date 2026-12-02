@@ -72,13 +72,18 @@ fn promises_to_a_deaf_server_do_not_hold_off_elections() {
 }
 
 fn three(prevote: bool) -> Vec<PaxosReplica> {
+    cluster(3, prevote)
+}
+
+fn cluster(size: u8, prevote: bool) -> Vec<PaxosReplica> {
+    let members: Vec<NodeId> = (0..size).collect();
     let cfg = RaftConfig {
         prevote,
         ..RaftConfig::default()
     };
-    (0..3)
+    (0..size)
         .map(|i| {
-            let disk = PaxosReplica::fresh_disk(i, &[0, 1, 2]);
+            let disk = PaxosReplica::fresh_disk(i, &members);
             PaxosReplica::boot(i, &cfg, disk, Rng::new(i as u64 + 1), 0)
         })
         .collect()
@@ -176,4 +181,137 @@ fn paxos_transfers_pass_a_small_sweep() {
         let (_, bad) = sweep(&p, 0..40);
         assert!(bad.is_empty(), "failing seeds: {bad:?}");
     }
+}
+
+/// The messages `from` has sent to one of `to`; the rest are lost.
+fn sent(n: &mut PaxosReplica, to: &[NodeId]) -> Vec<Envelope<Msg>> {
+    n.take_outbox()
+        .into_iter()
+        .filter_map(|o| match o {
+            Output::Send(e) if to.contains(&e.to) => Some(e),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Run phase 1 for `c` with `helpers`, whose promises make the majority.
+fn win(n: &mut [PaxosReplica], c: usize, now: u64, helpers: &[NodeId]) {
+    n[c].tick(now);
+    for e in sent(&mut n[c], helpers) {
+        let h = e.to as usize;
+        n[h].handle_message(now, e);
+        for r in sent(&mut n[h], &[c as NodeId]) {
+            n[c].handle_message(now, r);
+        }
+    }
+    assert_eq!(n[c].role(), Role::Leader);
+}
+
+/// A server that leads twice must not count an answer from its first time. With three servers
+/// this cannot break anything (the leader and one answer already chose the value), so neither the
+/// three-server model checker nor the sweep sees it; it takes five servers.
+#[test]
+fn a_paxos_leader_ignores_acks_from_its_earlier_ballot() {
+    let now = 1_000_000;
+    let mut n = cluster(5, false);
+    // n1 leads ballot 1 and its value reaches n2, whose answer is slow.
+    win(&mut n, 1, now, &[2, 3]);
+    sent(&mut n[1], &[]);
+    put(&mut n, 1, now, 1);
+    for e in sent(&mut n[1], &[2]) {
+        n[2].handle_message(now, e);
+    }
+    let late = sent(&mut n[2], &[1]);
+    assert!(!late.is_empty());
+    let now = 2_000_000;
+    // n3 leads ballot 3 and keeps another value to itself.
+    win(&mut n, 3, now, &[4, 0]);
+    sent(&mut n[3], &[]);
+    put(&mut n, 3, now, 2);
+    sent(&mut n[3], &[]);
+    // n1 hears of ballot 3, then leads ballot 6 with n3's value, which n3 alone accepts.
+    n[1].handle_message(
+        now,
+        Envelope {
+            from: 3,
+            to: 1,
+            msg: Msg::Prepare {
+                ballot: 3,
+                from: 1,
+                transfer: false,
+            },
+        },
+    );
+    sent(&mut n[1], &[]);
+    let now = 3_000_000;
+    win(&mut n, 1, now, &[3, 4]);
+    assert_eq!(n[1].promised, 6);
+    for e in sent(&mut n[1], &[3]) {
+        n[3].handle_message(now, e);
+    }
+    for e in sent(&mut n[3], &[1]) {
+        n[1].handle_message(now, e);
+    }
+    for e in late {
+        n[1].handle_message(now, e);
+    }
+    assert_eq!(n[1].commit(), 0, "two of five servers hold it in ballot 6");
+}
+
+/// A new leader proposes old values again, and it must record them under its own ballot. If it
+/// kept the old ballot, a rival's unchosen value with a ballot in between would look newer. That
+/// takes four leaderships in a row, more than the model checker's bounds allow.
+#[test]
+fn a_paxos_leader_records_merged_values_in_its_own_ballot() {
+    let mut n = cluster(3, false);
+    // n1 leads ballot 1 and n2 leads ballot 2; each keeps a value that nobody else has seen.
+    for (leader, ballot, helper) in [(1usize, 1u64, 0), (2, 2, 0)] {
+        let now = ballot * 1_000_000;
+        win(&mut n, leader, now, &[helper]);
+        assert_eq!(n[leader].promised, ballot);
+        sent(&mut n[leader], &[]);
+        put(&mut n, leader, now, ballot);
+        sent(&mut n[leader], &[]);
+    }
+    // n1 hears of ballot 2, then leads ballot 4 and gets its value chosen by n1 and n0.
+    let now = 3_000_000;
+    n[1].handle_message(
+        now,
+        Envelope {
+            from: 2,
+            to: 1,
+            msg: Msg::Prepare {
+                ballot: 2,
+                from: 1,
+                transfer: false,
+            },
+        },
+    );
+    sent(&mut n[1], &[]);
+    let now = 4_000_000;
+    win(&mut n, 1, now, &[0]);
+    for e in sent(&mut n[1], &[0]) {
+        n[0].handle_message(now, e);
+    }
+    for e in sent(&mut n[0], &[1]) {
+        n[1].handle_message(now, e);
+    }
+    assert_eq!(n[1].commit(), 1);
+    let chosen = n[1].slot(1).entry.digest();
+    // n2 hears of ballot 4, then leads ballot 5 with n1 alone to ask.
+    n[2].handle_message(
+        now,
+        Envelope {
+            from: 1,
+            to: 2,
+            msg: Msg::Prepare {
+                ballot: 4,
+                from: 1,
+                transfer: false,
+            },
+        },
+    );
+    sent(&mut n[2], &[]);
+    win(&mut n, 2, 5_000_000, &[1]);
+    assert_eq!(n[2].slot(1).entry.digest(), chosen, "a chosen value stays");
 }
