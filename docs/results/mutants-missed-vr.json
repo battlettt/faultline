@@ -1,6 +1,6 @@
 {
  "protocol": "vr",
- "seeds": 20000,
+ "seeds": 100000,
  "rows": [
   {
    "mutant": "unchanged",
@@ -32,10 +32,10 @@
   },
   {
    "mutant": "mixes view changes",
-   "sweep": 0,
+   "sweep": 4,
    "churn": 0,
    "late": 0,
-   "leads_twice": 1
+   "leads_twice": 2
   },
   {
    "mutant": "mixes view-change votes",
