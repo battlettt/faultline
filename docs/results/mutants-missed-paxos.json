@@ -6,37 +6,43 @@
    "mutant": "unchanged",
    "sweep": 0,
    "churn": 0,
-   "late": 0
+   "late": 0,
+   "leads_twice": 0
   },
   {
    "mutant": "promises any ballot",
    "sweep": 0,
    "churn": 0,
-   "late": 0
+   "late": 0,
+   "leads_twice": 0
   },
   {
    "mutant": "counts acks of other ballots",
    "sweep": 0,
    "churn": 0,
-   "late": 0
+   "late": 0,
+   "leads_twice": 0
   },
   {
    "mutant": "keeps old ballots on merge",
    "sweep": 20,
    "churn": 51,
-   "late": 46
+   "late": 46,
+   "leads_twice": 68
   },
   {
    "mutant": "leader ignores Nacks",
    "sweep": 0,
    "churn": 0,
-   "late": 0
+   "late": 0,
+   "leads_twice": 0
   },
   {
    "mutant": "no resend",
    "sweep": 0,
    "churn": 0,
-   "late": 0
+   "late": 0,
+   "leads_twice": 0
   }
  ]
 }
