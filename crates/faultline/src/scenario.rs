@@ -1132,6 +1132,12 @@ impl FaultProfile {
                 p.settle_us = LIVENESS_TAIL_US;
                 p.prevote = true;
             }
+            // Faults 20 to 120 ms apart, so leaders change often and a server may lead again while
+            // replies from its first time are still on their way.
+            "churn" => {
+                p.gap_min_us = 20_000;
+                p.gap_max_us = 120_000;
+            }
             "calm" => {
                 p.partitions = false;
                 p.crashes = false;

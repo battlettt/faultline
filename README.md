@@ -466,7 +466,8 @@ completes at 36,335,663 states (244 s), no violation; with three proposals and c
 two applied slots (so snapshots travel in promises and to lagging acceptors) it completes at
 1,311,194 states. With one drop and ballots up to 3 it stops at 40 million states, no violation.
 With one leadership transfer it completes at 2,069,436 states. With ballots up to 5, so that a
-server can lead twice, it completes at 3,818,191 states. Neither finds a violation.
+server can lead twice, it completes at 3,818,191 states. VR at three views stops at 40 million
+states. Neither finds a violation.
 These runs compare snapshots too; the first time I ran them, they did not (see "My model
 checker skipped the snapshots it claimed to check").
 

@@ -7,6 +7,10 @@ on:
       seeds:
         description: random runs per broken version
         default: "2000"
+      missed_only:
+        description: only the mistakes no check caught, with the churn profile
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -23,7 +27,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: python3 scripts/mutants.py ${{ matrix.protocol }} ${{ inputs.seeds || '2000' }} docs/results/mutants-${{ matrix.protocol }}.json
+      - run: |
+          P=${{ matrix.protocol }}; R=docs/results/mutants
+          if [ "${{ inputs.missed_only }}" = true ]; then
+            python3 scripts/mutants.py $P ${{ inputs.seeds }} $R-missed-$P.json $R-$P.json
+          else
+            python3 scripts/mutants.py $P ${{ inputs.seeds }} $R-$P.json
+          fi
       - name: commit results
         run: |
           git config user.name "faultline-bot"

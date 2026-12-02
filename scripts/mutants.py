@@ -2,7 +2,7 @@
 """Break one protocol's code one line at a time and see which checker notices.
 
 Works in a copy of HEAD, never in the checkout.
-Usage: scripts/mutants.py [paxos|raft|vr] [seeds] [out.json]
+Usage: scripts/mutants.py [paxos|raft|vr] [seeds] [out.json] [earlier.json]
 A mutant is caught by the sweep (any failing run), or by the model checker (any violation).
 """
 import json, os, shutil, subprocess, sys, tempfile
@@ -10,6 +10,8 @@ import json, os, shutil, subprocess, sys, tempfile
 PROTO = sys.argv[1] if len(sys.argv) > 1 else "paxos"
 SEEDS = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
 OUT = sys.argv[3] if len(sys.argv) > 3 else None
+# Only the mistakes that FILE (an earlier result) shows no check caught, on the churn profile.
+MISSED = sys.argv[4] if len(sys.argv) > 4 else None
 ROOT = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
 FILE = f"crates/faultline/src/{PROTO}/mod.rs"
 PAXOS = [
@@ -134,6 +136,10 @@ def mc(d):
         if v: return f'{v["kind"]}, {len(v["trace"])} steps'
     return None
 
+if MISSED:
+    old = {r["mutant"]: r for r in json.load(open(MISSED))["rows"]}
+    M = [x for x in M if not any(old[x[0]].get(k) for k in ("sweep", "liveness", "mc"))]
+
 d = tempfile.mkdtemp(prefix="faultline-mutants-")
 try:
     subprocess.run(f"git -C '{ROOT}' archive HEAD | tar -x -C '{d}'", shell=True, check=True)
@@ -147,6 +153,10 @@ try:
         r = sh(["cargo", "build", "--release", "-q", "-p", "faultline-cli"], d)
         if r is None or r.returncode:
             rows.append(dict(mutant=name, build="failed")); print(name, "| does not build", flush=True); continue
+        if MISSED:
+            x, c = sweep(d, "mixed"), sweep(d, "churn")
+            rows.append(dict(mutant=name, sweep=x, churn=c))
+            print(f"{name} | sweep {x} | churn {c}", flush=True); continue
         s, l, m = sweep(d, "mixed"), sweep(d, "liveness"), mc(d)
         rows.append(dict(mutant=name, sweep=s, liveness=l, mc=m))
         print(f"{name} | sweep {s} | liveness {l} | mc {m}", flush=True)
