@@ -225,7 +225,13 @@ pub struct NetConfig {
     /// to elect a few leaders.
     #[serde(skip_serializing_if = "is_zero")]
     pub late_ppm: u32,
+    /// Chance that a second copy of a message between servers arrives up to `ECHO_US` later.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub echo_ppm: u32,
 }
+
+/// The longest an echo is held: enough for five servers to each lead in turn.
+pub const ECHO_US: u64 = 6_000_000;
 
 fn is_zero(x: &u32) -> bool {
     *x == 0
@@ -242,6 +248,7 @@ impl Default for NetConfig {
             drop_ppm: 0,
             dup_ppm: 0,
             late_ppm: 0,
+            echo_ppm: 0,
         }
     }
 }
@@ -448,6 +455,7 @@ impl Scenario {
             ..Scenario::default()
         };
         s.net.late_ppm = profile.late_ppm;
+        s.net.echo_ppm = profile.echo_ppm;
         let horizon = s.horizon_us;
         let mut faults = Vec::new();
         let mut down_until = vec![0u64; nodes as usize];
@@ -706,6 +714,67 @@ impl Scenario {
                         at += gap;
                     }
                 }
+                Kind::Gauntlet if voters >= 5 && rng.chance_ppm(500_000) => {
+                    // A leader with one follower, a rival with none, the first leader again with
+                    // the rival, then a majority that never heard of the second reign.
+                    let mut p: Vec<NodeId> = (0..voters).collect();
+                    rng.shuffle(&mut p);
+                    let (l, a, c, d, e) = (p[0], p[1], p[2], p[3], p[4]);
+                    let mut at = t;
+                    for (groups, min_us, max_us) in [
+                        (vec![vec![l, a], vec![c, d, e]], 300_000, 900_000),
+                        (vec![vec![c], vec![l, a], vec![d, e]], 50_000, 300_000),
+                        (vec![vec![l, c, d], vec![a, e]], 300_000, 900_000),
+                        (vec![vec![l, c], vec![a, d, e]], 800_000, 2_000_000),
+                    ] {
+                        faults.push(TimedFault {
+                            at_us: at,
+                            fault: Fault::Partition { groups },
+                        });
+                        at += rng.range(min_us, max_us);
+                    }
+                    faults.push(TimedFault {
+                        at_us: at,
+                        fault: Fault::Heal,
+                    });
+                    // The next fault waits for this one.
+                    t = at;
+                }
+                Kind::Gauntlet => {
+                    // One server crashes twice, so answers to its first restart can reach the
+                    // second; then another server is cut off.
+                    let mut p: Vec<NodeId> = (0..voters).collect();
+                    rng.shuffle(&mut p);
+                    let (x, y) = (p[0], p[1]);
+                    let mut at = t;
+                    for _ in 0..2 {
+                        faults.push(TimedFault {
+                            at_us: at,
+                            fault: Fault::Crash {
+                                node: x,
+                                disk: DiskMode::Clean,
+                            },
+                        });
+                        at += rng.range(5_000, 30_000);
+                        faults.push(TimedFault {
+                            at_us: at,
+                            fault: Fault::Restart { node: x },
+                        });
+                        at += rng.range(100_000, 900_000);
+                    }
+                    let cut = at - rng.range(0, 100_000);
+                    faults.push(TimedFault {
+                        at_us: cut,
+                        fault: Fault::Isolate { node: y },
+                    });
+                    let heal = cut + rng.range(800_000, 2_000_000);
+                    faults.push(TimedFault {
+                        at_us: heal,
+                        fault: Fault::Heal,
+                    });
+                    down_until[x as usize] = at;
+                    t = heal;
+                }
                 Kind::Transfer => {
                     faults.push(TimedFault {
                         at_us: t,
@@ -853,6 +922,8 @@ pub(crate) enum Kind {
     LeaderCrash,
     Rolling,
     Transfer,
+    /// See `FaultProfile::gauntlet`.
+    Gauntlet,
     ClockStep,
     OneWay,
 }
@@ -913,6 +984,10 @@ pub struct FaultProfile {
     pub snapshot_parts: u8,
     /// See `NetConfig::late_ppm`.
     pub late_ppm: u32,
+    /// See `NetConfig::echo_ppm`.
+    pub echo_ppm: u32,
+    /// Partitions and crashes in the order that old answers need to do harm (`Kind::Gauntlet`).
+    pub gauntlet: bool,
     /// One-way link faults: a node that cannot hear, or cannot be heard.
     pub one_way: bool,
     /// VR primaries step aside when no majority answers them.
@@ -961,6 +1036,8 @@ impl Default for FaultProfile {
             clock_steps: false,
             snapshot_parts: 0,
             late_ppm: 0,
+            echo_ppm: 0,
+            gauntlet: false,
             one_way: false,
             settle_deaf_leader: false,
             vr_check_quorum: false,
@@ -1021,6 +1098,7 @@ impl FaultProfile {
         add(self.transfers, Kind::Transfer, 3);
         add(self.clock_steps, Kind::ClockStep, 3);
         add(self.one_way, Kind::OneWay, 3);
+        add(self.gauntlet, Kind::Gauntlet, 12);
         k
     }
 
@@ -1159,6 +1237,13 @@ impl FaultProfile {
                 p.gap_min_us = 20_000;
                 p.gap_max_us = 120_000;
                 p.late_ppm = 50_000;
+            }
+            // Old answers come back, and the faults come in the order that makes them matter.
+            "echo" => {
+                p.gap_min_us = 100_000;
+                p.gap_max_us = 400_000;
+                p.echo_ppm = 300_000;
+                p.gauntlet = true;
             }
             // Leaders hand over, restart and come back, while some old messages are held.
             "leads_twice" => {

@@ -174,6 +174,7 @@ struct Net {
     drop_ppm: u32,
     dup_ppm: u32,
     late_ppm: u32,
+    echo_ppm: u32,
     min_delay: u64,
     max_delay: u64,
     /// Per node: (extra delay, until) for `Fault::Stall`.
@@ -290,6 +291,7 @@ impl<R: Replica> Sim<R> {
             drop_ppm: sc.net.drop_ppm,
             dup_ppm: sc.net.dup_ppm,
             late_ppm: sc.net.late_ppm,
+            echo_ppm: sc.net.echo_ppm,
             min_delay: sc.net.min_delay_us,
             max_delay: sc.net.max_delay_us.max(sc.net.min_delay_us),
             stall: vec![(0, 0); n],
@@ -1105,8 +1107,23 @@ impl<R: Replica> Sim<R> {
             // Duplicates arrive late, so they also reorder.
             rng.range(self.net.min_delay, self.net.max_delay * 4 + 1)
         });
+        let echo = (self.net.echo_ppm > 0 && rng.chance_ppm(self.net.echo_ppm))
+            .then(|| rng.range(0, crate::scenario::ECHO_US + 1));
         let at = self.now + d;
         let rec = self.record_msg(from as u32, to as u32, at, kind, text.clone(), false);
+        if let Some(d2) = echo {
+            self.stats.msgs_duplicated += 1;
+            let at2 = self.now + d2;
+            let rec2 = self.record_msg(from as u32, to as u32, at2, kind, text.clone(), true);
+            self.push(
+                at2,
+                Ev::Msg {
+                    env: env.clone(),
+                    rec: rec2,
+                    dup: true,
+                },
+            );
+        }
         if let Some(d2) = dup {
             self.stats.msgs_duplicated += 1;
             let at2 = self.now + d2;

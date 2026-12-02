@@ -155,9 +155,9 @@ try:
             rows.append(dict(mutant=name, build="failed")); print(name, "| does not build", flush=True); continue
         if MISSED:
             x, c, t = sweep(d, "mixed"), sweep(d, "churn"), sweep(d, "late")
-            w = sweep(d, "leads_twice")
-            rows.append(dict(mutant=name, sweep=x, churn=c, late=t, leads_twice=w))
-            print(f"{name} | sweep {x} | churn {c} | late {t} | twice {w}", flush=True); continue
+            w, e = sweep(d, "leads_twice"), sweep(d, "echo")
+            rows.append(dict(mutant=name, sweep=x, churn=c, late=t, leads_twice=w, echo=e))
+            print(f"{name} | sweep {x} | churn {c} | late {t} | twice {w} | echo {e}", flush=True); continue
         s, l, m = sweep(d, "mixed"), sweep(d, "liveness"), mc(d)
         rows.append(dict(mutant=name, sweep=s, liveness=l, mc=m))
         print(f"{name} | sweep {s} | liveness {l} | mc {m}", flush=True)
