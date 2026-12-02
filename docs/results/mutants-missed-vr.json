@@ -1,0 +1,61 @@
+{
+ "protocol": "vr",
+ "seeds": 20000,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "sends its log one vote short",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "new primary need not be in the quorum",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "lowest commit in the view change",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "mixes view changes",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "mixes view-change votes",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "prepares from anyone",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "counts acks of other views",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "believes the primary's commit point",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "ignores the nonce",
+   "sweep": 0,
+   "churn": 0
+  },
+  {
+   "mutant": "no resend",
+   "sweep": 0,
+   "churn": 0
+  }
+ ]
+}
