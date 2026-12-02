@@ -127,6 +127,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::PaxosFirstValue, 1),
         (Bug::PaxosStaleLearn, 0),
         (Bug::PaxosPromiseOffset, 7),
+        // Needs the nemesis that transfers leadership.
+        (Bug::PaxosTransferSkipsPhase1, 2),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

@@ -46,4 +46,5 @@ jobs:
           ./target/release/faultline sweep --seeds 0..2000 --profile liveness_one_way --protocol vr --out sweep-lovr.json
           python3 -c "import json,sys; s=json.load(open('sweep-lovr.json'))[0]; sys.exit(1 if s['failed'] or s['unknown'] else 0)"
           ./target/release/faultline sweep --seeds 0..2000 --profile liveness_one_way --protocol paxos --out sweep-lopx.json
+          ./target/release/faultline sweep --seeds 0..2000 --profile transfer --protocol paxos --out sweep-tpx.json
           python3 -c "import json,sys; s=json.load(open('sweep-lopx.json'))[0]; sys.exit(1 if s['failed'] or s['unknown'] else 0)"

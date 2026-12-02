@@ -43,7 +43,7 @@ BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_rea
           stale_round_echo learner_counts corrupt_truncates
           session_expiry_local_clock lease_wall_clock
           snapshot_chunks_mixed no_check_quorum paxos_forget_promise paxos_first_value
-          paxos_stale_learn paxos_promise_offset";
+          paxos_stale_learn paxos_promise_offset paxos_transfer_skips_phase1";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()

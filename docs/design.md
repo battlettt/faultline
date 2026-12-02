@@ -252,6 +252,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `paxos_forget_promise` | a Paxos acceptor writes its accepted slots but not its promise, which falls back to its highest accepted ballot after a restart | two values chosen for a slot; 9 in 20,000 random runs, 11 steps in the model checker |
 | `paxos_first_value` | a new Paxos leader takes the first value a promise shows for a slot, not the highest-ballot one | a chosen value replaced; leader completeness in the model checker |
 | `paxos_promise_offset` | a new Paxos leader ignores the snapshot in a promise and reads the slots after it from the wrong start | chosen values in the wrong slots; 16 steps in the model checker |
+| `paxos_transfer_skips_phase1` | a Paxos transfer target starts proposing without phase 1 | two values chosen in one slot; 8 steps in the model checker |
 | `paxos_stale_learn` | a Paxos follower applies whatever it holds in a slot the leader says is chosen | divergent apply when a later Accept overtakes the one carrying the new value |
 
 A bug that was tried and dropped: a follower that acknowledges an append up to the end of its own

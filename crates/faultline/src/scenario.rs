@@ -879,7 +879,7 @@ pub struct FaultProfile {
     /// Half of the membership faults remove the current leader and isolate it a few
     /// milliseconds later (`RemoveLeader`, then `IsolateLeader`).
     pub aim_membership: bool,
-    /// Leaders hand leadership to another voter (Raft only).
+    /// Leaders hand leadership to another voter (Raft and Paxos).
     pub transfers: bool,
     /// Half of the transfers are followed 1 to 40 ms later by cutting off the old leader
     /// (`IsolateHandedOver`), while it may still think it leads.
@@ -1025,6 +1025,10 @@ impl FaultProfile {
                 | Bug::PaxosFirstValue
                 | Bug::PaxosStaleLearn
                 | Bug::PaxosPromiseOffset => p.protocol = Protocol::Paxos,
+                Bug::PaxosTransferSkipsPhase1 => {
+                    p.protocol = Protocol::Paxos;
+                    p.transfers = true;
+                }
                 Bug::PrevoteAsVote => p.prevote = true,
                 Bug::CommitNeedsAll | Bug::FixedElectionTimeout => p.settle_us = LIVENESS_TAIL_US,
                 Bug::NoCheckQuorum => {

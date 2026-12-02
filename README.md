@@ -11,7 +11,7 @@ under the same simulator and checkers.
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.6 MB WebAssembly file (410 KB gzipped) that the lab runs in a worker.
 
-Thirty-three bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Thirty-four bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -598,11 +598,18 @@ compact applied slots into a snapshot like Raft does. A Promise from an acceptor
 slots the candidate lacks carries its snapshot, and a leader sends its snapshot to an acceptor that
 needs a compacted slot; the simulator checks that every snapshot at one slot holds the same state.
 
-Four bugs are planted: `paxos_forget_promise` keeps the promise in memory only (the classic:
+A leader can hand over leadership on purpose. It waits until the chosen server holds every slot,
+then asks that server to run phase 1 at once. Its Prepare skips the sticky-leader rule below. This
+only starts a normal ballot early, so it needs no safety rule of its own.
+
+Five bugs are planted: `paxos_forget_promise` keeps the promise in memory only (the classic:
 after a restart the acceptor takes a value from a ballot it promised to ignore),
 `paxos_first_value` takes the first value a promise shows instead of the highest-ballot one, and
 `paxos_stale_learn` applies whatever a follower holds in a slot it is told is chosen.
-`paxos_promise_offset` ignores the snapshot in a promise, so values land in the wrong slots. Random runs
+`paxos_promise_offset` ignores the snapshot in a promise, so values land in the wrong slots.
+`paxos_transfer_skips_phase1` lets the server that takes over skip phase 1, because it already holds
+everything its old leader had. But nobody has promised to ignore the old leader, so two values can
+be chosen in one slot. The model checker finds it in 8 steps. Random runs
 catch the forgotten promise in 9 of 20,000 runs; the model checker finds it in 11 steps.
 
 With `prevote` on, Paxos uses the dissertation's other answer to disruptive servers (section
@@ -742,7 +749,7 @@ bound. The simulator's own snapshot check was on throughout.
   "complete" means nothing was found in that many states.
 - **Real time is the client's view.** The real-time edges use call and return times as the clients
   saw them, which in the simulator are exact; a real deployment would need clock bounds.
-- **Leadership transfer is Raft only.** VR has no counterpart in Faultline. A leader keeps taking
+- **VR has no leadership transfer.** In Raft and Paxos, a leader keeps taking
   writes while it waits to hand over (the dissertation suggests refusing them); that is allowed
   because it is safe, and it is what makes `transfer_forces_vote` reachable.
 - **Damaged entries are found only on restart.** A server checks its log when it reads it back
@@ -753,8 +760,8 @@ bound. The simulator's own snapshot check was on throughout.
 - **Session expiry trades certainty for memory.** An op that meets an expired session is
   recorded as unknown, which the checker must allow either way; with a 400 ms lifetime, 10 to 25
   ops per correct run end that way.
-- **Multi-Paxos is the core protocol plus snapshots.** No membership changes and no leadership
-  transfer, and its disk is all or nothing: a crash keeps every synced promise, slot and
+- **Multi-Paxos is the core protocol plus snapshots.** No membership changes, and
+  its disk is all or nothing: a crash keeps every synced promise, slot and
   snapshot, and the damaged-entry fault does not apply to it.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
   Faultline counts that as unavailable, not unsafe, and the liveness check counts it as outside

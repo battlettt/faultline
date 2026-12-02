@@ -1,3 +1,5 @@
+use super::*;
+use crate::kv::Op;
 use crate::scenario::{FaultProfile, Scenario};
 use crate::sim::{self, Verdict};
 
@@ -67,4 +69,111 @@ fn promises_to_a_deaf_server_do_not_hold_off_elections() {
     p.protocol = crate::scenario::Protocol::Paxos;
     let r = sim::run(&Scenario::random(4073, &p));
     assert_eq!(r.verdict, Verdict::Pass, "{:?}", r.violation);
+}
+
+fn three(prevote: bool) -> Vec<PaxosReplica> {
+    let cfg = RaftConfig {
+        prevote,
+        ..RaftConfig::default()
+    };
+    (0..3)
+        .map(|i| {
+            let disk = PaxosReplica::fresh_disk(i, &[0, 1, 2]);
+            PaxosReplica::boot(i, &cfg, disk, Rng::new(i as u64 + 1), 0)
+        })
+        .collect()
+}
+
+/// Deliver everything in flight, except to and from the nodes in `cut`.
+fn settle(nodes: &mut [PaxosReplica], now: u64, cut: &[NodeId]) {
+    loop {
+        let mut sent = Vec::new();
+        for n in nodes.iter_mut() {
+            for o in n.take_outbox() {
+                if let Output::Send(e) = o {
+                    if !cut.contains(&e.from) && !cut.contains(&e.to) {
+                        sent.push(e);
+                    }
+                }
+            }
+        }
+        if sent.is_empty() {
+            return;
+        }
+        for e in sent {
+            nodes[e.to as usize].handle_message(now, e);
+        }
+    }
+}
+
+fn put(nodes: &mut [PaxosReplica], leader: usize, now: u64, seq: u64) {
+    nodes[leader].handle_client(
+        now,
+        ClientRequest {
+            client: 1,
+            seq,
+            op: Op::Put {
+                key: "k".into(),
+                value: format!("v{seq}"),
+            },
+        },
+    );
+}
+
+/// Elect n1 at time 1,000,000 and return the time.
+fn elect(nodes: &mut [PaxosReplica]) -> u64 {
+    let now = 1_000_000;
+    nodes[1].tick(now);
+    settle(nodes, now, &[]);
+    assert_eq!(nodes[1].role(), Role::Leader);
+    now
+}
+
+/// The acceptors heard their leader just now, so a plain Prepare would be ignored; a transfer's
+/// is not.
+#[test]
+fn a_paxos_transfer_hands_over_past_the_sticky_leader_rule() {
+    let mut n = three(true);
+    let now = elect(&mut n);
+    n[1].transfer_leadership(now, 2).unwrap();
+    settle(&mut n, now, &[]);
+    assert_eq!(n[2].role(), Role::Leader);
+    assert_eq!(n[1].role(), Role::Follower);
+}
+
+#[test]
+fn a_paxos_transfer_waits_for_the_target_to_catch_up() {
+    let mut n = three(true);
+    let now = elect(&mut n);
+    put(&mut n, 1, now, 1);
+    settle(&mut n, now, &[2]);
+    n[1].transfer_leadership(now, 2).unwrap();
+    settle(&mut n, now, &[]);
+    assert_eq!(n[1].role(), Role::Leader, "n2 lacks a slot");
+    n[1].tick(now + RaftConfig::default().heartbeat_us);
+    settle(&mut n, now + RaftConfig::default().heartbeat_us, &[]);
+    assert_eq!(n[2].role(), Role::Leader);
+    assert_eq!(n[2].last_index(), 1);
+}
+
+#[test]
+fn a_paxos_transfer_is_refused_by_a_follower_and_for_itself() {
+    let mut n = three(false);
+    let now = elect(&mut n);
+    assert!(n[0].transfer_leadership(now, 2).is_err());
+    assert!(n[1].transfer_leadership(now, 1).is_err());
+    assert!(n[1].transfer_leadership(now, 9).is_err());
+}
+
+/// Transfers with every other guard on: the new Prepare skips the sticky rule.
+#[test]
+fn paxos_transfers_pass_a_small_sweep() {
+    let mut p = FaultProfile::named("transfer").unwrap();
+    p.protocol = crate::scenario::Protocol::Paxos;
+    for guards in [false, true] {
+        p.prevote = guards;
+        p.vr_check_quorum = guards;
+        let (_, bad) = sweep(&p, 0..40);
+        assert!(bad.is_empty(), "failing seeds: {bad:?}");
+    }
 }

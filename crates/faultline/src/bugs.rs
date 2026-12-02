@@ -115,10 +115,14 @@ pub enum Bug {
     /// Multi-Paxos: a new leader ignores the snapshot that comes with a promise and reads the
     /// slots after it as if they began where it asked, so chosen values land in lower slots.
     PaxosPromiseOffset,
+    /// Leadership transfer in Multi-Paxos: the target holds every slot the leader held, so it
+    /// skips phase 1 and starts proposing. No acceptor has promised to ignore the old leader,
+    /// which goes on choosing values in the same slots.
+    PaxosTransferSkipsPhase1,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 33] = [
+    pub const ALL: [Bug; 34] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -152,6 +156,7 @@ impl Bug {
         Bug::PaxosFirstValue,
         Bug::PaxosStaleLearn,
         Bug::PaxosPromiseOffset,
+        Bug::PaxosTransferSkipsPhase1,
     ];
 
     pub fn name(self) -> &'static str {
@@ -189,6 +194,7 @@ impl Bug {
             Bug::PaxosFirstValue => "paxos_first_value",
             Bug::PaxosStaleLearn => "paxos_stale_learn",
             Bug::PaxosPromiseOffset => "paxos_promise_offset",
+            Bug::PaxosTransferSkipsPhase1 => "paxos_transfer_skips_phase1",
         }
     }
 

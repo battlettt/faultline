@@ -21,7 +21,12 @@ pub type SnapKv = Option<(u64, Arc<Kv>)>;
 #[derive(Clone, Debug)]
 pub enum Msg {
     /// Phase 1a: promise to ignore lower ballots, and say what you accepted from slot `from` on.
-    Prepare { ballot: u64, from: u64 },
+    /// `transfer`: the leader asked for this, so it is not held off by the sticky-leader rule.
+    Prepare {
+        ballot: u64,
+        from: u64,
+        transfer: bool,
+    },
     /// Phase 1b: the slots this acceptor holds from `from` on, each with the ballot it was
     /// accepted in. If it has compacted chosen slots at or past `from`, its snapshot comes too,
     /// and `accepted` starts just after it.
@@ -51,6 +56,8 @@ pub enum Msg {
     Accepted { ballot: u64, upto: u64 },
     /// Refusal: this acceptor has promised a higher ballot.
     Nack { ballot: u64, promised: u64 },
+    /// Leadership transfer: the leader of `ballot` asks a caught-up acceptor to run phase 1 now.
+    TimeoutNow { ballot: u64 },
 }
 
 impl crate::replica::WireMsg for Msg {
@@ -62,6 +69,7 @@ impl crate::replica::WireMsg for Msg {
             Msg::Snap { .. } => "snap",
             Msg::Accepted { .. } => "accepted",
             Msg::Nack { .. } => "nack",
+            Msg::TimeoutNow { .. } => "timeout_now",
         }
     }
 
@@ -71,14 +79,23 @@ impl crate::replica::WireMsg for Msg {
             | Msg::Promise { ballot, .. }
             | Msg::Accept { ballot, .. }
             | Msg::Snap { ballot, .. }
-            | Msg::Accepted { ballot, .. } => *ballot,
+            | Msg::Accepted { ballot, .. }
+            | Msg::TimeoutNow { ballot } => *ballot,
             Msg::Nack { promised, .. } => *promised,
         }
     }
 
     fn describe(&self) -> String {
         match self {
-            Msg::Prepare { ballot, from } => format!("Prepare b{ballot} from slot {from}"),
+            Msg::Prepare {
+                ballot,
+                from,
+                transfer,
+            } => format!(
+                "Prepare b{ballot} from slot {from}{}",
+                if *transfer { " (transfer)" } else { "" }
+            ),
+            Msg::TimeoutNow { ballot } => format!("TimeoutNow b{ballot}"),
             Msg::Promise {
                 ballot,
                 from,

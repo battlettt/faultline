@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=47', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=48', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -65,13 +65,14 @@ const BUGS = {
   paxos_first_value: 'Multi-Paxos: a new leader, choosing what to propose for a slot, takes the value from the first promise that has one instead of the value accepted in the highest ballot. If an older ballot\'s value sits at a lower-numbered acceptor, it replaces a value that was already chosen.',
   paxos_stale_learn: 'Multi-Paxos: a follower told that slots up to c are chosen applies whatever it holds there. But a follower can hold, in a slot below c, a value from an older ballot that was never chosen and that the leader has since replaced. Without log matching, a follower may only trust a slot it accepted in the leader\'s own ballot (or later). The leader sends the replacement first, but a later message can overtake it.',
   paxos_promise_offset: 'Multi-Paxos: an acceptor that has compacted old slots sends its snapshot with its promise, and its remaining slots start after that snapshot. This new leader ignores the snapshot and reads those slots as if they started where it asked, so chosen values land in the wrong slots.',
+  paxos_transfer_skips_phase1: 'Multi-Paxos leadership transfer: the server taking over already holds everything its old leader had, so it skips phase 1. But nobody has promised to ignore the old leader, so two different values can be chosen in one slot.',
   vr_skip_recovery: 'Viewstamped Replication: a replica that restarted, and so forgot its log, rejoins at its old view without running recovery. A view change can then pick a log missing committed ops.',
 };
 // One seed per bug that the nemesis is known to catch; pinned by a regression test in the repo.
 const PRESETS = [
   ['stale_leader_read', 5], ['no_dedup', 0], ['ack_before_fsync', 4], ['lease_from_ack', 2],
   ['eager_config', 567], ['stale_snapshot', 536], ['vote_not_persisted', 4116], ['commit_prior_term', 2179],
-  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3], ['transfer_forces_vote', 31], ['transfer_keeps_lease', 61], ['follower_read_no_wait', 0], ['stale_round_echo', 1220], ['learner_counts', 122], ['corrupt_truncates', 6], ['session_expiry_local_clock', 0], ['lease_wall_clock', 21], ['snapshot_chunks_mixed', 1], ['no_check_quorum', 0], ['paxos_forget_promise', 2898], ['paxos_first_value', 1], ['paxos_stale_learn', 0], ['paxos_promise_offset', 7],
+  ['txn_read_at_receipt', 0], ['txn_split_apply', 3], ['txn_follower_read', 0], ['vr_skip_recovery', 0], ['prevote_as_vote', 2], ['vr_truncate_on_prepare', 9112], ['joint_single_majority', 62], ['commit_needs_all', 2], ['vr_view_change_needs_all', 1], ['fixed_election_timeout', 3], ['removed_never_campaigns', 3], ['transfer_forces_vote', 31], ['transfer_keeps_lease', 61], ['follower_read_no_wait', 0], ['stale_round_echo', 1220], ['learner_counts', 122], ['corrupt_truncates', 6], ['session_expiry_local_clock', 0], ['lease_wall_clock', 21], ['snapshot_chunks_mixed', 1], ['no_check_quorum', 0], ['paxos_forget_promise', 2898], ['paxos_first_value', 1], ['paxos_stale_learn', 0], ['paxos_promise_offset', 7], ['paxos_transfer_skips_phase1', 2],
 ];
 const KIND_LABEL = { g0: 'G0', g1a: 'G1a', g1b: 'G1b', g1c: 'G1c', g_single: 'G-single', g2: 'G2', incompatible_order: 'incompatible order', lost_update: 'lost update', g0_realtime: 'G0-realtime', g1c_realtime: 'G1c-realtime', g_single_realtime: 'G-single-realtime', g2_realtime: 'G2-realtime' };
 const KIND_NAMES = { isolation: 'Isolation', strict_serializability: 'Strict serializability', linearizability: 'Linearizability', election_safety: 'Election safety', state_machine_safety: 'State machine safety', leader_completeness: 'Leader completeness', liveness: 'Liveness' };

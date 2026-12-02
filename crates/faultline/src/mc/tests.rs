@@ -727,6 +727,26 @@ fn paxos_promise_offset_is_found_in_sixteen_steps() {
     assert_eq!(r.states, 1_311_194);
 }
 
+/// A transfer target that skips phase 1 does not know what its old leader chose meanwhile. The
+/// correct build is too big to finish at 4 messages here, so it runs at 3.
+#[test]
+fn a_paxos_transfer_that_skips_phase_1_is_found_in_eight_steps() {
+    let cfg = |bug, max_msgs| McConfig {
+        max_term: 3,
+        proposals: 1,
+        max_msgs,
+        transfers: 1,
+        ..paxos(bug)
+    };
+    let v = check(&cfg(Some(Bug::PaxosTransferSkipsPhase1), 4))
+        .violation
+        .expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::LeaderCompleteness);
+    assert_eq!(v.trace.len(), 8, "{:?}", v.trace);
+    let r = check(&cfg(None, 3));
+    assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
+}
+
 /// Two nodes with different snapshots of one slot must be reported. Leader completeness skips
 /// compacted slots, so under Paxos this is the only check that looks at them.
 #[test]

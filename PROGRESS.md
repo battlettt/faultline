@@ -214,6 +214,12 @@ rule: keep going; never stop at "done" while an improvement can be named.
   snapshot emptied) goes from unseen in 2M states to 15 steps; correct build still 1,311,194.
   Bug 33 paxos_promise_offset (1,489 / 3,000; mc 16). BugSet is u64. Card said 28 profiles; it is
   25 (28 profile and protocol pairs). mc and sweep re-dispatched: fold in, then the card's 33.
+- v24: Paxos leadership transfer (TimeoutNow, transfer Prepare skips the sticky rule). Correct
+  0 / 3,000 (transfer profile); mc correct complete at 2,069,436 states (max-term 3, 2 proposals,
+  1 transfer, 3 messages). Bug 34 paxos_transfer_skips_phase1 (495 / 3,000; mc 8). Also running:
+  scripts/mutants.py breaks the Paxos code one line at a time and records which check notices.
+  Already visible: "counts acks of other ballots" survives. To count a stale ack, one server must
+  lead twice, so the mc needs max-term 4 or more; at 3 each server owns one ballot.
 
 ## Notes
 

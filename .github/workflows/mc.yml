@@ -49,6 +49,7 @@ jobs:
           $F mc --protocol paxos --bug paxos_first_value    --max-term 3 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b20.json
           $F mc --protocol paxos --bug paxos_stale_learn    --max-term 2 --proposals 3 --crashes 0 --drops 2 --dups 0 --max-msgs 5 --max-states 6000000 --out b21.json
           $F mc --protocol paxos --bug paxos_promise_offset --max-term 3 --proposals 3 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --out b22.json
+          $F mc --protocol paxos --bug paxos_transfer_skips_phase1 --transfers 1 --max-term 3 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b23.json
           # Snapshots in parts: parts of two snapshots collected as one.
           $F mc --bug snapshot_chunks_mixed --snapshot-parts 2 --max-term 1 --proposals 3 --crashes 0 --drops 1 --dups 0 --max-msgs 3 --out b18.json
       - name: correct build at the same bounds
@@ -91,6 +92,8 @@ jobs:
           $F mc --protocol paxos --max-term 3 --proposals 2 --crashes 0 --drops 1 --dups 0 --max-msgs 4 --max-states $S --out c25.json
           # Three proposals with compaction at two applied slots: snapshots in phase 1 and phase 2.
           $F mc --protocol paxos --max-term 3 --proposals 3 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c26.json
+          # Multi-Paxos with one leadership transfer.
+          $F mc --protocol paxos --transfers 1 --max-term 3 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c27.json
       - name: merge
         run: |
           python3 - <<'PY'

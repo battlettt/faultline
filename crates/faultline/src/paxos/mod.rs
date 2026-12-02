@@ -19,6 +19,8 @@
 //!   chosen is not stored, and a restarted replica learns it again from the leader. A Promise
 //!   from an acceptor that compacted slots the candidate lacks carries its snapshot, and a leader
 //!   sends its snapshot to an acceptor that needs a compacted slot.
+//! - A leader hands over by asking an acceptor that holds all its slots to run phase 1 at once.
+//!   The transfer only starts an ordinary ballot early, so it needs no safety rule of its own.
 //! - Reads go through the log like writes.
 
 pub mod message;
@@ -91,6 +93,9 @@ pub struct PaxosReplica {
     /// majority still answers (timed runs with the check on only).
     heard: BTreeMap<NodeId, u64>,
     quorum_at: u64,
+    /// Leader: the acceptor to hand over to once it holds every slot, and when to give up.
+    transfer: Option<NodeId>,
+    transfer_deadline: u64,
     /// When this acceptor last took an Accept from its leader.
     contact: u64,
     syncs: u64,
@@ -260,17 +265,20 @@ impl PaxosReplica {
         self.acked.clear();
         self.sent.clear();
         self.pending.clear();
+        self.transfer = None;
         self.reset_timer();
     }
 
     // ----- phase 1 --------------------------------------------------------------------------
 
-    fn campaign(&mut self) {
+    /// Run phase 1 for the next ballot; `transfer`: because the leader sent `TimeoutNow`.
+    fn campaign(&mut self, transfer: bool) {
         let b = self.next_ballot();
         self.promised = b;
         self.sync();
         self.status = Status::Candidate;
         self.leader_known = false;
+        self.transfer = None;
         self.pending.clear();
         self.acked.clear();
         self.sent.clear();
@@ -279,14 +287,27 @@ impl PaxosReplica {
         let mine = self.tail(self.from);
         self.promises.insert(self.id, (None, mine));
         self.reset_timer();
+        if transfer && self.cfg.bugs.has(Bug::PaxosTransferSkipsPhase1) {
+            // Bug: the target holds all the leader had, so phase 1 "has nothing to learn". But
+            // no acceptor has promised to ignore the old leader, which may still choose values.
+            self.lead();
+            return;
+        }
         let from = self.from;
         for m in self.others() {
-            self.send(m, Msg::Prepare { ballot: b, from });
+            self.send(
+                m,
+                Msg::Prepare {
+                    ballot: b,
+                    from,
+                    transfer,
+                },
+            );
         }
         self.maybe_lead();
     }
 
-    fn on_prepare(&mut self, from_node: NodeId, ballot: u64, from: u64) {
+    fn on_prepare(&mut self, from_node: NodeId, ballot: u64, from: u64, transfer: bool) {
         // Sticky leader (with `prevote` on, the Paxos form of Raft's section 4.2.3 rule): an
         // acceptor that heard its leader less than an election timeout ago ignores a Prepare.
         // A server that cannot hear would otherwise depose every leader, again and again.
@@ -296,8 +317,8 @@ impl PaxosReplica {
         let heard_leader = self.status == Status::Follower
             && self.leader_known
             && self.now < self.contact + self.cfg.election_min_us;
-        if self.cfg.prevote && !self.cfg.timeless && (heard_leader || self.status == Status::Leader)
-        {
+        let sticky = self.cfg.prevote && !self.cfg.timeless && !transfer;
+        if sticky && (heard_leader || self.status == Status::Leader) {
             return;
         }
         if ballot < self.promised
@@ -351,6 +372,11 @@ impl PaxosReplica {
         if self.status != Status::Candidate || self.promises.len() < self.f() + 1 {
             return;
         }
+        self.lead();
+    }
+
+    /// Phase 1 is done: adopt what the promises hold and start phase 2.
+    fn lead(&mut self) {
         let b = self.promised;
         let from = self.from;
         // The newest snapshot a promise carries holds every slot up to it, chosen.
@@ -556,6 +582,28 @@ impl PaxosReplica {
         *a = (*a).max(upto);
         self.sent.insert(from, upto);
         self.advance_commit();
+        self.maybe_timeout_now();
+    }
+
+    /// Send `TimeoutNow` to the transfer target once it holds every slot this leader does; true
+    /// if sent. The leader keeps serving until a higher ballot reaches it.
+    fn maybe_timeout_now(&mut self) -> bool {
+        let Some(t) = self.transfer else {
+            return false;
+        };
+        if self.status != Status::Leader || self.acked.get(&t).is_none_or(|&a| a < self.last()) {
+            return false;
+        }
+        self.transfer = None;
+        let ballot = self.promised;
+        self.send(t, Msg::TimeoutNow { ballot });
+        true
+    }
+
+    fn on_timeout_now(&mut self, ballot: u64) {
+        if ballot == self.promised && self.status == Status::Follower {
+            self.campaign(true);
+        }
     }
 
     fn on_nack(&mut self, ballot: u64, promised: u64) {
@@ -633,6 +681,8 @@ impl Replica for PaxosReplica {
             heartbeat: u64::MAX,
             heard: BTreeMap::new(),
             quorum_at: u64::MAX,
+            transfer: None,
+            transfer_deadline: 0,
             contact: 0,
             syncs: disk.syncs,
             outbox: Vec::new(),
@@ -672,6 +722,9 @@ impl Replica for PaxosReplica {
             return;
         }
         if self.status == Status::Leader {
+            if self.transfer.is_some() && !self.cfg.timeless && now >= self.transfer_deadline {
+                self.transfer = None;
+            }
             if due(self.heartbeat) {
                 self.broadcast_accept(true);
             }
@@ -695,7 +748,7 @@ impl Replica for PaxosReplica {
                 }
             }
         } else if due(self.deadline) {
-            self.campaign();
+            self.campaign(false);
         }
     }
 
@@ -703,7 +756,12 @@ impl Replica for PaxosReplica {
         self.now = now;
         let from = env.from;
         match env.msg {
-            Msg::Prepare { ballot, from: f } => self.on_prepare(from, ballot, f),
+            Msg::Prepare {
+                ballot,
+                from: f,
+                transfer,
+            } => self.on_prepare(from, ballot, f, transfer),
+            Msg::TimeoutNow { ballot } => self.on_timeout_now(ballot),
             Msg::Promise {
                 ballot,
                 from: f,
@@ -730,6 +788,20 @@ impl Replica for PaxosReplica {
     fn handle_client(&mut self, now: u64, req: ClientRequest) {
         self.now = now;
         self.on_request(req);
+    }
+
+    fn transfer_leadership(&mut self, now: u64, target: NodeId) -> Result<(), &'static str> {
+        self.now = now;
+        if self.status != Status::Leader {
+            return Err("not the leader");
+        }
+        if target == self.id || !self.members.contains(&target) {
+            return Err("not another acceptor");
+        }
+        self.transfer = Some(target);
+        self.transfer_deadline = now + self.cfg.election_max_us;
+        self.maybe_timeout_now();
+        Ok(())
     }
 
     fn next_deadline(&self) -> u64 {
@@ -886,6 +958,10 @@ impl crate::mc::Checkable for PaxosReplica {
             put(out, *c as u64);
             put(out, *q);
         }
+        // Only while a transfer waits, so states without transfers hash as before.
+        if let Some(t) = self.transfer {
+            out.push(perm[t as usize]);
+        }
     }
 
     fn encode_disk(d: &PaxosDisk, perm: &[NodeId], out: &mut Vec<u8>) {
@@ -900,10 +976,21 @@ impl crate::mc::Checkable for PaxosReplica {
         out.push(perm[env.from as usize]);
         out.push(perm[env.to as usize]);
         match &env.msg {
-            Msg::Prepare { ballot, from } => {
+            Msg::Prepare {
+                ballot,
+                from,
+                transfer,
+            } => {
                 out.push(0);
                 put(out, *ballot);
                 put(out, *from);
+                if *transfer {
+                    out.push(1);
+                }
+            }
+            Msg::TimeoutNow { ballot } => {
+                out.push(6);
+                put(out, *ballot);
             }
             Msg::Promise {
                 ballot,
