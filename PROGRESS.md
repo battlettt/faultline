@@ -226,8 +226,11 @@ rule: keep going; never stop at "done" while an improvement can be named.
   with the snapshot check). Card updated. VR: two survivors now have tests. The Mac ran out of
   memory, so mutants run in the mutants workflow. Mutants run 46892984788:
   caught 20 / 25 Paxos, 16 / 22 Raft, 12 / 22 VR. Nine misses are real gaps, each with a test that
-  was seen to fail on its mistake; twelve look harmless by reasoning. mc 46898609072 is running
-  (b23, c27, and c28, c29 where a server can lead twice): fold in. Next: five-server runs of the
+  was seen to fail on its mistake; twelve look harmless by reasoning. mc at 501b88d is folded
+  in: 0 violations in 29 correct runs. c29 (VR, term 3, no drops) reached only 2,032 states, so it
+  shows nothing; it now allows drops. The Paxos mutants run is dispatched again with the term-5
+  bound: does it catch "keeps old ballots on merge"? Cancelled macOS CI jobs never got a runner.
+  Next: five-server runs of the
   "leads twice" mistakes, to see whether a nemesis can catch them at random.
 
 ## Notes

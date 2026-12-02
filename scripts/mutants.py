@@ -94,6 +94,8 @@ MC = dict(
         "--max-term 3 --proposals 2 --crashes 0 --drops 0 --max-msgs 4",
         "--max-term 3 --proposals 3 --crashes 0 --drops 0 --max-msgs 3",
         "--max-term 2 --proposals 3 --crashes 0 --drops 2 --max-msgs 5",
+        # Not cut off at 2.5 million states: the correct build needs 3.8 million.
+        "--max-term 5 --proposals 2 --crashes 0 --drops 0 --max-msgs 3 --max-states 5000000",
     ],
     raft=[
         "--max-term 2 --proposals 1 --crashes 1 --drops 0 --max-msgs 4",
@@ -125,7 +127,7 @@ def mc(d):
     for c in MC:
         f = os.path.join(d, "mc-out.json")
         if os.path.exists(f): os.remove(f)
-        r = sh(["./target/release/faultline", "mc", "--protocol", PROTO, "--bug", "none", "--dups", "0", "--max-states", "2500000", "--out", f] + c.split(), d)
+        r = sh(["./target/release/faultline", "mc", "--protocol", PROTO, "--bug", "none", "--dups", "0", "--out", f] + (c if "--max-states" in c else c + " --max-states 2500000").split(), d)
         if r is None: return "hang"
         if not os.path.exists(f): return "panic"
         v = json.load(open(f))[0]["report"]["violation"]

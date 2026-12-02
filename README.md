@@ -435,6 +435,7 @@ flight):
 | `paxos_first_value` | leader completeness, 18 steps (Multi-Paxos, ballots up to 3) | 272,540 | 2.2 s |
 | `paxos_stale_learn` | state machine safety, 14 steps (Multi-Paxos, 3 proposals, 2 drops) | 2,004,942 | 13.3 s |
 | `paxos_promise_offset` | leader completeness, 16 steps (Multi-Paxos, 3 proposals) | 8,770 | 0.0 s |
+| `paxos_transfer_skips_phase1` | leader completeness, 8 steps (Multi-Paxos, 1 leadership transfer) | 2,825 | 0.0 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,
@@ -461,10 +462,12 @@ safety instead, in 19 steps. Adding one crash to the transfer bound is too big t
 million states, no violation.
 
 Multi-Paxos, correct build: with one crash, two proposals and ballots up to 2 the search
-completes at 36,335,663 states (340 s), no violation; with three proposals and compaction after
+completes at 36,335,663 states (244 s), no violation; with three proposals and compaction after
 two applied slots (so snapshots travel in promises and to lagging acceptors) it completes at
 1,311,194 states. With one drop and ballots up to 3 it stops at 40 million states, no violation.
-All three runs compare snapshots too; the first time I ran them, they did not (see "My model
+With one leadership transfer it completes at 2,069,436 states. With ballots up to 5, so that a
+server can lead twice, it completes at 3,818,191 states. Neither finds a violation.
+These runs compare snapshots too; the first time I ran them, they did not (see "My model
 checker skipped the snapshots it claimed to check").
 
 **Reads.** `--reads K` lets a client send up to K reads to a leader, or with `--follower-reads` to

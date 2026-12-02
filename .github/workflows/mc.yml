@@ -96,7 +96,7 @@ jobs:
           $F mc --protocol paxos --transfers 1 --max-term 3 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c27.json
           # Deep enough for one server to lead twice (Paxos ballots 1 and 4, VR views 0 and 3).
           $F mc --protocol paxos --max-term 5 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c28.json
-          $F mc --protocol vr --max-term 3 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c29.json
+          $F mc --protocol vr --max-term 3 --proposals 2 --crashes 0 --drops 255 --dups 0 --max-msgs 3 --max-states $S --out c29.json
       - name: merge
         run: |
           python3 - <<'PY'
