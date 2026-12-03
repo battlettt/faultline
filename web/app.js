@@ -186,12 +186,15 @@ function netAt(t) {
   const drift = new Array(n).fill(0);
   let drop = 0, dup = 0, handedOver = null;
   const deaf = new Array(n).fill(false), mute = new Array(n).fill(false);
+  let aimed = null; // a cut waiting for a server to lead: { at, groups }
+  const heal = () => { aimed = null; bridge = null; group.fill(0); deaf.fill(false); mute.fill(false); };
+  const partition = (groups) => {
+    aimed = null; bridge = null; group.fill(0);
+    groups.forEach((g, gi) => g.forEach((x) => { if (x < n) group[x] = gi + 1; }));
+  };
   for (const f of S.scenario.faults) {
     if (f.at_us > t) break;
-    const partition = (groups) => {
-      bridge = null; group.fill(0);
-      groups.forEach((g, gi) => g.forEach((x) => { if (x < n) group[x] = gi + 1; }));
-    };
+    if (aimed && aimed.at < f.at_us) partition(aimed.groups);
     switch (f.kind) {
       case 'partition': partition(f.groups); break;
       case 'bridge': partition(f.groups); if (f.node < n) bridge = f.node; break;
@@ -203,7 +206,13 @@ function netAt(t) {
       }
       case 'transfer_leader': handedOver = leaderBefore(f.at_us); break;
       case 'isolate_handed_over': if (handedOver != null) group[handedOver] = 1000 + handedOver; break;
-      case 'heal': bridge = null; group.fill(0); deaf.fill(false); mute.fill(false); break;
+      case 'partition_on_lead': {
+        const at = nextLead(f.node, f.at_us);
+        aimed = at == null ? null : { at, groups: f.groups };
+        break;
+      }
+      case 'heal': heal(); break;
+      case 'settle': heal(); drift.fill(0); drop = 0; dup = 0; break;
       case 'deafen': if (f.node < n) deaf[f.node] = true; break;
       case 'mute': if (f.node < n) mute[f.node] = true; break;
       case 'deafen_leader': { const l = leaderBefore(f.at_us); if (l != null) deaf[l] = true; break; }
@@ -213,10 +222,22 @@ function netAt(t) {
       case 'duplicate': dup = f.ppm; break;
     }
   }
+  if (aimed && aimed.at <= t) partition(aimed.groups);
   const cut = (a, b) => group[a] !== group[b] && bridge !== a && bridge !== b;
   // One way only: a to b lost, b to a still arrives (or the other way round).
   const oneWay = (a, b) => !cut(a, b) && (mute[a] || deaf[b] || mute[b] || deaf[a]);
   return { cut, oneWay, drift, drop, dup };
+}
+// When node k next becomes leader in a higher term than it had at time t.
+function nextLead(k, t) {
+  const i = findIdx(t), v = viewAt(i)[k];
+  if (!v || !v[0]) return null;
+  for (let j = i + 1; j < S.steps.length; j++) {
+    for (const [m, nv] of S.steps[j].nodes || []) {
+      if (m === k && nv[0] && nv[1] === 2 && nv[2] > v[2]) return S.steps[j].t;
+    }
+  }
+  return null;
 }
 function leaderBefore(t) {
   let i = findIdx(t);
