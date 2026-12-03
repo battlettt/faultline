@@ -1,6 +1,6 @@
 {
  "protocol": "paxos",
- "seeds": 20000,
+ "seeds": 100000,
  "rows": [
   {
    "mutant": "unchanged",
@@ -28,11 +28,11 @@
   },
   {
    "mutant": "keeps old ballots on merge",
-   "sweep": 20,
-   "churn": 51,
-   "late": 46,
-   "leads_twice": 68,
-   "echo": 7
+   "sweep": 97,
+   "churn": 229,
+   "late": 211,
+   "leads_twice": 409,
+   "echo": 19
   },
   {
    "mutant": "leader ignores Nacks",
