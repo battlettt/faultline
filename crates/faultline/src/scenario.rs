@@ -723,34 +723,23 @@ impl Scenario {
                         at += gap;
                     }
                 }
-                Kind::Gauntlet if voters >= 5 && rng.chance_ppm(500_000) => {
+                Kind::Gauntlet if voters >= 5 && !profile.aim_lead && rng.chance_ppm(500_000) => {
                     // A leader with one follower, a rival with none, the first leader again with
                     // the rival, then a majority that never heard of the second reign.
                     let mut p: Vec<NodeId> = (0..voters).collect();
                     rng.shuffle(&mut p);
                     let (l, a, c, d, e) = (p[0], p[1], p[2], p[3], p[4]);
                     let mut at = t;
-                    // VR must pass four other servers' views before the first one's turn.
-                    let again = if profile.aim_lead { 2_500_000 } else { 900_000 };
                     for (groups, min_us, max_us) in [
                         (vec![vec![l, a], vec![c, d, e]], 300_000, 900_000),
                         (vec![vec![c], vec![l, a], vec![d, e]], 50_000, 300_000),
-                        (vec![vec![l, c, d], vec![a, e]], 300_000, again),
+                        (vec![vec![l, c, d], vec![a, e]], 300_000, 900_000),
                         (vec![vec![l, c], vec![a, d, e]], 800_000, 2_000_000),
                     ] {
                         faults.push(TimedFault {
                             at_us: at,
                             fault: Fault::Partition { groups },
                         });
-                        if profile.aim_lead && max_us == again {
-                            faults.push(TimedFault {
-                                at_us: at + 1,
-                                fault: Fault::PartitionOnLead {
-                                    node: l,
-                                    groups: vec![vec![l, c], vec![a, d, e]],
-                                },
-                            });
-                        }
                         at += rng.range(min_us, max_us);
                     }
                     faults.push(TimedFault {
@@ -759,6 +748,69 @@ impl Scenario {
                     });
                     // The next fault waits for this one.
                     t = at;
+                }
+                Kind::Gauntlet if voters >= 5 && profile.aim_lead => {
+                    // As above, but the old answers can reach the first leader. The rival is cut
+                    // off the moment it leads, so what it writes stays with it. The follower whose
+                    // old answers matter (a) stays linked to the first leader, but hears nothing
+                    // and what it sends now comes too late: only its old messages arrive.
+                    let mut p: Vec<NodeId> = (0..voters).collect();
+                    rng.shuffle(&mut p);
+                    let (l, a, c, d, e) = (p[0], p[1], p[2], p[3], p[4]);
+                    let alone = vec![vec![c], vec![l, a], vec![d, e]];
+                    let second = vec![vec![l, a, c], vec![d, e]];
+                    let t2 = t + rng.range(300_000, 1_200_000);
+                    let t3 = t2 + rng.range(100_000, 500_000);
+                    // VR must pass other servers' views before the first one's turn.
+                    let t4 = t3 + rng.range(300_000, 2_500_000);
+                    let t5 = t4 + rng.range(50_000, 300_000);
+                    let end = t5 + rng.range(800_000, 2_000_000);
+                    let last = vec![vec![l, c], vec![a, d, e]];
+                    for (at_us, fault) in [
+                        (
+                            t,
+                            Fault::Partition {
+                                groups: vec![vec![l, a], vec![c, d, e]],
+                            },
+                        ),
+                        (
+                            t + 1,
+                            Fault::PartitionOnLead {
+                                node: c,
+                                groups: alone.clone(),
+                            },
+                        ),
+                        (t2, Fault::Partition { groups: alone }),
+                        (t3, Fault::Deafen { node: a }),
+                        (
+                            t3,
+                            Fault::Stall {
+                                node: a,
+                                extra_us: 10_000_000,
+                                until_us: t5,
+                            },
+                        ),
+                        (
+                            t3 + 1,
+                            Fault::Partition {
+                                groups: vec![vec![l, a, c, d], vec![e]],
+                            },
+                        ),
+                        (
+                            t3 + 2,
+                            Fault::PartitionOnLead {
+                                node: l,
+                                groups: second.clone(),
+                            },
+                        ),
+                        (t4, Fault::Partition { groups: second }),
+                        (t5, Fault::Heal),
+                        (t5 + 1, Fault::Partition { groups: last }),
+                        (end, Fault::Heal),
+                    ] {
+                        faults.push(TimedFault { at_us, fault });
+                    }
+                    t = end;
                 }
                 Kind::Gauntlet => {
                     // One server crashes twice, so answers to its first restart can reach the
