@@ -4,8 +4,6 @@ on:
     inputs:
       rounds: { default: "10" }
       seconds: { default: "30" }
-  push:
-    branches: [net]
 jobs:
   etcd:
     runs-on: ubuntu-latest

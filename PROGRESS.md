@@ -285,7 +285,9 @@ rule: keep going; never stop at "done" while an improvement can be named.
 - v37: three real etcd servers under freezes and kills, judged by `faultline check`
   (scripts/real-etcd.py, real.yml). Default reads should pass; serializable reads are the control and must
   be caught. Run 47093590238, 20 rounds of 60 s each: default 20 of 20 correct, serializable 20 of 20 caught.
-- v38 (branch net): each etcd server in its own network namespace; faults cut, deaf and slow added.
+- v38: each etcd server in its own network namespace; faults cut, deaf and slow added.
+  Run 47100626494, 20 rounds of 60 s each: default 20 of 20 correct, serializable 20 of 20 caught.
+  Next (v39): use failed compare-and-sets as evidence, and more than one faulty server at once.
 
 ## Notes
 

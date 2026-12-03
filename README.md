@@ -410,9 +410,24 @@ This does not mean etcd has a bug. Its documentation says `serializable` reads m
 prove that the test can fail, and every round was caught. The proof was 2 answers in 15 rounds and 3 in the
 other 5.
 
-This test has limits. All three servers share one machine, the network between them is never cut, and
-killing a process does not lose data that the disk has not saved yet. So 20 correct rounds do not prove etcd
-correct. The script is `scripts/real-etcd.py`, and the numbers are in `docs/results/real-etcd.json`.
+Then I gave each server its own network and added three more faults:
+
+- **Cut:** the server cannot talk to the other two.
+- **Deaf:** it can send to the other two but not hear them.
+- **Slow:** its messages are late, and about 1 in 20 is lost.
+
+Clients can always reach every server. I ran another 20 one-minute rounds for each kind of read:
+
+| Reads | Correct | Wrong | Answered calls | Freezes | Kills | Cuts | Deaf | Slow |
+|---|---|---|---|---|---|---|---|---|
+| etcd's normal reads | 20 | 0 | 854,868 | 114 | 130 | 131 | 99 | 113 |
+| etcd's `serializable` reads | 0 | 20 | 838,866 | 128 | 125 | 98 | 119 | 132 |
+
+The cuts were real: they dropped 15,833 packets in the first row and 11,710 in the second.
+
+This test has limits. All three servers share one machine, only one is faulty at a time, and killing a process
+does not lose data that the disk has not saved yet. So 40 correct rounds do not prove etcd correct. The script
+is `scripts/real-etcd.py`. The numbers are in `docs/results/real-etcd.json` and `real-etcd-network.json`.
 
 One limit of the checker: a failed compare-and-set is left out of the search. Porcupine also uses it as proof that the key
 held some other value at that moment, so in principle it can reject a history that mine accepts. That
