@@ -4,7 +4,8 @@
 Usage: real-etcd.py ETCD_BINARY linearizable|serializable ROUNDS SECONDS OUT.json
 Needs target/release/faultline. Meant for a throwaway CI machine: it starts and kills servers.
 
-Each server gets its own Linux network namespace, so this needs root. Faults, one server at a time:
+Each server gets its own Linux network namespace, so this needs root. Faults hit up to two of the three
+servers at once:
 frozen (SIGSTOP), killed (SIGKILL) and restarted, cut off from the other servers in both directions,
 cut off so that it can send but not hear, or given slow links. Clients can always reach every server. Reads are etcd's default, or `serializable`, which etcd documents as possibly stale: that
 mode is the control, and has to be caught.
@@ -14,6 +15,7 @@ import base64, http.client, json, os, random, shutil, signal, subprocess, sys, t
 binary, mode, rounds, seconds, out_path = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
 assert mode in ("linearizable", "serializable")
 N, WORKERS, TIMEOUT = 3, 9, 1.5
+MAX_FAULTY = 2  # servers faulted at once; the nemesis may take down two of three
 b64 = lambda s: base64.b64encode(str(s).encode()).decode()
 unb64 = lambda s: base64.b64decode(s).decode()
 ip = lambda i: f"10.77.0.{i + 1}"
@@ -146,27 +148,43 @@ def one_round(n, rng):
             time.sleep(r.uniform(0, 0.01))
 
     faults = dict.fromkeys((*KINDS, "dropped"), 0)
+    active, injectors = set(), []
+
+    def inject(i, kind, r):
+        """Apply one fault to server i, hold it, undo it, and release server i."""
+        p = cluster.procs[i]
+        if kind in ("freeze", "kill"):
+            p.send_signal(signal.SIGSTOP if kind == "freeze" else signal.SIGKILL)
+        elif kind == "slow":
+            sh(f"ip netns exec fl{i} tc qdisc add dev eth0 root netem delay 150ms 100ms loss 5%")
+        else:
+            cut(i, kind == "cut")
+        stop.wait(r.uniform(0.3, 2.5))
+        if kind == "freeze":
+            p.send_signal(signal.SIGCONT)
+        elif kind == "kill":
+            p.wait()
+            cluster.start(i)
+        else:
+            dropped = heal(i)
+            with lock:
+                faults["dropped"] += dropped
+        with lock:
+            active.discard(i)
 
     def nemesis(seed):
         r = random.Random(seed)
         while not stop.wait(r.uniform(0.3, 1.0)):
-            i, kind = r.randrange(N), r.choice(KINDS)
-            faults[kind] += 1
-            p = cluster.procs[i]
-            if kind in ("freeze", "kill"):
-                p.send_signal(signal.SIGSTOP if kind == "freeze" else signal.SIGKILL)
-            elif kind == "slow":
-                sh(f"ip netns exec fl{i} tc qdisc add dev eth0 root netem delay 150ms 100ms loss 5%")
-            else:
-                cut(i, kind == "cut")
-            stop.wait(r.uniform(0.3, 2.5))
-            if kind == "freeze":
-                p.send_signal(signal.SIGCONT)
-            elif kind == "kill":
-                p.wait()
-                cluster.start(i)
-            else:
-                faults["dropped"] += heal(i)
+            with lock:
+                free = [i for i in range(N) if i not in active]
+                if len(active) >= MAX_FAULTY or not free:
+                    continue
+                i, kind = r.choice(free), r.choice(KINDS)
+                active.add(i)
+                faults[kind] += 1
+            t = threading.Thread(target=inject, args=(i, kind, random.Random(r.random())))
+            injectors.append(t)
+            t.start()
 
     try:
         deadline = time.time() + 30
@@ -185,6 +203,8 @@ def one_round(n, rng):
         time.sleep(seconds)
         stop.set()
         for t in threads:
+            t.join()
+        for t in list(injectors):
             t.join()
     finally:
         cluster.stop()
