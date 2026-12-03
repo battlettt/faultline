@@ -1,55 +1,62 @@
 {
  "protocol": "raft",
- "seeds": 100000,
+ "seeds": 20000,
  "rows": [
   {
    "mutant": "unchanged",
    "sweep": 0,
    "churn": 0,
    "late": 0,
-   "leads_twice": 0
+   "leads_twice": 0,
+   "echo": 0
   },
   {
    "mutant": "grants votes for old terms",
    "sweep": 0,
    "churn": 0,
    "late": 0,
-   "leads_twice": 0
+   "leads_twice": 0,
+   "echo": 0
   },
   {
    "mutant": "believes the leader's commit point",
-   "sweep": 3,
-   "churn": 1,
-   "late": 6,
-   "leads_twice": 80
+   "sweep": 0,
+   "churn": 0,
+   "late": 1,
+   "leads_twice": 21,
+   "echo": 22
   },
   {
    "mutant": "acks its whole log",
    "sweep": 0,
    "churn": 0,
    "late": 0,
-   "leads_twice": 1
+   "leads_twice": 0,
+   "echo": 1
   },
   {
    "mutant": "counts acks of other terms",
-   "sweep": 3,
+   "sweep": 1,
    "churn": 0,
    "late": 0,
-   "leads_twice": 19
+   "leads_twice": 5,
+   "echo": 41
   },
   {
    "mutant": "matched may go back",
    "sweep": 0,
    "churn": 0,
    "late": 0,
-   "leads_twice": 0
+   "leads_twice": 0,
+   "echo": 0
   },
   {
    "mutant": "commits entries of old terms",
    "sweep": 0,
    "churn": 0,
    "late": 0,
-   "leads_twice": 1
+   "leads_twice": 0,
+   "echo": 0
   }
  ]
 }
