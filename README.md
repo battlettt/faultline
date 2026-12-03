@@ -379,10 +379,23 @@ browser and never uploaded.
 
 I tested it on the 102 etcd histories that the checker [Porcupine](https://github.com/anishathalye/porcupine)
 publishes answers for. It gives the same answer on all 102: 23 correct and 79 wrong, in 0.19 seconds total on
-a CI server. CI repeats this on every push.
+a CI server for the check alone. CI repeats this on every push.
 
 The first try agreed on only 96. My checker wrongly rejected the other six. It assumed that a timed-out
 compare-and-set must succeed eventually, but it may never take effect. A test now covers that.
+
+**It also shows the few answers that prove a history wrong.** Deleting calls at random could make a correct
+history look wrong: a read of 1 needs the write of 1. So the tool only makes three kinds of cut, and none of
+them can do that:
+
+- Stop the history early.
+- Remove a read.
+- Treat a finished write as one that may not have happened.
+
+On the 79 wrong etcd histories, the median size is 67 calls and the median proof is 5 answers. The largest
+proof is 38 answers. If the search runs out of steps, the proof may be longer than it needs to be. A test on
+2,000 random histories checks that every answer left is needed. Cutting is slower than checking: the 102
+histories take 40 seconds with it.
 
 One limit: a failed compare-and-set is left out of the search. Porcupine also uses it as proof that the key
 held some other value at that moment, so in principle it can reject a history that mine accepts. That

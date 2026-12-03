@@ -279,8 +279,9 @@ rule: keep going; never stop at "done" while an improvement can be named.
   after a fix for unknown cas (first try 96). The lab checks
   a pasted history too (CMD_CHECK, scripts/lab-check.mjs in ci).
   Mutants missed-only at 100,000 (run 47024188856) done and in the README: all nine caught 46+ times.
-- v36 (branch core): cut a wrong imported history down to the answers that prove it wrong (check/core.rs),
-  using only cuts that cannot make a correct history wrong. CLI and lab.
+- v36: cut a wrong imported history down to the answers that prove it wrong (check/core.rs),
+  using only cuts that cannot make a correct history wrong. CLI and lab. Run 47086107628: 79 wrong etcd
+  histories, median 67 calls to 5 answers, largest 38.
 
 ## Notes
 
