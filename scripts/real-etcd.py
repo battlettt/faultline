@@ -44,8 +44,12 @@ def cut(i, both):
 
 
 def heal(i):
+    """Undo a cut or slow link. Returns how many packets a cut dropped."""
+    r = subprocess.run(f"ip netns exec fl{i} iptables -L -v -x -n", shell=True, capture_output=True, text=True)
+    dropped = sum(int(l.split()[0]) for l in r.stdout.splitlines() if " DROP " in l and l.split()[0].isdigit())
     sh(f"ip netns exec fl{i} iptables -F")
     sh(f"ip netns exec fl{i} tc qdisc del dev eth0 root", check=False)
+    return dropped
 
 
 
@@ -141,7 +145,7 @@ def one_round(n, rng):
                 seen[key] = value if f == "write" else value[1]
             time.sleep(r.uniform(0, 0.01))
 
-    faults = dict.fromkeys(KINDS, 0)
+    faults = dict.fromkeys((*KINDS, "dropped"), 0)
 
     def nemesis(seed):
         r = random.Random(seed)
@@ -162,7 +166,7 @@ def one_round(n, rng):
                 p.wait()
                 cluster.start(i)
             else:
-                heal(i)
+                faults["dropped"] += heal(i)
 
     try:
         deadline = time.time() + 30
@@ -210,7 +214,7 @@ rng = random.Random()
 network()
 results = [one_round(n, rng) for n in range(rounds)]
 tally = {v: sum(r["verdict"] == v for r in results) for v in ("correct", "wrong", "undecided")}
-total = {k: sum(r[k] for r in results) for k in ("ok", "fail", "info", *KINDS)}
+total = {k: sum(r[k] for r in results) for k in ("ok", "fail", "info", *KINDS, "dropped")}
 version = subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
 json.dump({"etcd": version, "reads": mode, "seconds": seconds, **tally, "total": total, "rounds": results}, open(out_path, "w"), indent=1)
 print(json.dumps({"etcd": version, "reads": mode, **tally, **total}))

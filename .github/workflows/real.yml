@@ -24,7 +24,7 @@ jobs:
           curl -fsSL https://github.com/etcd-io/etcd/releases/download/v3.5.17/etcd-v3.5.17-linux-amd64.tar.gz | tar xz --strip-components 1 -C "$RUNNER_TEMP/etcd"
           "$RUNNER_TEMP/etcd/etcd" --version
       - run: sudo modprobe sch_netem || (sudo apt-get update -q && sudo apt-get install -qy linux-modules-extra-$(uname -r) && sudo modprobe sch_netem)
-      - run: sudo python3 scripts/real-etcd.py "$RUNNER_TEMP/etcd/etcd" ${{ matrix.reads }} ${{ inputs.rounds || '3' }} ${{ inputs.seconds || '60' }} real-${{ matrix.reads }}.json
+      - run: sudo python3 scripts/real-etcd.py "$RUNNER_TEMP/etcd/etcd" ${{ matrix.reads }} ${{ inputs.rounds || '20' }} ${{ inputs.seconds || '60' }} real-${{ matrix.reads }}.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
