@@ -4,8 +4,9 @@
 Usage: real-etcd.py ETCD_BINARY linearizable|serializable ROUNDS SECONDS OUT.json
 Needs target/release/faultline. Meant for a throwaway CI machine: it starts and kills servers.
 
-Faults: a server is frozen (SIGSTOP) or killed (SIGKILL) and later brought back, at most one at a
-time. Reads are etcd's default, or `serializable`, which etcd documents as possibly stale: that
+Each server gets its own Linux network namespace, so this needs root. Faults, one server at a time:
+frozen (SIGSTOP), killed (SIGKILL) and restarted, cut off from the other servers in both directions,
+cut off so that it can send but not hear, or given slow links. Clients can always reach every server. Reads are etcd's default, or `serializable`, which etcd documents as possibly stale: that
 mode is the control, and has to be caught.
 """
 import base64, http.client, json, os, random, shutil, signal, subprocess, sys, tempfile, threading, time
@@ -15,8 +16,37 @@ assert mode in ("linearizable", "serializable")
 N, WORKERS, TIMEOUT = 3, 9, 1.5
 b64 = lambda s: base64.b64encode(str(s).encode()).decode()
 unb64 = lambda s: base64.b64decode(s).decode()
-cport = lambda i: 23790 + i
-pport = lambda i: 23890 + i
+ip = lambda i: f"10.77.0.{i + 1}"
+KINDS = ("freeze", "kill", "cut", "deaf", "slow")
+
+
+def sh(cmd, check=True):
+    r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+    assert not check or r.returncode == 0, f"{cmd}: {r.stderr}"
+
+
+def network():
+    sh("ip link del flbr", check=False)
+    sh("sysctl -w net.bridge.bridge-nf-call-iptables=0", check=False)
+    sh("ip link add flbr type bridge && ip addr add 10.77.0.254/24 dev flbr && ip link set flbr up")
+    for i in range(N):
+        sh(f"ip netns del fl{i}", check=False)
+        sh(f"ip netns add fl{i} && ip link add flv{i} type veth peer name eth0 netns fl{i} && ip link set flv{i} master flbr up")
+        sh(f"ip netns exec fl{i} ip addr add {ip(i)}/24 dev eth0 && ip netns exec fl{i} ip link set eth0 up && ip netns exec fl{i} ip link set lo up")
+
+
+def cut(i, both):
+    for j in range(N):
+        if j != i:
+            sh(f"ip netns exec fl{i} iptables -A INPUT -s {ip(j)} -j DROP")
+            if both:
+                sh(f"ip netns exec fl{i} iptables -A OUTPUT -d {ip(j)} -j DROP")
+
+
+def heal(i):
+    sh(f"ip netns exec fl{i} iptables -F")
+    sh(f"ip netns exec fl{i} tc qdisc del dev eth0 root", check=False)
+
 
 
 class Cluster:
@@ -26,12 +56,12 @@ class Cluster:
             self.start(i)
 
     def start(self, i):
-        peers = ",".join(f"n{j}=http://127.0.0.1:{pport(j)}" for j in range(N))
+        peers = ",".join(f"n{j}=http://{ip(j)}:2380" for j in range(N))
         log = open(os.path.join(self.root, f"n{i}.log"), "ab")
         self.procs[i] = subprocess.Popen(
-            [binary, "--name", f"n{i}", "--data-dir", os.path.join(self.root, f"n{i}"),
-             "--listen-client-urls", f"http://127.0.0.1:{cport(i)}", "--advertise-client-urls", f"http://127.0.0.1:{cport(i)}",
-             "--listen-peer-urls", f"http://127.0.0.1:{pport(i)}", "--initial-advertise-peer-urls", f"http://127.0.0.1:{pport(i)}",
+            ["ip", "netns", "exec", f"fl{i}", binary, "--name", f"n{i}", "--data-dir", os.path.join(self.root, f"n{i}"),
+             "--listen-client-urls", f"http://{ip(i)}:2379", "--advertise-client-urls", f"http://{ip(i)}:2379",
+             "--listen-peer-urls", f"http://{ip(i)}:2380", "--initial-advertise-peer-urls", f"http://{ip(i)}:2380",
              "--initial-cluster", peers, "--heartbeat-interval", "50", "--election-timeout", "500"],
             stdout=log, stderr=log)
 
@@ -43,7 +73,7 @@ class Cluster:
 
 
 def post(i, path, body):
-    c = http.client.HTTPConnection("127.0.0.1", cport(i), timeout=TIMEOUT)
+    c = http.client.HTTPConnection(ip(i), 2379, timeout=TIMEOUT)
     try:
         c.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
         r = c.getresponse()
@@ -111,21 +141,28 @@ def one_round(n, rng):
                 seen[key] = value if f == "write" else value[1]
             time.sleep(r.uniform(0, 0.01))
 
-    faults = {"freeze": 0, "kill": 0}
+    faults = dict.fromkeys(KINDS, 0)
 
     def nemesis(seed):
         r = random.Random(seed)
         while not stop.wait(r.uniform(0.3, 1.0)):
-            i, kind = r.randrange(N), r.choice(["freeze", "kill"])
+            i, kind = r.randrange(N), r.choice(KINDS)
             faults[kind] += 1
             p = cluster.procs[i]
-            p.send_signal(signal.SIGSTOP if kind == "freeze" else signal.SIGKILL)
+            if kind in ("freeze", "kill"):
+                p.send_signal(signal.SIGSTOP if kind == "freeze" else signal.SIGKILL)
+            elif kind == "slow":
+                sh(f"ip netns exec fl{i} tc qdisc add dev eth0 root netem delay 150ms 100ms loss 5%")
+            else:
+                cut(i, kind == "cut")
             stop.wait(r.uniform(0.3, 2.5))
             if kind == "freeze":
                 p.send_signal(signal.SIGCONT)
-            else:
+            elif kind == "kill":
                 p.wait()
                 cluster.start(i)
+            else:
+                heal(i)
 
     try:
         deadline = time.time() + 30
@@ -170,9 +207,10 @@ def one_round(n, rng):
 
 
 rng = random.Random()
+network()
 results = [one_round(n, rng) for n in range(rounds)]
 tally = {v: sum(r["verdict"] == v for r in results) for v in ("correct", "wrong", "undecided")}
-total = {k: sum(r[k] for r in results) for k in ("ok", "fail", "info", "freeze", "kill")}
+total = {k: sum(r[k] for r in results) for k in ("ok", "fail", "info", *KINDS)}
 version = subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
 json.dump({"etcd": version, "reads": mode, "seconds": seconds, **tally, "total": total, "rounds": results}, open(out_path, "w"), indent=1)
 print(json.dumps({"etcd": version, "reads": mode, **tally, **total}))
