@@ -8,7 +8,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "promises any ballot",
@@ -16,7 +17,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "counts acks of other ballots",
@@ -24,7 +26,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 89
   },
   {
    "mutant": "keeps old ballots on merge",
@@ -32,7 +35,8 @@
    "churn": 229,
    "late": 211,
    "leads_twice": 409,
-   "echo": 19
+   "echo": 19,
+   "echo_lead": 44
   },
   {
    "mutant": "leader ignores Nacks",
@@ -40,7 +44,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "no resend",
@@ -48,7 +53,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   }
  ]
 }
