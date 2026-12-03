@@ -751,6 +751,10 @@ it with the correct code:
 These three lose no data, but they are real faults, and each has a test now. The other nine changed the
 work finished by 3% at most. The numbers are in `docs/results/mutants-cost-*.json`.
 
+CI now checks cost too. It runs 1,000 seeds for each of seven setups, which takes about 3 seconds, and
+fails if less than 98% of the usual work gets done or if there are over 5% more events. It notices all
+three of these mistakes.
+
 Nine of the twelve real gaps could lose or corrupt data. They share a few causes:
 
 - **A server leads, loses the lead, and leads again** (all three protocols). It must ignore replies

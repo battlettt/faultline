@@ -265,7 +265,12 @@ rule: keep going; never stop at "done" while an improvement can be named.
   Next: fill the README table (columns old_entries and leftovers), totals, card.
 - v32: the cost of the eleven "harmless" mistakes (mutants.yml input `cost`). "No resend" is not
   harmless: Paxos finishes 14% less work under churn, VR about 3% less. Tests for both, seen to fail on the
-  mistake. Real gaps are now twelve, nine look harmless. Card still says ten: update it with the totals.
+  mistake. Real gaps are now twelve, nine look harmless. Card updated
+  (twelve gaps, 0 in 760,000, 30 profiles; sweep at c909c91, 38 sets).
+- v33: scripts/check-cost.py in ci: work done and events against docs/results/cost-baseline.json
+  (bless it after a change that is meant to alter them). Notices all three costly mistakes.
+  In flight: mutants missed-only at 100,000, run 47024188856. Next: README table columns old_entries and
+  leftovers.
 
 ## Notes
 

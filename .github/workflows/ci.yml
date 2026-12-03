@@ -34,6 +34,10 @@ jobs:
           cargo build --release -q --target wasm32-unknown-unknown -p faultline-wasm
           cp target/wasm32-unknown-unknown/release/faultline_wasm.wasm web/faultline.wasm
           node scripts/url-roundtrip.mjs
+      - name: the correct build does not waste work or messages
+        run: |
+          cargo build --release -q -p faultline-cli
+          python3 scripts/check-cost.py
       - name: correct build survives 2,000 seeds
         run: |
           cargo build --release -q -p faultline-cli

@@ -1,0 +1,30 @@
+{
+ "mixed raft": {
+  "ops_completed": 240114,
+  "events": 7546913
+ },
+ "churn raft": {
+  "ops_completed": 45047,
+  "events": 4308647
+ },
+ "mixed paxos": {
+  "ops_completed": 241364,
+  "events": 6541645
+ },
+ "churn paxos": {
+  "ops_completed": 47991,
+  "events": 3795425
+ },
+ "mixed vr": {
+  "ops_completed": 127345,
+  "events": 6725168
+ },
+ "churn vr": {
+  "ops_completed": 29441,
+  "events": 3959972
+ },
+ "old_entries raft": {
+  "ops_completed": 266587,
+  "events": 11723031
+ }
+}
