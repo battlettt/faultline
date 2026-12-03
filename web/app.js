@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=51', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=52', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1622,8 +1622,10 @@ function checkHtml(r, text) {
   if (r.verdict === 'ok') return `<h3>Correct</h3><p>Some order explains every answer. ${size}</p>`;
   if (r.verdict === 'unknown') return `<h3>Undecided</h3><p>The search ran out of steps on ${esc(r.found.key)}. The command line tool allows more. ${size}</p>`;
   const tail = r.found.order.slice(-6);
+  const core = !r.found.core ? '' : `<p>You only need to look at ${r.found.core.length === 1 ? 'this call' : `these ${r.found.core.length} calls`}. With ${r.found.core.length === 1 ? 'its answer' : 'their answers'}, the history is already wrong:</p>
+    <ol class="mono">${r.found.core.map(([n, e]) => row(n, '', '', e)).join('')}</ol>`;
   return `<h3 class="bad">Wrong</h3><p>No order explains every answer for ${esc(r.found.key)}. ${size} ${tail.length ? 'The longest order that works ends like this, and the marked call does not fit:' : 'The marked call does not fit anywhere:'}</p>
-    <ol class="mono">${tail.map(([n, v]) => row(n, 'value is now ' + (v == null ? 'nil' : v))).join('')}${row(r.found.stuck, 'cannot be explained', 'stuck', r.found.answer)}</ol>`;
+    <ol class="mono">${tail.map(([n, v]) => row(n, 'value is now ' + (v == null ? 'nil' : v))).join('')}${row(r.found.stuck, 'cannot be explained', 'stuck', r.found.answer)}</ol>${core}`;
 }
 
 {

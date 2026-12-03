@@ -104,7 +104,7 @@ fn main() {
 
 /// Judge a history recorded from any system (see `check::import` for the formats).
 fn cmd_check(args: &[String]) {
-    use faultline::check::{elle, import, lin};
+    use faultline::check::{core, elle, import, lin};
     let fail = |m: String| -> ! {
         eprintln!("{m}");
         std::process::exit(2)
@@ -164,6 +164,16 @@ fn cmd_check(args: &[String]) {
                 at(v.stuck),
                 h.ends[v.stuck as usize]
             );
+            if let Some(c) = core::core(&h.history, &v.key, budget) {
+                let needed: Vec<_> = c.iter().filter(|o| o.ret.is_some()).collect();
+                println!(
+                    "these {} answers are enough to make it wrong:",
+                    needed.len()
+                );
+                for o in needed {
+                    println!("  {}, answered on line {}", at(o.id), h.ends[o.id as usize]);
+                }
+            }
             std::process::exit(1);
         }
     }

@@ -1,5 +1,6 @@
 //! Judging a run: online Raft safety invariants and offline linearizability.
 
+pub mod core;
 pub mod elle;
 pub mod history;
 pub mod import;

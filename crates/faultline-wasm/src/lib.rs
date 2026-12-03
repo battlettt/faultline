@@ -113,7 +113,7 @@ struct McReq {
 
 /// Judge a pasted history. Ops and transactions are named by the line they were called on.
 fn check(req: &CheckReq) -> Result<Value, String> {
-    use faultline::check::{elle, import, lin};
+    use faultline::check::{core, elle, import, lin};
     let h = import::parse(&req.text, req.keyed, req.initial.as_deref())?;
     let line = |id: u32| h.lines[id as usize];
     let end = |id: u32| h.ends[id as usize];
@@ -148,6 +148,12 @@ fn check(req: &CheckReq) -> Result<Value, String> {
                 "key": v.key,
                 "stuck": line(v.stuck),
                 "answer": end(v.stuck),
+                "core": core::core(&h.history, &v.key, CHECK_BUDGET).map(|c| {
+                    c.iter()
+                        .filter(|o| o.ret.is_some())
+                        .map(|o| json!([line(o.id), end(o.id)]))
+                        .collect::<Vec<_>>()
+                }),
                 "order": v.partial.iter().map(|(id, s)| json!([line(*id), s])).collect::<Vec<_>>(),
             }),
         ),
