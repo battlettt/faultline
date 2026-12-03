@@ -244,7 +244,14 @@ rule: keep going; never stop at "done" while an improvement can be named.
 - v28: profile `echo` (second copies of messages up to 6 s late; partitions and double crashes in the
   order old answers need). At 20,000 seeds it catches VR's recovery nonce (10) and Raft's stale acks
   (41, from 5); correct code 0 under all three protocols. Stale acks in Paxos and VR are still unseen.
-  Running: the 100,000-seed rerun and the sweep with echo under all three protocols.
+  Sweep at 7d64982: correct 0 / 660,000 (33 sets, 27 profiles), 34 of 34 bugs. At 100,000 seeds echo
+  catches the nonce 43 times, VR stale acks 3, Paxos stale acks 0.
+- v29: profile `echo_lead` and fault `PartitionOnLead` (cut the network as a chosen server wins). The
+  first version caught nothing new: the server whose old answer mattered was cut off from the leader
+  it had to reach. Rebuilt (40470a3 on branch echo), at 20,000 seeds it catches stale acks in Paxos
+  20 times and in VR 178 times. CI also now checks the Paxos transfer result, which it ran but ignored.
+  Running on main: mutants missed-only at 100,000 (47005059467) and the sweep with 36 sets
+  (47005063752). Then: README table and totals, card.
 
 ## Notes
 
