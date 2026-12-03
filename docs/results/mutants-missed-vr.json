@@ -1,6 +1,6 @@
 {
  "protocol": "vr",
- "seeds": 100000,
+ "seeds": 20000,
  "rows": [
   {
    "mutant": "unchanged",
@@ -9,7 +9,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "sends its log one vote short",
@@ -18,7 +19,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "new primary need not be in the quorum",
@@ -27,7 +29,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "lowest commit in the view change",
@@ -36,16 +39,18 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "mixes view changes",
-   "sweep": 4,
+   "sweep": 0,
    "churn": 0,
    "late": 0,
-   "leads_twice": 2,
-   "echo": 40,
-   "echo_lead": 36
+   "leads_twice": 1,
+   "echo": 9,
+   "echo_lead": 7,
+   "old_entries": 13
   },
   {
    "mutant": "mixes view-change votes",
@@ -54,7 +59,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "prepares from anyone",
@@ -63,7 +69,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "counts acks of other views",
@@ -71,8 +78,9 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 3,
-   "echo_lead": 820
+   "echo": 0,
+   "echo_lead": 178,
+   "old_entries": 0
   },
   {
    "mutant": "believes the primary's commit point",
@@ -81,7 +89,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "ignores the nonce",
@@ -89,8 +98,9 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 43,
-   "echo_lead": 43
+   "echo": 10,
+   "echo_lead": 10,
+   "old_entries": 0
   },
   {
    "mutant": "no resend",
@@ -99,7 +109,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   }
  ]
 }
