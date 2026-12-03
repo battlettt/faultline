@@ -80,6 +80,19 @@ fn an_unknown_write_that_only_a_cas_saw_counts() {
     ));
 }
 
+/// It must not be forced to succeed: the key never holds 7.
+#[test]
+fn an_unknown_cas_may_never_take_effect() {
+    assert!(!wrong(
+        "{:process 0, :type :invoke, :f :cas, :value [7 1]}
+{:process 0, :type :info, :f :cas, :value [7 1]}
+{:process 1, :type :invoke, :f :write, :value 1}
+{:process 1, :type :ok, :f :write, :value 1}
+{:process 1, :type :invoke, :f :read, :value nil}
+{:process 1, :type :ok, :f :read, :value 1}"
+    ));
+}
+
 /// A value with a space in it is one value, not a list of appended parts.
 #[test]
 fn an_unknown_write_of_a_value_with_a_space_counts() {

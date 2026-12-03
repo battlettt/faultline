@@ -52,8 +52,8 @@ pub struct LinReport {
 pub fn check(history: &History, budget: u64) -> LinReport {
     let mut by_key: Vec<(String, Vec<&HOp>)> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
-    // Every value any read (or compare-and-set) saw, per key: whole values and the space-separated parts of an
-    // appended list (appended values never contain spaces).
+    // Every value any read (or compare-and-set) saw, per key: whole values and the
+    // space-separated parts of an appended list (appended values never contain spaces).
     let mut seen: HashSet<(&str, &str)> = HashSet::new();
     for op in &history.ops {
         if let (OpKind::Get | OpKind::Cas, Some(Some(out))) = (op.kind, &op.output) {
@@ -148,7 +148,9 @@ fn step(state: &Option<String>, op: &HOp) -> Option<Option<String>> {
                 _ => v.to_string(),
             }))
         }
-        OpKind::Cas => (op.output.as_ref() == Some(state)).then(|| op.value.clone()),
+        OpKind::Cas if op.output.as_ref() == Some(state) => Some(op.value.clone()),
+        // With an unknown outcome it may also have found another value and done nothing.
+        OpKind::Cas => op.ret.is_none().then(|| state.clone()),
         OpKind::Get => {
             let out = op.output.as_ref()?;
             if out == state {
