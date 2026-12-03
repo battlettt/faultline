@@ -1,6 +1,6 @@
 {
- "commit": "9b03e1e4f3dd2f619d844738cf913848ef474aa7",
- "date": "2026-12-02",
+ "commit": "9586cd831e81dbaa34f22ec5229645b6ba4381d4",
+ "date": "2026-12-03",
  "runner": "GitHub Actions Linux x86_64, 4 cores",
  "bugs": [
   {
@@ -46,7 +46,7 @@
     },
     "widest": 3386
    },
-   "seconds": 0.027844691,
+   "seconds": 0.022120968,
    "threads": 4
   },
   {
@@ -85,7 +85,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000449078,
+   "seconds": 0.000345652,
    "threads": 4
   },
   {
@@ -125,7 +125,7 @@
     },
     "widest": 2
    },
-   "seconds": 0.000486138,
+   "seconds": 0.000279437,
    "threads": 4
   },
   {
@@ -178,7 +178,7 @@
     },
     "widest": 11119
    },
-   "seconds": 0.197741634,
+   "seconds": 0.131739115,
    "threads": 4
   },
   {
@@ -234,7 +234,7 @@
     },
     "widest": 36311
    },
-   "seconds": 1.355665991,
+   "seconds": 1.115185048,
    "threads": 4
   },
   {
@@ -288,7 +288,7 @@
     },
     "widest": 13211
    },
-   "seconds": 0.155709739,
+   "seconds": 0.122408191,
    "threads": 4
   },
   {
@@ -345,7 +345,7 @@
     },
     "widest": 1287
    },
-   "seconds": 0.018622558,
+   "seconds": 0.014610586,
    "threads": 4
   },
   {
@@ -406,7 +406,7 @@
     },
     "widest": 39760
    },
-   "seconds": 3.453351977,
+   "seconds": 3.175604259,
    "threads": 4
   },
   {
@@ -459,7 +459,7 @@
     },
     "widest": 16219
    },
-   "seconds": 0.137866272,
+   "seconds": 0.110655147,
    "threads": 4
   },
   {
@@ -519,7 +519,7 @@
     },
     "widest": 16708
    },
-   "seconds": 0.308427941,
+   "seconds": 0.277733479,
    "threads": 4
   },
   {
@@ -568,7 +568,7 @@
     },
     "widest": 33772
    },
-   "seconds": 0.594339937,
+   "seconds": 0.475175513,
    "threads": 4
   },
   {
@@ -618,7 +618,7 @@
     },
     "widest": 31949
    },
-   "seconds": 0.389727954,
+   "seconds": 0.420351538,
    "threads": 4
   },
   {
@@ -641,7 +641,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 168,
+   "peak_rss_mb": 169,
    "report": {
     "complete": true,
     "depth": 18,
@@ -674,7 +674,7 @@
     },
     "widest": 36685
    },
-   "seconds": 1.989592401,
+   "seconds": 1.800806448,
    "threads": 4
   },
   {
@@ -697,7 +697,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 253,
+   "peak_rss_mb": 255,
    "report": {
     "complete": true,
     "depth": 14,
@@ -726,7 +726,7 @@
     },
     "widest": 35560
    },
-   "seconds": 12.445357811,
+   "seconds": 12.001915974,
    "threads": 4
   },
   {
@@ -749,7 +749,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 21,
+   "peak_rss_mb": 22,
    "report": {
     "complete": true,
     "depth": 16,
@@ -780,7 +780,7 @@
     },
     "widest": 3539
    },
-   "seconds": 0.049370101,
+   "seconds": 0.03993685,
    "threads": 4
   },
   {
@@ -804,7 +804,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 12,
+   "peak_rss_mb": 13,
    "report": {
     "complete": true,
     "depth": 8,
@@ -827,7 +827,58 @@
     },
     "widest": 2127
    },
-   "seconds": 0.016148155,
+   "seconds": 0.01344054,
+   "threads": 4
+  },
+  {
+   "bug": "vr_dvc_log_len",
+   "config": {
+    "bugs": [
+     "vr_dvc_log_len"
+    ],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 2000000,
+    "max_term": 1,
+    "nodes": 3,
+    "proposals": 2,
+    "protocol": "vr",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2,
+    "vr_snapshots": true
+   },
+   "peak_rss_mb": 30,
+   "report": {
+    "complete": true,
+    "depth": 12,
+    "pruned": 19432,
+    "states": 11374,
+    "transitions": 45654,
+    "violation": {
+     "detail": "n1 leads view 1 without the entry at index 1, applied in view 0",
+     "kind": "leader_completeness",
+     "trace": [
+      "a client sends put k=v1 to n0",
+      "deliver n0 to n2: Prepare v0 [1..1] commit 0",
+      "deliver n2 to n0: PrepareOk v0 op 1",
+      "a client sends put k=v2 to n0",
+      "deliver n0 to n2: Prepare v0 [2..2] commit 1",
+      "deliver n2 to n0: PrepareOk v0 op 2",
+      "n1 gives up on view 0 and starts a view change to view 1",
+      "deliver n0 to n1: Prepare v0 [1..1] commit 0",
+      "deliver n0 to n1: Prepare v0 [2..2] commit 1",
+      "deliver n1 to n0: StartViewChange v1",
+      "deliver n0 to n1: StartViewChange v1",
+      "deliver n0 to n1: DoViewChange v1 op 2 normal in v0 commit 2"
+     ]
+    },
+    "widest": 6205
+   },
+   "seconds": 0.050647989,
    "threads": 4
   },
   {
@@ -906,7 +957,7 @@
     },
     "widest": 36731
    },
-   "seconds": 5.594356208,
+   "seconds": 5.726054691,
    "threads": 4
   },
   {
@@ -967,7 +1018,7 @@
     },
     "widest": 36633
    },
-   "seconds": 19.202587369,
+   "seconds": 19.806775965,
    "threads": 4
   },
   {
@@ -1013,7 +1064,7 @@
     },
     "widest": 451
    },
-   "seconds": 0.006223593,
+   "seconds": 0.00516028,
    "threads": 4
   },
   {
@@ -1064,7 +1115,7 @@
     },
     "widest": 33165
    },
-   "seconds": 0.931629383,
+   "seconds": 0.935903217,
    "threads": 4
   },
   {
@@ -1108,7 +1159,7 @@
     },
     "widest": 1071
    },
-   "seconds": 0.010081786,
+   "seconds": 0.007411363,
    "threads": 4
   },
   {
@@ -1131,7 +1182,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 232,
+   "peak_rss_mb": 235,
    "report": {
     "complete": true,
     "depth": 20,
@@ -1166,7 +1217,7 @@
     },
     "widest": 34014
    },
-   "seconds": 7.974233147,
+   "seconds": 8.990333106,
    "threads": 4
   },
   {
@@ -1220,7 +1271,7 @@
     },
     "widest": 3610
    },
-   "seconds": 0.065938352,
+   "seconds": 0.041928129,
    "threads": 4
   }
  ],
@@ -1252,7 +1303,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 291.712395013,
+   "seconds": 289.519936918,
    "threads": 4
   },
   {
@@ -1275,7 +1326,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2437,
+   "peak_rss_mb": 2436,
    "report": {
     "complete": false,
     "depth": 21,
@@ -1285,7 +1336,7 @@
     "violation": null,
     "widest": 32377
    },
-   "seconds": 389.961370771,
+   "seconds": 402.385197836,
    "threads": 4
   },
   {
@@ -1307,7 +1358,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 714,
+   "peak_rss_mb": 720,
    "report": {
     "complete": true,
     "depth": 51,
@@ -1317,7 +1368,7 @@
     "violation": null,
     "widest": 39197
    },
-   "seconds": 77.468283072,
+   "seconds": 87.152377025,
    "threads": 4
   },
   {
@@ -1341,7 +1392,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 303,
+   "peak_rss_mb": 298,
    "report": {
     "complete": true,
     "depth": 64,
@@ -1351,7 +1402,7 @@
     "violation": null,
     "widest": 38420
    },
-   "seconds": 37.462140984,
+   "seconds": 37.41819454,
    "threads": 4
   },
   {
@@ -1384,7 +1435,7 @@
     "violation": null,
     "widest": 32833
    },
-   "seconds": 75.478047625,
+   "seconds": 80.084183989,
    "threads": 4
   },
   {
@@ -1415,7 +1466,7 @@
     "violation": null,
     "widest": 36343
    },
-   "seconds": 170.56689976,
+   "seconds": 202.815256362,
    "threads": 4
   },
   {
@@ -1446,7 +1497,7 @@
     "violation": null,
     "widest": 31247
    },
-   "seconds": 263.974969887,
+   "seconds": 325.525006841,
    "threads": 4
   },
   {
@@ -1478,7 +1529,7 @@
     "violation": null,
     "widest": 33841
    },
-   "seconds": 228.352249458,
+   "seconds": 242.579279373,
    "threads": 4
   },
   {
@@ -1501,7 +1552,7 @@
     "snapshot_threshold": 2,
     "transfers": 1
    },
-   "peak_rss_mb": 480,
+   "peak_rss_mb": 481,
    "report": {
     "complete": true,
     "depth": 62,
@@ -1511,7 +1562,7 @@
     "violation": null,
     "widest": 34774
    },
-   "seconds": 64.661181082,
+   "seconds": 72.420380871,
    "threads": 4
   },
   {
@@ -1543,7 +1594,7 @@
     "violation": null,
     "widest": 33636
    },
-   "seconds": 174.362128918,
+   "seconds": 207.47043135,
    "threads": 4
   },
   {
@@ -1575,7 +1626,7 @@
     "violation": null,
     "widest": 32711
    },
-   "seconds": 230.869633095,
+   "seconds": 258.186766727,
    "threads": 4
   },
   {
@@ -1595,7 +1646,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1338,
+   "peak_rss_mb": 1337,
    "report": {
     "complete": true,
     "depth": 75,
@@ -1605,7 +1656,7 @@
     "violation": null,
     "widest": 36914
    },
-   "seconds": 177.901658903,
+   "seconds": 190.861768186,
    "threads": 4
   },
   {
@@ -1628,7 +1679,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2473,
+   "peak_rss_mb": 2474,
    "report": {
     "complete": false,
     "depth": 42,
@@ -1638,7 +1689,7 @@
     "violation": null,
     "widest": 33770
    },
-   "seconds": 407.519612587,
+   "seconds": 443.376506268,
    "threads": 4
   },
   {
@@ -1671,7 +1722,7 @@
     "violation": null,
     "widest": 39760
    },
-   "seconds": 144.245969351,
+   "seconds": 156.730720742,
    "threads": 4
   },
   {
@@ -1692,7 +1743,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 755,
+   "peak_rss_mb": 756,
    "report": {
     "complete": true,
     "depth": 61,
@@ -1702,7 +1753,7 @@
     "violation": null,
     "widest": 35242
    },
-   "seconds": 95.910765153,
+   "seconds": 106.039405945,
    "threads": 4
   },
   {
@@ -1732,7 +1783,7 @@
     "violation": null,
     "widest": 33910
    },
-   "seconds": 277.309482392,
+   "seconds": 329.041166433,
    "threads": 4
   },
   {
@@ -1753,7 +1804,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2436,
+   "peak_rss_mb": 2437,
    "report": {
     "complete": true,
     "depth": 54,
@@ -1763,7 +1814,7 @@
     "violation": null,
     "widest": 31199
    },
-   "seconds": 290.006177679,
+   "seconds": 330.387453016,
    "threads": 4
   },
   {
@@ -1794,7 +1845,7 @@
     "violation": null,
     "widest": 33475
    },
-   "seconds": 297.36044424,
+   "seconds": 367.040580574,
    "threads": 4
   },
   {
@@ -1815,7 +1866,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 240,
+   "peak_rss_mb": 239,
    "report": {
     "complete": true,
     "depth": 59,
@@ -1825,7 +1876,7 @@
     "violation": null,
     "widest": 36710
    },
-   "seconds": 10.506805121,
+   "seconds": 12.222174499,
    "threads": 4
   },
   {
@@ -1857,7 +1908,7 @@
     "violation": null,
     "widest": 38736
    },
-   "seconds": 16.706958276,
+   "seconds": 18.47880771,
    "threads": 4
   },
   {
@@ -1888,7 +1939,7 @@
     "violation": null,
     "widest": 39063
    },
-   "seconds": 30.723221279,
+   "seconds": 32.116325808,
    "threads": 4
   },
   {
@@ -1909,7 +1960,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2399,
+   "peak_rss_mb": 2401,
    "report": {
     "complete": false,
     "depth": 27,
@@ -1919,7 +1970,7 @@
     "violation": null,
     "widest": 35059
    },
-   "seconds": 178.41736662,
+   "seconds": 208.000107509,
    "threads": 4
   },
   {
@@ -1949,7 +2000,71 @@
     "violation": null,
     "widest": 36633
    },
-   "seconds": 283.719993304,
+   "seconds": 329.770264457,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 0,
+    "disk": "lose_unsynced",
+    "drops": 1,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 40000000,
+    "max_term": 1,
+    "nodes": 3,
+    "proposals": 3,
+    "protocol": "vr",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2,
+    "vr_snapshots": true
+   },
+   "peak_rss_mb": 1296,
+   "report": {
+    "complete": true,
+    "depth": 48,
+    "pruned": 15693995,
+    "states": 25534750,
+    "transitions": 121067804,
+    "violation": null,
+    "widest": 35017
+   },
+   "seconds": 220.121097986,
+   "threads": 4
+  },
+  {
+   "bug": null,
+   "config": {
+    "bugs": [],
+    "crashes": 1,
+    "disk": "lose_unsynced",
+    "drops": 0,
+    "duplicates": 0,
+    "max_depth": 0,
+    "max_msgs": 4,
+    "max_states": 40000000,
+    "max_term": 1,
+    "nodes": 3,
+    "proposals": 2,
+    "protocol": "vr",
+    "snapshot_parts": 0,
+    "snapshot_threshold": 2,
+    "vr_snapshots": true
+   },
+   "peak_rss_mb": 1286,
+   "report": {
+    "complete": true,
+    "depth": 48,
+    "pruned": 19623534,
+    "states": 18062351,
+    "transitions": 90423196,
+    "violation": null,
+    "widest": 34852
+   },
+   "seconds": 135.666344332,
    "threads": 4
   },
   {
@@ -1980,7 +2095,7 @@
     "violation": null,
     "widest": 37842
    },
-   "seconds": 311.213100434,
+   "seconds": 334.082839346,
    "threads": 4
   },
   {
@@ -2001,7 +2116,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1277,
+   "peak_rss_mb": 1283,
    "report": {
     "complete": true,
     "depth": 48,
@@ -2011,7 +2126,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 128.9439253,
+   "seconds": 138.377973073,
    "threads": 4
   },
   {
@@ -2032,7 +2147,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 2403,
+   "peak_rss_mb": 2405,
    "report": {
     "complete": false,
     "depth": 39,
@@ -2042,7 +2157,7 @@
     "violation": null,
     "widest": 34014
    },
-   "seconds": 229.168073076,
+   "seconds": 264.921533905,
    "threads": 4
   },
   {
@@ -2065,7 +2180,7 @@
     "snapshot_threshold": 2,
     "voters": 3
    },
-   "peak_rss_mb": 334,
+   "peak_rss_mb": 333,
    "report": {
     "complete": true,
     "depth": 64,
@@ -2075,7 +2190,7 @@
     "violation": null,
     "widest": 35541
    },
-   "seconds": 23.09425914,
+   "seconds": 23.050882374,
    "threads": 4
   },
   {
@@ -2106,7 +2221,7 @@
     "violation": null,
     "widest": 31676
    },
-   "seconds": 375.328473647,
+   "seconds": 388.841103622,
    "threads": 4
   },
   {
@@ -2128,7 +2243,7 @@
     "snapshot_parts": 0,
     "snapshot_threshold": 2
    },
-   "peak_rss_mb": 1277,
+   "peak_rss_mb": 1282,
    "report": {
     "complete": true,
     "depth": 48,
@@ -2138,7 +2253,7 @@
     "violation": null,
     "widest": 34860
    },
-   "seconds": 175.349005423,
+   "seconds": 200.774200965,
    "threads": 4
   }
  ]
