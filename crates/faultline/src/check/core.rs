@@ -146,7 +146,7 @@ mod tests {
             let n = 4 + rng.next_u64() % 8;
             let ops: Vec<HOp> = (0..n)
                 .map(|i| {
-                    let kind = if rng.next_u64() % 2 == 0 {
+                    let kind = if rng.next_u64().is_multiple_of(2) {
                         OpKind::Get
                     } else {
                         OpKind::Put
