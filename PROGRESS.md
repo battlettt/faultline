@@ -287,7 +287,11 @@ rule: keep going; never stop at "done" while an improvement can be named.
   be caught. Run 47093590238, 20 rounds of 60 s each: default 20 of 20 correct, serializable 20 of 20 caught.
 - v38: each etcd server in its own network namespace; faults cut, deaf and slow added.
   Run 47100626494, 20 rounds of 60 s each: default 20 of 20 correct, serializable 20 of 20 caught.
-  Next (v39): use failed compare-and-sets as evidence, and more than one faulty server at once.
+- PAUSED 2026-12-03 at the user's request, after v38. No long Actions run in flight; only ci and pages for
+  6aa6ca9 and this commit may still be running, so check they went green.
+  Exact next step: in the portfolio repo, branch `faultline-card-wip` adds "and cut off" to the Build 02 card.
+  Check it on desktop, phone and dark, then merge it to main and delete the branch.
+  Then v39: use failed compare-and-sets as evidence, and more than one faulty etcd server at once.
 
 ## Notes
 
