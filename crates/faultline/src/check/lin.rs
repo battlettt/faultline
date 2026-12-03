@@ -50,60 +50,91 @@ pub struct LinReport {
 
 /// Check a whole history. `budget` bounds total search steps across keys.
 pub fn check(history: &History, budget: u64) -> LinReport {
-    let mut by_key: Vec<(String, Vec<&HOp>)> = Vec::new();
-    let mut index: HashMap<&str, usize> = HashMap::new();
-    // Every value any read (or compare-and-set) saw, per key: whole values and the
+    // Every value any read or successful compare-and-set saw, per key: whole values and the
     // space-separated parts of an appended list (appended values never contain spaces).
     let mut seen: HashSet<(&str, &str)> = HashSet::new();
-    // Latest return time of any failed compare-and-set per key. An unknown write called at or
-    // before then might be what moved the key away from the expected value, so it stays in.
-    let mut last_cas_fail: HashMap<&str, u64> = HashMap::new();
+    // Values also named by a failed compare-and-set.
+    let mut mentioned: HashSet<(&str, &str)> = HashSet::new();
     for op in &history.ops {
-        if let (OpKind::Get | OpKind::Cas, Some(Some(out))) = (op.kind, &op.output) {
-            seen.insert((op.key.as_str(), out.as_str()));
+        if let (OpKind::Get | OpKind::Cas | OpKind::CasFail, Some(Some(out))) =
+            (op.kind, &op.output)
+        {
+            mentioned.insert((op.key.as_str(), out.as_str()));
             for part in out.split(' ') {
-                seen.insert((op.key.as_str(), part));
+                mentioned.insert((op.key.as_str(), part));
+            }
+            if op.kind != OpKind::CasFail {
+                seen.insert((op.key.as_str(), out.as_str()));
+                for part in out.split(' ') {
+                    seen.insert((op.key.as_str(), part));
+                }
             }
         }
-        if op.kind == OpKind::CasFail && op.ret.is_some() {
-            let t = op.ret.unwrap_or(u64::MAX);
-            last_cas_fail
-                .entry(op.key.as_str())
-                .and_modify(|m| *m = (*m).max(t))
-                .or_insert(t);
-        }
     }
+    // Per key: (key, ops without unobserved unknown writes, unobserved unknown writes).
+    let mut by_key: Vec<(String, Vec<&HOp>, Vec<&HOp>)> = Vec::new();
+    let mut index: HashMap<&str, usize> = HashMap::new();
     for op in &history.ops {
         if matches!(op.kind, OpKind::Get | OpKind::CasFail) && op.ret.is_none() {
             continue;
         }
-        if op.ret.is_none()
+        let unseen = op.ret.is_none()
             && matches!(op.kind, OpKind::Put | OpKind::Append | OpKind::Cas)
             && op
                 .value
                 .as_deref()
-                .is_some_and(|v| !seen.contains(&(op.key.as_str(), v)))
-            && last_cas_fail
-                .get(op.key.as_str())
-                .is_none_or(|&t| op.call > t)
-        {
-            continue;
-        }
+                .is_some_and(|v| !seen.contains(&(op.key.as_str(), v)));
         let k = *index.entry(op.key.as_str()).or_insert_with(|| {
-            by_key.push((op.key.clone(), Vec::new()));
+            by_key.push((op.key.clone(), Vec::new(), Vec::new()));
             by_key.len() - 1
         });
-        by_key[k].1.push(op);
+        if unseen {
+            by_key[k].2.push(op);
+        } else {
+            by_key[k].1.push(op);
+        }
     }
+    by_key.retain(|(_, base, _)| !base.is_empty());
     by_key.sort_by(|a, b| a.0.cmp(&b.0));
     let mut steps = 0;
     let mut ops = 0;
     let keys = by_key.len();
-    for (key, list) in by_key {
-        ops += list.len();
+    for (key, base, unseen) in by_key {
+        ops += base.len();
         let remaining = budget.saturating_sub(steps);
-        let (r, used) = check_key(&key, &list, remaining);
+        let (r, used) = check_key(&key, &base, remaining);
         steps += used;
+        let r = match r {
+            KeyResult::Violation(_) if !unseen.is_empty() => {
+                // Unobserved unknown writes can only rescue a key via a failed compare-and-set.
+                let extra = select_unseen(&key, &base, &unseen, &mentioned);
+                if extra.is_empty() {
+                    r
+                } else {
+                    // If dropping every CasFail still violates, unobserved unknown writes cannot
+                    // help either (without CasFail they are always droppable).
+                    let no_cf: Vec<&HOp> = base
+                        .iter()
+                        .copied()
+                        .filter(|o| o.kind != OpKind::CasFail)
+                        .collect();
+                    let (r0, u0) = check_key(&key, &no_cf, budget.saturating_sub(steps));
+                    steps += u0;
+                    match r0 {
+                        KeyResult::Violation(_) => r,
+                        KeyResult::Unknown => KeyResult::Unknown,
+                        KeyResult::Ok => {
+                            let mut full = base;
+                            full.extend(extra);
+                            let (r2, u2) = check_key(&key, &full, budget.saturating_sub(steps));
+                            steps += u2;
+                            r2
+                        }
+                    }
+                }
+            }
+            other => other,
+        };
         match r {
             KeyResult::Ok => {}
             KeyResult::Violation(v) => {
@@ -130,6 +161,82 @@ pub fn check(history: &History, budget: u64) -> LinReport {
         ops,
         steps,
     }
+}
+
+/// Choose the minimal sound subset of unobserved unknown writes that could still help explain a
+/// failed compare-and-set on `key`.
+///
+/// Any unknown `Put`/`Append` whose non-empty, space-free value never appears in any `Get`, `Cas`,
+/// or `CasFail` moves the state into an unmatchable value where every `CasFail` succeeds and no
+/// `Get`/`Cas` can match until a later `Put`. At most one such op is ever needed per `CasFail`,
+/// and the earliest-called ones dominate later ones. An unmentioned unknown `Cas(old, _)` can only
+/// help a `CasFail` that expects `old`, so at most one per matching `CasFail` is needed.
+fn select_unseen<'a>(
+    key: &str,
+    base: &[&'a HOp],
+    unseen: &[&'a HOp],
+    mentioned: &HashSet<(&str, &str)>,
+) -> Vec<&'a HOp> {
+    let mut cas_fails = 0usize;
+    let mut last_cf = 0u64;
+    let mut by_exp: HashMap<&Option<String>, (usize, u64)> = HashMap::new();
+    for &op in base {
+        if op.kind == OpKind::CasFail {
+            if let (Some(ret), Some(exp)) = (op.ret, &op.output) {
+                cas_fails += 1;
+                last_cf = last_cf.max(ret);
+                by_exp
+                    .entry(exp)
+                    .and_modify(|(c, m)| {
+                        *c += 1;
+                        *m = (*m).max(ret);
+                    })
+                    .or_insert((1, ret));
+            }
+        }
+    }
+    if cas_fails == 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut any_writes: Vec<&'a HOp> = Vec::new();
+    let mut cas_by_old: HashMap<&Option<String>, Vec<&'a HOp>> = HashMap::new();
+    for &op in unseen {
+        if op.call > last_cf {
+            continue;
+        }
+        let pure_unseen = op
+            .value
+            .as_deref()
+            .is_some_and(|v| !v.is_empty() && !v.contains(' ') && !mentioned.contains(&(key, v)));
+        if !pure_unseen {
+            out.push(op);
+            continue;
+        }
+        match op.kind {
+            OpKind::Put | OpKind::Append => any_writes.push(op),
+            OpKind::Cas => {
+                if let Some(old) = &op.output {
+                    if let Some(&(_, max_ret)) = by_exp.get(old) {
+                        if op.call <= max_ret {
+                            cas_by_old.entry(old).or_default().push(op);
+                        }
+                    }
+                }
+            }
+            OpKind::Get | OpKind::CasFail => {}
+        }
+    }
+    any_writes.sort_by_key(|o| o.call);
+    any_writes.truncate(cas_fails);
+    out.extend(any_writes);
+    for (old, mut ops) in cas_by_old {
+        let cap = by_exp[old].0;
+        ops.sort_by_key(|o| o.call);
+        ops.truncate(cap);
+        out.extend(ops);
+    }
+    out
 }
 
 enum KeyResult {

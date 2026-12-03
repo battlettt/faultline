@@ -204,6 +204,40 @@ fn failed_cas_rejects_matching_state_and_prunes_later_unknown_writes() {
     assert!(r.steps < 100, "{}", r.steps);
 }
 
+/// Quorum loss before a failed cas can leave 20+ unobserved unknown writes; both passing and
+/// failing histories must still finish fast instead of exploring every subset.
+#[test]
+fn many_unknown_writes_before_failed_cas_do_not_blow_up() {
+    let mut ops = Vec::new();
+    for i in 0..25 {
+        ops.push(put(i, &format!("u{i}"), u64::from(i), None));
+    }
+    ops.push(put(100, "a", 30, Some(31)));
+    ops.push(cas_fail(101, Some("b"), 32, 33));
+    ops.push(get(102, Some("a"), 34, 35));
+    let ok = check(
+        &History {
+            ops: ops.clone(),
+            txns: Vec::new(),
+        },
+        1_000,
+    );
+    assert_eq!(ok.result, LinResult::Ok);
+    assert!(ok.steps < 100, "{}", ok.steps);
+    // A real stale read after the same 25 unknown writes must still reject fast.
+    ops.push(put(103, "c", 36, Some(37)));
+    ops.push(get(104, Some("a"), 38, 39));
+    let bad = check(
+        &History {
+            ops,
+            txns: Vec::new(),
+        },
+        1_000,
+    );
+    assert!(matches!(bad.result, LinResult::Violation(_)), "{bad:?}");
+    assert!(bad.steps < 200, "{}", bad.steps);
+}
+
 // ---- brute force oracle -------------------------------------------------------------------
 
 fn brute(ops: &[HOp]) -> bool {
