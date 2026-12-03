@@ -12,9 +12,10 @@
 //! the value is `[key value]`, as `jepsen.independent` writes it. Transactions use `txn` with
 //! `["r" k list]` and `["append" k v]`. The order of the file is taken as real time, as Jepsen does.
 //!
-//! `ok` took effect, `fail` did not, and `info`, or no completion at all, may have. Events whose
-//! process is not a number (the nemesis) are skipped. Anything else the parser does not understand
-//! is an error, never skipped: a dropped line could turn a wrong history into a right one.
+//! `ok` took effect, `fail` did not (a failed `cas` without an error also proves the key held
+//! another value), and `info`, or no completion at all, may have. Events whose process is not a
+//! number (the nemesis) are skipped. Anything else the parser does not understand is an error,
+//! never skipped: a dropped line could turn a wrong history into a right one.
 
 use super::history::{HOp, HTxn, History, OpKind};
 use crate::kv::Mop;
@@ -199,6 +200,7 @@ struct Event {
     kind: String,
     f: String,
     value: Val,
+    has_error: bool,
 }
 
 fn event(line: usize, v: &Val) -> Result<Option<Event>, String> {
@@ -218,12 +220,14 @@ fn event(line: usize, v: &Val) -> Result<Option<Event>, String> {
     if let Some(k) = v.get("key") {
         value = Val::List(vec![k.clone(), value]);
     }
+    let has_error = v.get("error").is_some_and(|e| !matches!(e, Val::Nil));
     Ok(Some(Event {
         line,
         process,
         kind: word("type")?,
         f: word("f")?,
         value,
+        has_error,
     }))
 }
 
@@ -293,6 +297,7 @@ fn events(text: &str) -> Result<Vec<Event>, (usize, String)> {
             kind: kind.into(),
             f: f.into(),
             value: vals.get(3).cloned().unwrap_or(Val::Nil),
+            has_error: false,
         });
     }
     Ok(out)
@@ -305,7 +310,8 @@ pub struct Imported {
     pub lines: Vec<usize>,
     /// The line it was answered on, 0 if it never was.
     pub ends: Vec<usize>,
-    /// Ops the client knows failed, so they are not in the history (transactions stay in).
+    /// Ops dropped because the client knows they failed (failed compare-and-sets and transactions
+    /// stay in).
     pub failed: usize,
 }
 
@@ -358,18 +364,18 @@ pub fn parse(text: &str, keyed: bool, initial: Option<&str>) -> Result<Imported,
                 if p.f != e.f {
                     return Err(err(format!("{} completes a call of {}", e.f, p.f)));
                 }
-                let done = match e.kind.as_str() {
-                    "ok" => Some(Some((at, &e.value))),
-                    "info" => Some(None),
-                    _ => None,
+                let outcome = match e.kind.as_str() {
+                    "ok" => Outcome::Ok(at, &e.value),
+                    "info" => Outcome::Info,
+                    _ => Outcome::Fail(at, &e.value, e.has_error),
                 };
-                record(&mut out, &e.process, &p, done, keyed).map_err(err)?;
+                record(&mut out, &e.process, &p, outcome, keyed).map_err(err)?;
             }
             k => return Err(err(format!("unknown type {k}"))),
         }
     }
     for (process, p) in open {
-        record(&mut out, &process, &p, Some(None), keyed)
+        record(&mut out, &process, &p, Outcome::Info, keyed)
             .map_err(|m| format!("line {}: {m}", p.line))?;
     }
     let h = &mut out.history;
@@ -414,19 +420,24 @@ pub fn parse(text: &str, keyed: bool, initial: Option<&str>) -> Result<Imported,
     Ok(out)
 }
 
-/// `done`: `None` failed, `Some(None)` unknown, `Some(Some((time, value)))` succeeded.
+enum Outcome<'a> {
+    Ok(u64, &'a Val),
+    Fail(u64, &'a Val, bool),
+    Info,
+}
+
 fn record(
     out: &mut Imported,
     process: &str,
     p: &Pending,
-    done: Option<Option<(u64, &Val)>>,
+    outcome: Outcome<'_>,
     keyed: bool,
 ) -> Result<(), String> {
     let client = process
         .parse::<u32>()
         .map_err(|_| format!("process {process} is too large"))?;
     if p.f == "txn" {
-        return txn(out, client, p, done);
+        return txn(out, client, p, outcome);
     }
     if !matches!(p.f.as_str(), "read" | "write" | "cas") {
         return Err(format!(
@@ -434,10 +445,6 @@ fn record(
             p.f
         ));
     }
-    let Some(done) = done else {
-        out.failed += 1;
-        return Ok(());
-    };
     let split = |v: &Val| -> Result<(String, Val), String> {
         if !keyed {
             return Ok(("register".into(), v.clone()));
@@ -446,6 +453,42 @@ fn record(
             Some([k, v]) => Ok((k.scalar()?.unwrap_or("nil".into()), v.clone())),
             _ => Err(format!("expected [key value], found {v:?}")),
         }
+    };
+    if let Outcome::Fail(at, v, has_error) = outcome {
+        if p.f != "cas" || has_error {
+            out.failed += 1;
+            return Ok(());
+        }
+        let (key, called) = split(&p.value)?;
+        let Some([old, new]) = called.list() else {
+            return Err(format!("expected [old new], found {called:?}"));
+        };
+        let _ = new.scalar()?.ok_or("writing nil is not supported")?;
+        // A failed cas is only evidence of a value mismatch when the return event carries
+        // [old new] (not e.g. `:timed-out`) and no error field.
+        let is_mismatch = split(v)
+            .ok()
+            .is_some_and(|(k, rv)| k == key && rv.list().is_some_and(|l| l.len() == 2));
+        if !is_mismatch {
+            out.failed += 1;
+            return Ok(());
+        }
+        out.history.ops.push(HOp {
+            id: p.id,
+            client,
+            key,
+            kind: OpKind::CasFail,
+            value: None,
+            output: Some(old.scalar()?),
+            call: p.at,
+            ret: Some(at),
+        });
+        return Ok(());
+    }
+    let done = match outcome {
+        Outcome::Ok(at, v) => Some((at, v)),
+        Outcome::Info => None,
+        Outcome::Fail(..) => unreachable!(),
     };
     let (key, called) = split(&p.value)?;
     let (kind, value, output) = match p.f.as_str() {
@@ -497,12 +540,7 @@ fn number(v: &Val) -> Result<u32, String> {
         .ok_or_else(|| format!("list values must be whole numbers below 2^32, found {v:?}"))
 }
 
-fn txn(
-    out: &mut Imported,
-    client: u32,
-    p: &Pending,
-    done: Option<Option<(u64, &Val)>>,
-) -> Result<(), String> {
+fn txn(out: &mut Imported, client: u32, p: &Pending, outcome: Outcome<'_>) -> Result<(), String> {
     let steps = |v: &Val| -> Result<Vec<(String, String, Val)>, String> {
         v.list()
             .ok_or("a transaction is a list of steps")?
@@ -530,7 +568,7 @@ fn txn(
         })
         .collect::<Result<Vec<_>, String>>()?;
     let mut results = None;
-    if let Some(Some((_, v))) = done {
+    if let Outcome::Ok(_, v) = outcome {
         let ended = steps(v)?;
         if ended.len() != called.len()
             || ended
@@ -554,14 +592,19 @@ fn txn(
         }
         results = Some(lists);
     }
+    let (ret, failed) = match outcome {
+        Outcome::Ok(at, _) => (Some(at), false),
+        Outcome::Info => (None, false),
+        Outcome::Fail(..) => (None, true),
+    };
     out.history.txns.push(HTxn {
         id: p.id,
         client,
         mops,
         results,
         call: p.at,
-        ret: done.flatten().map(|(at, _)| at),
-        failed: done.is_none(),
+        ret,
+        failed,
     });
     Ok(())
 }

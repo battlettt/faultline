@@ -30,6 +30,12 @@ fn app(id: u32, v: &str, call: u64, ret: Option<u64>) -> HOp {
 fn get(id: u32, out: Option<&str>, call: u64, ret: u64) -> HOp {
     op(id, OpKind::Get, None, Some(out), call, Some(ret))
 }
+fn cas(id: u32, old: Option<&str>, new: &str, call: u64, ret: Option<u64>) -> HOp {
+    op(id, OpKind::Cas, Some(new), Some(old), call, ret)
+}
+fn cas_fail(id: u32, old: Option<&str>, call: u64, ret: u64) -> HOp {
+    op(id, OpKind::CasFail, None, Some(old), call, Some(ret))
+}
 
 fn run(ops: Vec<HOp>) -> LinResult {
     check(
@@ -164,12 +170,46 @@ fn budget_exhaustion_is_unknown_not_ok() {
     assert!(matches!(r, LinResult::Unknown { .. }), "{r:?}");
 }
 
+#[test]
+fn failed_cas_rejects_matching_state_and_prunes_later_unknown_writes() {
+    assert!(matches!(
+        run(vec![put(1, "a", 0, Some(10)), cas_fail(2, Some("a"), 20, 30)]),
+        LinResult::Violation(v) if v.stuck == 2
+    ));
+    // An unknown write before cas_fail can explain it.
+    assert_eq!(
+        run(vec![
+            put(1, "a", 0, Some(10)),
+            put(2, "z", 15, None),
+            cas_fail(3, Some("a"), 20, 30),
+            put(4, "b", 40, Some(50)),
+            get(5, Some("b"), 60, 70),
+        ]),
+        LinResult::Ok
+    );
+    // Unobserved unknown writes called after the last cas_fail are still pruned.
+    let mut ops = vec![put(1, "a", 0, Some(10)), cas_fail(2, Some("b"), 15, 20)];
+    for i in 0..30 {
+        ops.push(put(100 + i, &format!("p{i}"), 25, None));
+    }
+    ops.push(get(99, Some("a"), 40, 50));
+    let r = check(
+        &History {
+            ops,
+            txns: Vec::new(),
+        },
+        1_000,
+    );
+    assert_eq!(r.result, LinResult::Ok);
+    assert!(r.steps < 100, "{}", r.steps);
+}
+
 // ---- brute force oracle -------------------------------------------------------------------
 
 fn brute(ops: &[HOp]) -> bool {
     let ops: Vec<&HOp> = ops
         .iter()
-        .filter(|o| !(o.kind == OpKind::Get && o.ret.is_none()))
+        .filter(|o| !(matches!(o.kind, OpKind::Get | OpKind::CasFail) && o.ret.is_none()))
         .collect();
     let n = ops.len();
     let mut used = vec![false; n];
@@ -201,7 +241,7 @@ fn brute(ops: &[HOp]) -> bool {
 }
 
 fn arb_history() -> impl Strategy<Value = Vec<HOp>> {
-    prop::collection::vec((0u8..3, 0u64..40, 1u64..25, any::<bool>(), 0u8..4), 1..7).prop_map(
+    prop::collection::vec((0u8..5, 0u64..40, 1u64..25, any::<bool>(), 0u8..4), 1..7).prop_map(
         |specs| {
             specs
                 .into_iter()
@@ -209,27 +249,33 @@ fn arb_history() -> impl Strategy<Value = Vec<HOp>> {
                 .map(|(i, (kind, call, dur, returned, outsel))| {
                     let id = i as u32;
                     let ret = if returned { Some(call + dur) } else { None };
+                    let pick = |sel: u8| match sel {
+                        0 => None,
+                        1 => Some("p1"),
+                        2 => Some("a2"),
+                        _ => Some("p0 a3"),
+                    };
                     match kind {
                         0 => put(id, &format!("p{}", outsel), call, ret),
                         1 => app(id, &format!("a{}", outsel), call, ret),
-                        _ => {
-                            let out = match outsel {
-                                0 => None,
-                                1 => Some("p1".to_string()),
-                                2 => Some("a2".to_string()),
-                                _ => Some("p0 a3".to_string()),
-                            };
-                            HOp {
-                                id,
-                                client: id,
-                                key: "x".into(),
-                                kind: OpKind::Get,
-                                value: None,
-                                output: Some(out),
-                                call,
-                                ret: Some(call + dur),
-                            }
-                        }
+                        2 => cas(
+                            id,
+                            pick(outsel),
+                            &format!("p{}", (outsel + 1) % 4),
+                            call,
+                            ret,
+                        ),
+                        3 => cas_fail(id, pick(outsel), call, call + dur),
+                        _ => HOp {
+                            id,
+                            client: id,
+                            key: "x".into(),
+                            kind: OpKind::Get,
+                            value: None,
+                            output: Some(pick(outsel).map(String::from)),
+                            call,
+                            ret: Some(call + dur),
+                        },
                     }
                 })
                 .collect()

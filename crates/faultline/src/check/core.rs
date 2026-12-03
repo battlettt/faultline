@@ -4,7 +4,7 @@
 //! every cut here only weakens what the history claims, and can never turn correct into wrong:
 //!
 //! - stop early: calls not yet answered by then become unknown;
-//! - remove a read;
+//! - remove a read or a failed compare-and-set;
 //! - forget the answer to a write or compare-and-set, so it may have happened later, or never.
 //!
 //! What is left is wrong, and it is wrong because of the calls that kept their answers.
@@ -30,7 +30,7 @@ fn until(ops: &[HOp], t: u64) -> Vec<HOp> {
             ret: o.ret.filter(|&r| r <= t),
             ..o.clone()
         })
-        .filter(|o| o.kind != OpKind::Get || o.ret.is_some())
+        .filter(|o| !matches!(o.kind, OpKind::Get | OpKind::CasFail) || o.ret.is_some())
         .collect()
 }
 
@@ -67,7 +67,7 @@ pub fn core(history: &History, key: &str, mut budget: u64) -> Option<Vec<HOp>> {
     let mut i = 0;
     while i < ops.len() {
         let mut next = ops.clone();
-        let drop = next[i].kind == OpKind::Get;
+        let drop = matches!(next[i].kind, OpKind::Get | OpKind::CasFail);
         if drop {
             next.remove(i);
         } else if next[i].ret.take().is_none() {
@@ -92,14 +92,14 @@ mod tests {
 
     fn op(id: u32, kind: OpKind, v: u32, call: u64, ret: u64) -> HOp {
         let v = Some(v.to_string());
-        let read = kind == OpKind::Get;
+        let obs = matches!(kind, OpKind::Get | OpKind::CasFail);
         HOp {
             id,
             client: id,
             key: "k".into(),
             kind,
-            value: if read { None } else { v.clone() },
-            output: read.then_some(v),
+            value: if obs { None } else { v.clone() },
+            output: obs.then_some(v),
             call,
             ret: Some(ret),
         }
@@ -137,6 +137,20 @@ mod tests {
         assert_eq!(core(&h, "k", 1_000), None);
     }
 
+    #[test]
+    fn a_wrong_failed_cas_stays_in_the_core() {
+        use OpKind::{CasFail, Get, Put};
+        let mut ops = vec![op(0, Put, 1, 1, 2)];
+        ops.extend((1..10).map(|i| op(i, Get, 1, u64::from(i) * 2 + 1, u64::from(i) * 2 + 2)));
+        ops.push(op(10, CasFail, 1, 30, 31));
+        ops.push(op(11, Put, 2, 32, 33));
+        let c = core(&history(ops), "k", 1_000_000).unwrap();
+        let answered: Vec<u32> = c.iter().filter(|o| o.ret.is_some()).map(|o| o.id).collect();
+        assert_eq!(answered.len(), 2, "{answered:?}");
+        assert!(answered.contains(&10), "{answered:?}");
+        assert!(c.iter().all(|o| o.id != 11), "stops at the failed cas");
+    }
+
     /// On random wrong histories the core is wrong, and no answer in it can be given up.
     #[test]
     fn every_answer_left_is_needed() {
@@ -146,10 +160,10 @@ mod tests {
             let n = 4 + rng.next_u64() % 8;
             let ops: Vec<HOp> = (0..n)
                 .map(|i| {
-                    let kind = if rng.next_u64().is_multiple_of(2) {
-                        OpKind::Get
-                    } else {
-                        OpKind::Put
+                    let kind = match rng.next_u64() % 3 {
+                        0 => OpKind::Get,
+                        1 => OpKind::Put,
+                        _ => OpKind::CasFail,
                     };
                     let call = 1 + rng.next_u64() % 40;
                     let v = (rng.next_u64() % 3) as u32;
@@ -164,7 +178,7 @@ mod tests {
             assert!(wrong(&c, &mut budget));
             for i in (0..c.len()).filter(|&i| c[i].ret.is_some()) {
                 let mut less = c.clone();
-                if less[i].kind == OpKind::Get {
+                if matches!(less[i].kind, OpKind::Get | OpKind::CasFail) {
                     less.remove(i);
                 } else {
                     less[i].ret = None;

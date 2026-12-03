@@ -93,6 +93,67 @@ fn an_unknown_cas_may_never_take_effect() {
     ));
 }
 
+#[test]
+fn a_failed_cas_proves_the_key_held_another_value() {
+    assert!(wrong(
+        "{:process 0, :type :invoke, :f :write, :value 1}
+{:process 0, :type :ok, :f :write, :value 1}
+{:process 1, :type :invoke, :f :cas, :value [1 2]}
+{:process 1, :type :fail, :f :cas, :value [1 2]}"
+    ));
+    assert!(!wrong(
+        "{:process 0, :type :invoke, :f :write, :value 1}
+{:process 0, :type :ok, :f :write, :value 1}
+{:process 1, :type :invoke, :f :cas, :value [2 3]}
+{:process 1, :type :fail, :f :cas, :value [2 3]}"
+    ));
+    // Empty register holds nil, so cas [nil 1] cannot fail.
+    assert!(wrong(
+        "{:process 0, :type :invoke, :f :cas, :value [nil 1]}
+{:process 0, :type :fail, :f :cas, :value [nil 1]}"
+    ));
+    // Keyed JSONL as real-etcd.py writes it.
+    let keyed = r#"{"process": 0, "type": "invoke", "f": "write", "value": ["k", 1]}
+{"process": 0, "type": "ok", "f": "write", "value": ["k", 1]}
+{"process": 1, "type": "invoke", "f": "cas", "value": ["k", [1, 2]]}
+{"process": 1, "type": "fail", "f": "cas", "value": ["k", [1, 2]]}"#;
+    let r = lin::check(&parse(keyed, true, None).unwrap().history, 1_000).result;
+    assert!(matches!(r, LinResult::Violation(v) if v.key == "k"));
+}
+
+#[test]
+fn an_unknown_write_can_explain_a_failed_cas() {
+    // Nobody reads 99, yet the unknown write of 99 is what lets cas [1 2] fail.
+    assert!(!wrong(
+        "{:process 0, :type :invoke, :f :write, :value 1}
+{:process 0, :type :ok, :f :write, :value 1}
+{:process 1, :type :invoke, :f :write, :value 99}
+{:process 1, :type :info, :f :write, :value 99}
+{:process 2, :type :invoke, :f :cas, :value [1 2]}
+{:process 2, :type :fail, :f :cas, :value [1 2]}
+{:process 3, :type :invoke, :f :write, :value 3}
+{:process 3, :type :ok, :f :write, :value 3}
+{:process 3, :type :invoke, :f :read, :value nil}
+{:process 3, :type :ok, :f :read, :value 3}"
+    ));
+}
+
+#[test]
+fn a_failed_cas_with_error_or_timeout_is_not_evidence() {
+    let edn = "{:process 0, :type :invoke, :f :write, :value 1}
+{:process 0, :type :ok, :f :write, :value 1}
+{:process 1, :type :invoke, :f :cas, :value [1 2]}
+{:process 1, :type :fail, :f :cas, :value [1 2], :error :connection-refused}";
+    assert!(!wrong(edn));
+    assert_eq!(parse(edn, false, None).unwrap().failed, 1);
+    let log = "INFO  jepsen.util - 0\t:invoke\t:write\t1
+INFO  jepsen.util - 0\t:ok\t:write\t1
+INFO  jepsen.util - 1\t:invoke\t:cas\t[1 2]
+INFO  jepsen.util - 1\t:fail\t:cas\t:timed-out";
+    assert!(!wrong(log));
+    assert_eq!(parse(log, false, None).unwrap().failed, 1);
+}
+
 /// A value with a space in it is one value, not a list of appended parts.
 #[test]
 fn an_unknown_write_of_a_value_with_a_space_counts() {

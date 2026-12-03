@@ -9,6 +9,9 @@ pub enum OpKind {
     Append,
     /// Writes `value` if the key holds `output`. Only imported histories have these.
     Cas,
+    /// A compare-and-set that returned `fail`: proves the key did not hold `output`, leaves state
+    /// unchanged. Only imported histories have these.
+    CasFail,
 }
 
 /// One client operation as the client saw it: when it was invoked, when (if ever) it returned,
@@ -22,7 +25,8 @@ pub struct HOp {
     /// Written value for `Put`, `Append` and `Cas`.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub value: Option<String>,
-    /// Value a `Get` returned, or the one a `Cas` replaced (`Some(None)`: the key was absent).
+    /// Value a `Get` returned, the one a `Cas` replaced, or the one a `CasFail` did not find
+    /// (`Some(None)`: the key was absent).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub output: Option<Option<String>>,
     pub call: u64,

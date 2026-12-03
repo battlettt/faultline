@@ -55,6 +55,9 @@ pub fn check(history: &History, budget: u64) -> LinReport {
     // Every value any read (or compare-and-set) saw, per key: whole values and the
     // space-separated parts of an appended list (appended values never contain spaces).
     let mut seen: HashSet<(&str, &str)> = HashSet::new();
+    // Latest return time of any failed compare-and-set per key. An unknown write called at or
+    // before then might be what moved the key away from the expected value, so it stays in.
+    let mut last_cas_fail: HashMap<&str, u64> = HashMap::new();
     for op in &history.ops {
         if let (OpKind::Get | OpKind::Cas, Some(Some(out))) = (op.kind, &op.output) {
             seen.insert((op.key.as_str(), out.as_str()));
@@ -62,9 +65,16 @@ pub fn check(history: &History, budget: u64) -> LinReport {
                 seen.insert((op.key.as_str(), part));
             }
         }
+        if op.kind == OpKind::CasFail && op.ret.is_some() {
+            let t = op.ret.unwrap_or(u64::MAX);
+            last_cas_fail
+                .entry(op.key.as_str())
+                .and_modify(|m| *m = (*m).max(t))
+                .or_insert(t);
+        }
     }
     for op in &history.ops {
-        if op.kind == OpKind::Get && op.ret.is_none() {
+        if matches!(op.kind, OpKind::Get | OpKind::CasFail) && op.ret.is_none() {
             continue;
         }
         if op.ret.is_none()
@@ -73,6 +83,9 @@ pub fn check(history: &History, budget: u64) -> LinReport {
                 .value
                 .as_deref()
                 .is_some_and(|v| !seen.contains(&(op.key.as_str(), v)))
+            && last_cas_fail
+                .get(op.key.as_str())
+                .is_none_or(|&t| op.call > t)
         {
             continue;
         }
@@ -151,6 +164,11 @@ fn step(state: &Option<String>, op: &HOp) -> Option<Option<String>> {
         OpKind::Cas if op.output.as_ref() == Some(state) => Some(op.value.clone()),
         // With an unknown outcome it may also have found another value and done nothing.
         OpKind::Cas => op.ret.is_none().then(|| state.clone()),
+        OpKind::CasFail => op
+            .output
+            .as_ref()
+            .is_some_and(|exp| exp != state)
+            .then(|| state.clone()),
         OpKind::Get => {
             let out = op.output.as_ref()?;
             if out == state {
@@ -268,6 +286,11 @@ fn check_key(key: &str, ops: &[&HOp], budget: u64) -> (KeyResult, u64) {
             // None: illegal here. Some(None): legal, state unchanged. Some(Some(s)): new state.
             let ns = match op.kind {
                 OpKind::Get => (op.output.as_ref() == Some(&state)).then_some(None),
+                OpKind::CasFail => op
+                    .output
+                    .as_ref()
+                    .is_some_and(|exp| exp != &state)
+                    .then_some(None),
                 _ => step(&state, op).map(Some),
             };
             if let Some(ns) = ns {
