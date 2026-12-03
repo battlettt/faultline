@@ -980,3 +980,26 @@ fn a_leader_does_not_commit_an_old_entry_by_counting_copies() {
     tell(&mut n, 1, acked(3, 2));
     assert_eq!(n.commit, 2);
 }
+
+/// A late reply must not make the leader think a follower is further behind than it is. If it
+/// did, the leader would send old entries again, and each reply to those could do the same.
+#[test]
+fn a_late_ack_does_not_make_the_leader_send_entries_again() {
+    let mut n = lone(3);
+    tell(&mut n, 1, append(1, (0, 0), &[1, 1], 0));
+    win(&mut n, &[1]);
+    assert_eq!((n.term(), n.log().last_index()), (2, 3));
+    tell(&mut n, 1, acked(2, 3));
+    n.take_outbox();
+    tell(&mut n, 1, acked(2, 1));
+    let again = n.take_outbox().into_iter().any(|o| {
+        matches!(
+            o,
+            Output::Send(Envelope {
+                msg: Msg::Append { .. },
+                ..
+            })
+        )
+    });
+    assert!(!again, "n1 already holds all three entries");
+}
