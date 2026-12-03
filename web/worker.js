@@ -1,13 +1,13 @@
 // Runs the Faultline core (Rust compiled to WebAssembly) off the main thread.
 // Protocol: postMessage({id, cmd, body}) -> {id, ok, value} or {id, ok:false, error}.
 
-const CMD = { run: 0, stateAt: 1, shrink: 2, random: 3, fingerprint: 4, meta: 5, judge: 6, mc: 7, explain: 8 };
+const CMD = { run: 0, stateAt: 1, shrink: 2, random: 3, fingerprint: 4, meta: 5, judge: 6, mc: 7, explain: 8, check: 9 };
 let x = null;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 const ready = (async () => {
-  const res = await fetch(new URL('./faultline.wasm?v=49', import.meta.url));
+  const res = await fetch(new URL('./faultline.wasm?v=50', import.meta.url));
   const { instance } = await WebAssembly.instantiateStreaming(res, {});
   x = instance.exports;
 })();

@@ -360,3 +360,18 @@ input[type="number"] { font-family: var(--mono); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+.checkwrap { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line); }
+.checkwrap textarea { display: block; width: 100%; box-sizing: border-box; margin: 8px 0 12px; padding: 10px; font-size: 12.5px; line-height: 1.5; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); resize: vertical; white-space: pre; overflow: auto; }
+.ckopts { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; font-size: 13px; }
+.filebtn { display: inline-block; padding: 4px 9px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.filebtn:hover { background: var(--hover); border-color: var(--faint); }
+.filebtn:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#ckout { margin-top: 14px; }
+#ckout h3 { font-size: 16px; margin: 0 0 6px; }
+#ckout h3.bad { color: var(--fault); }
+#ckout ol { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12.5px; overflow-x: auto; }
+#ckout li { display: grid; grid-template-columns: 4em minmax(0, 1fr); gap: 10px; padding: 3px 6px; }
+#ckout li span:last-child { overflow-wrap: anywhere; }
+#ckout li.stuck { background: var(--fault-soft); border-radius: 6px; }

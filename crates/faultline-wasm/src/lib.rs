@@ -63,6 +63,10 @@ pub const CMD_META: u32 = 5;
 pub const CMD_JUDGE: u32 = 6;
 pub const CMD_MC: u32 = 7;
 pub const CMD_EXPLAIN: u32 = 8;
+pub const CMD_CHECK: u32 = 9;
+
+/// Search steps the browser may spend on a pasted history.
+const CHECK_BUDGET: u64 = 5_000_000;
 
 #[derive(Deserialize)]
 struct StateAt {
@@ -91,11 +95,69 @@ struct RandomReq {
 }
 
 #[derive(Deserialize)]
+struct CheckReq {
+    text: String,
+    #[serde(default)]
+    keyed: bool,
+    #[serde(default)]
+    initial: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct McReq {
     #[serde(default)]
     bug: Option<String>,
     #[serde(default)]
     config: faultline::mc::McConfig,
+}
+
+/// Judge a pasted history. Ops and transactions are named by the line they were called on.
+fn check(req: &CheckReq) -> Result<Value, String> {
+    use faultline::check::{elle, import, lin};
+    let h = import::parse(&req.text, req.keyed, req.initial.as_deref())?;
+    let line = |id: u32| h.lines[id as usize];
+    if !h.history.txns.is_empty() {
+        let r = elle::check(&h.history);
+        let anomalies: Vec<Value> = r
+            .anomalies
+            .iter()
+            .map(|a| {
+                json!({
+                    "name": a.kind.name(),
+                    "count": r.counts[&a.kind],
+                    "detail": a.detail,
+                    "lines": a.cycle.iter().map(|(t, _)| line(*t)).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        return Ok(json!({
+            "verdict": if r.ok() { "ok" } else { "wrong" },
+            "txns": r.txns,
+            "edges": r.edges,
+            "anomalies": anomalies,
+        }));
+    }
+    let r = lin::check(&h.history, CHECK_BUDGET);
+    let (verdict, more) = match &r.result {
+        lin::LinResult::Ok => ("ok", json!({})),
+        lin::LinResult::Unknown { key } => ("unknown", json!({ "key": key })),
+        lin::LinResult::Violation(v) => (
+            "wrong",
+            json!({
+                "key": v.key,
+                "stuck": line(v.stuck),
+                "order": v.partial.iter().map(|(id, s)| json!([line(*id), s])).collect::<Vec<_>>(),
+            }),
+        ),
+    };
+    Ok(json!({
+        "verdict": verdict,
+        "ops": r.ops,
+        "keys": r.keys,
+        "failed": h.failed,
+        "steps": r.steps,
+        "found": more,
+    }))
 }
 
 /// Dispatch one request. Errors come back as `{"error": "..."}`.
@@ -183,6 +245,7 @@ pub fn call(cmd: u32, input: &str) -> String {
                     .map_err(|e| e.to_string())?,
             )
         }
+        CMD_CHECK => check(&serde_json::from_str(input).map_err(|e| e.to_string())?),
         CMD_META => Ok(json!({
             "bugs": Bug::ALL.iter().map(|b| b.name()).collect::<Vec<_>>(),
             "version": env!("CARGO_PKG_VERSION"),

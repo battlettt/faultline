@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=49', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=50', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1582,3 +1582,80 @@ async function openGallery(i) {
   if (S.failT != null) jumpFail();
 }
 start().catch(showError);
+
+// ---------------------------------------------------------------- check a pasted history
+
+const SAMPLES = {
+  stale: `{:process 0, :type :invoke, :f :write, :value 1}
+{:process 0, :type :ok, :f :write, :value 1}
+{:process 0, :type :invoke, :f :write, :value 2}
+{:process 0, :type :ok, :f :write, :value 2}
+{:process 1, :type :invoke, :f :read, :value nil}
+{:process 1, :type :ok, :f :read, :value 1}`,
+  good: `{:process 0, :type :invoke, :f :write, :value 1}
+{:process 0, :type :info, :f :write, :value 1}
+{:process 1, :type :invoke, :f :cas, :value [1 2]}
+{:process 1, :type :ok, :f :cas, :value [1 2]}
+{:process 2, :type :invoke, :f :read, :value nil}
+{:process 2, :type :ok, :f :read, :value 2}`,
+  txn: `{:process 0, :type :invoke, :f :txn, :value [[:r x nil] [:append x 1]]}
+{:process 1, :type :invoke, :f :txn, :value [[:r x nil] [:append x 2]]}
+{:process 0, :type :ok, :f :txn, :value [[:r x []] [:append x 1]]}
+{:process 1, :type :ok, :f :txn, :value [[:r x []] [:append x 2]]}
+{:process 2, :type :invoke, :f :txn, :value [[:r x nil]]}
+{:process 2, :type :ok, :f :txn, :value [[:r x [1 2]]]}`,
+};
+const CK_MAX = 4 << 20;
+
+function checkHtml(r, text) {
+  const lines = text.split('\n');
+  const row = (n, note = '', cls = '') =>
+    `<li class="${cls}"><span>${n ? 'line ' + n : 'start'}</span><span>${esc(n ? lines[n - 1].trim() : 'starting value')}${note ? '<br>' + esc(note) : ''}</span></li>`;
+  if (r.anomalies) {
+    const size = `${fmtInt(r.txns)} transactions, ${fmtInt(r.edges)} dependencies between them.`;
+    if (r.verdict === 'ok') return `<h3>No mistake found</h3><p>${size}</p>`;
+    return `<h3 class="bad">Wrong</h3><p>${size}</p>` + r.anomalies.map((a) =>
+      `<p><b>${esc(a.name)}</b> (${fmtInt(a.count)} found): ${esc(a.detail)}</p><ol class="mono">${a.lines.map((n) => row(n)).join('')}</ol>`).join('');
+  }
+  const size = `${fmtInt(r.ops)} operations on ${fmtInt(r.keys)} ${r.keys === 1 ? 'key' : 'keys'}, ${fmtInt(r.steps)} search steps.`;
+  if (r.verdict === 'ok') return `<h3>Correct</h3><p>Some order explains every answer. ${size}</p>`;
+  if (r.verdict === 'unknown') return `<h3>Undecided</h3><p>The search ran out of steps on ${esc(r.found.key)}. The command line tool allows more. ${size}</p>`;
+  const tail = r.found.order.slice(-6);
+  return `<h3 class="bad">Wrong</h3><p>No order explains every answer for ${esc(r.found.key)}. ${size} ${tail.length ? 'The longest order that works ends like this, and the marked call does not fit:' : 'The marked call does not fit anywhere:'}</p>
+    <ol class="mono">${tail.map(([n, v]) => row(n, 'value is now ' + (v == null ? 'nil' : v))).join('')}${row(r.found.stuck, 'cannot be explained', 'stuck')}</ol>`;
+}
+
+{
+  const text = $('#cktext');
+  const out = $('#ckout');
+  const run = $('#ckrun');
+  const check = async () => {
+    const t = text.value;
+    if (t.length > CK_MAX) { out.innerHTML = '<p>Over 4 MB. Use the command line tool for this one.</p>'; return; }
+    run.disabled = true;
+    out.innerHTML = '<p class="hint">Checking.</p>';
+    try {
+      const r = await rpc('check', { text: t, keyed: $('#ckkeyed').checked, initial: $('#ckinit').value.trim() || null });
+      out.innerHTML = checkHtml(r, t);
+    } catch (e) {
+      out.innerHTML = `<h3>Could not read it</h3><p>${esc(e.message)}</p>`;
+    }
+    run.disabled = false;
+  };
+  run.addEventListener('click', check);
+  document.querySelectorAll('[data-sample]').forEach((b) => b.addEventListener('click', () => {
+    text.value = SAMPLES[b.dataset.sample];
+    $('#ckkeyed').checked = false;
+    $('#ckinit').value = '';
+    check();
+  }));
+  $('#ckfile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (f.size > CK_MAX) { out.innerHTML = '<p>Over 4 MB. Use the command line tool for this one.</p>'; return; }
+    text.value = await f.text();
+    check();
+    e.target.value = '';
+  });
+  text.value = SAMPLES.stale;
+}

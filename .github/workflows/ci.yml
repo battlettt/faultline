@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, labcheck]
   pull_request:
 
 jobs:
@@ -34,6 +34,7 @@ jobs:
           cargo build --release -q --target wasm32-unknown-unknown -p faultline-wasm
           cp target/wasm32-unknown-unknown/release/faultline_wasm.wasm web/faultline.wasm
           node scripts/url-roundtrip.mjs
+          node scripts/lab-check.mjs
       - name: the checker agrees with Porcupine on its etcd histories
         if: runner.os == 'Linux'
         run: |

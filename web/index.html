@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-sans@5.2.5/600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/geist-mono@5.2.7/500.css">
-<link rel="stylesheet" href="style.css?v=49">
+<link rel="stylesheet" href="style.css?v=50">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2318181b'/%3E%3Cpath d='M3 18h6l3-9 4 15 3-11 2 5h8' fill='none' stroke='%23ff5a3c' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -210,6 +210,24 @@
       <div class="recgrid" id="recgrid"></div>
     </div>
   </div>
+  <div class="checkwrap" id="check">
+    <h2>Check your own history</h2>
+    <p>Paste what your clients asked a real database and what they got back. Faultline looks for a correct order that explains every answer. If there is none, it shows the line it cannot explain. Nothing is uploaded: the check runs in your browser.</p>
+    <div class="mcbtns">
+      <button type="button" class="ghost small" data-sample="stale">Example: old value read</button>
+      <button type="button" class="ghost small" data-sample="good">Example: correct</button>
+      <button type="button" class="ghost small" data-sample="txn">Example: lost update</button>
+      <label class="filebtn">Open a file <input type="file" id="ckfile" accept=".edn,.json,.jsonl,.log,.txt"></label>
+    </div>
+    <label class="hint" for="cktext">Jepsen EDN, JSON, or Jepsen log lines. Supports read, write and cas (compare-and-set), or txn (lists that are read and appended to).</label>
+    <textarea id="cktext" class="mono" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div class="ckopts">
+      <label><input type="checkbox" id="ckkeyed"> Values are [key value]</label>
+      <label>Starting value <input type="text" id="ckinit" size="8" placeholder="none"></label>
+      <button type="button" class="primary" id="ckrun">Check</button>
+    </div>
+    <div id="ckout" aria-live="polite"></div>
+  </div>
   <div class="aboutgrid second">
     <div>
       <h2>Model checker</h2>
@@ -253,6 +271,6 @@
   <p class="foot">No server. Everything on this page runs in your browser from one WebAssembly file. <a href="https://github.com/battlettt/faultline">Read the code and the limits.</a></p>
 </section>
 
-<script type="module" src="app.js?v=49"></script>
+<script type="module" src="app.js?v=50"></script>
 </body>
 </html>
