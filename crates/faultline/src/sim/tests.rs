@@ -478,3 +478,32 @@ fn deaf_node_without_prevote_stalls_the_cluster() {
     assert_eq!(r.verdict, Verdict::Fail);
     assert_eq!(r.violation.unwrap().kind, ViolationKind::Liveness);
 }
+
+/// `PartitionOnLead` cuts the first leader off as it wins, so another server has to take over.
+/// A heal before that calls it off.
+#[test]
+fn a_cut_aimed_at_the_next_leader_waits_for_it() {
+    use crate::scenario::{Fault, TimedFault};
+    let mut s = Scenario {
+        max_ops: 100,
+        horizon_us: 3_000_000,
+        ..Scenario::default()
+    };
+    let l = first_leader(&s).unwrap();
+    assert_eq!(run(&s).stats.leaders_elected, 1);
+    s.faults.push(TimedFault {
+        at_us: 1,
+        fault: Fault::PartitionOnLead {
+            node: l,
+            groups: vec![vec![l], (0..3).filter(|&n| n != l).collect()],
+        },
+    });
+    let r = run(&s);
+    assert_eq!(r.verdict, Verdict::Pass, "{:?}", r.violation);
+    assert!(r.stats.leaders_elected >= 2, "{:?}", r.stats);
+    s.faults.push(TimedFault {
+        at_us: 2,
+        fault: Fault::Heal,
+    });
+    assert_eq!(run(&s).stats.leaders_elected, 1);
+}
