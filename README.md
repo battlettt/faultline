@@ -367,7 +367,8 @@ It says whether some correct order explains every answer. If none does, it names
 explain.
 
 - **Formats:** Jepsen's EDN (`history.edn`), the same events as JSON, and Jepsen's log lines.
-- **Single values:** `read`, `write` and `cas` (compare-and-set). Use `--keyed` if each value is
+- **Single values:** `read`, `write` and `cas` (compare-and-set). A failed `cas` with no client
+  error is kept as evidence that the key held some other value. Use `--keyed` if each value is
   `[key value]`, and `--initial V` if keys start with a value.
 - **Transactions:** lists that are read and appended to. These use the Elle-style checker below.
 - **Unknown outcomes:** a call that timed out may or may not have happened. Both are allowed.
@@ -389,13 +390,14 @@ history look wrong: a read of 1 needs the write of 1. So the tool only makes thr
 them can do that:
 
 - Stop the history early.
-- Remove a read.
+- Remove a read or a failed compare-and-set.
 - Treat a finished write as one that may not have happened.
 
-On the 79 wrong etcd histories, the median size is 67 calls and the median proof is 5 answers. The largest
-proof is 38 answers. If the search runs out of steps, the proof may be longer than it needs to be. A test on
-2,000 random histories checks that every answer left is needed. Cutting is slower than checking: the 102
-histories take 40 seconds with it.
+On the 79 wrong etcd histories, the median size is 84 calls (counting failed compare-and-sets) and the median
+proof is 5 answers. The largest proof is 23 answers (down from 38 after dropping observations before weakening
+writes, so the budget stops running out on the hardest histories). If the search runs out of steps, the proof
+may be longer than it needs to be. A test on 2,000 random histories checks that every answer left is needed.
+Cutting is slower than checking: the 102 histories take about 27 seconds with it.
 
 **Then I pointed it at a real database.** GitHub Actions starts three real etcd 3.5.17 servers. Nine clients
 read and write while servers are frozen or killed, one at a time. The checker then judges every answer.
@@ -425,13 +427,24 @@ Clients can always reach every server. I ran another 20 one-minute rounds for ea
 
 The cuts were real: they dropped 15,833 packets in the first row and 11,710 in the second.
 
-This test has limits. All three servers share one machine, only one is faulty at a time, and killing a process
-does not lose data that the disk has not saved yet. So 40 correct rounds do not prove etcd correct. The script
-is `scripts/real-etcd.py`. The numbers are in `docs/results/real-etcd.json` and `real-etcd-network.json`.
+Then I let the nemesis fault up to two of the three servers at once, so rounds lose quorum and leave far more
+indeterminate calls, and turned on failed compare-and-set checking. That combination caught a search blowup in
+my own checker: a key that took 20+ indeterminate writes during quorum loss followed by a failed
+compare-and-set hit the 100 million step budget. Checking without unobserved unknown writes first, and only
+re-adding the minimal sound subset when a failed compare-and-set needs one, brought every round under 50 ms.
+Another 20 one-minute rounds for each kind of read (run `47170411894`):
 
-One limit of the checker: a failed compare-and-set is left out of the search. Porcupine also uses it as proof that the key
-held some other value at that moment, so in principle it can reject a history that mine accepts. That
-made no difference in these 102.
+| Reads | Correct | Wrong | Answered calls | Failed cas | Unknown | Freezes | Kills | Cuts | Deaf | Slow |
+|---|---|---|---|---|---|---|---|---|---|---|
+| etcd's normal reads | 20 | 0 | 162,711 | 25,957 | 24,714 | 239 | 251 | 262 | 235 | 267 |
+| etcd's `serializable` reads | 0 | 20 | 176,664 | 27,710 | 24,073 | 251 | 255 | 220 | 260 | 262 |
+
+The cuts dropped 20,897 packets in the first row and 19,287 in the second. Every `serializable` round was
+caught, with 2 answers in 12 rounds and 3 in the other 8.
+
+This test has limits. All three servers share one machine, and killing a process does not lose data that the
+disk has not saved yet. So 60 correct rounds do not prove etcd correct. The script is `scripts/real-etcd.py`.
+The numbers are in `docs/results/real-etcd.json`, `real-etcd-network.json` and `real-etcd-quorum.json`.
 
 ### Shrinker
 

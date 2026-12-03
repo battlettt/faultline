@@ -287,11 +287,23 @@ rule: keep going; never stop at "done" while an improvement can be named.
   be caught. Run 47093590238, 20 rounds of 60 s each: default 20 of 20 correct, serializable 20 of 20 caught.
 - v38: each etcd server in its own network namespace; faults cut, deaf and slow added.
   Run 47100626494, 20 rounds of 60 s each: default 20 of 20 correct, serializable 20 of 20 caught.
-- PAUSED 2026-12-03 at the user's request, after v38. No long Actions run in flight; only ci and pages for
-  6aa6ca9 and this commit may still be running, so check they went green.
-  Exact next step: in the portfolio repo, branch `faultline-card-wip` adds "and cut off" to the Build 02 card.
-  Check it on desktop, phone and dark, then merge it to main and delete the branch.
-  Then v39: use failed compare-and-sets as evidence, and more than one faulty etcd server at once.
+- v39 (moved from Claude Code to T3 Code on 2026-12-03; Claude Code paused):
+  - Failed compare-and-sets without an error are now checked as evidence (`OpKind::CasFail`) that the key
+    held another value; proptest brute-force oracle and `core` random minimality tests both extended to cover
+    it, plus WASM `lab-check.mjs`.
+  - Real etcd now faults up to two of three servers at once (`MAX_FAULTY = 2`, reaching quorum loss).
+    Re-checking run 47124112196 exposed a 100M-step search blowup on keys with 20+ indeterminate writes before
+    a failed cas; fixed with exact two-pass pruning and bounded selection of unobserved unknown writes
+    (`select_unseen`), bringing all 40 rounds under 50 ms each.
+  - Two-phase `core::core` (drop observations before weakening writes) cut Porcupine's 102-history run from
+    48.4 s (40 s before v39) to 26.7 s and reduced max proof size from 48 (38 before v39) to 23 (median 5,
+    102 of 102 agree).
+  - Run 47170411894 (both v39 changes together, 20 rounds of 60 s each): default 20 of 20 correct
+    (162,711 ok, 25,957 failed cas, 24,714 unknown, 20,897 dropped packets), serializable 20 of 20 caught
+    (176,664 ok, 27,710 failed cas, 24,073 unknown, 19,287 dropped packets; proofs 2 answers in 12 rounds,
+    3 in 8). Saved in `docs/results/real-etcd-quorum.json`.
+  - Next (v40): pick from honest limits (bridge partitions / asymmetric cuts between server pairs in
+    `real-etcd.py`, VR snapshots, or Multi-Paxos membership changes).
 
 ## Notes
 
