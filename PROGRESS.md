@@ -308,8 +308,9 @@ rule: keep going; never stop at "done" while an improvement can be named.
   37 to 2; 374 / 3,000 locally; mc finds it, leader completeness, 11,374 states). Correct: 0 / 3,000; mc complete at
   330,709 states (2 proposals) and 3,484,848 (3 proposals), term 1, 4 messages, no faults.
   Real etcd with bridge cuts and low snapshot thresholds, run 47177888193: default 20 of 20 correct,
-  serializable 20 of 20 caught (`docs/results/real-etcd-bridge.json`). Sweep 47182275277 and mc 47182280336
-  dispatched: fold into the README, then the card (35 of 35, 80 etcd rounds).
+  serializable 20 of 20 caught (`docs/results/real-etcd-bridge.json`). Sweep at 9586cd8: 35 of 35
+  (bug 35: 2,352 / 20,000), correct 0 / 780,000 (39 sets, 31 profiles). mc: 0 violations in 31 correct runs; VR
+  snapshots complete at 25,534,750 and 18,062,351 states. ci green on Linux and macOS. In the README and on the card.
   Next (v41): Multi-Paxos membership changes.
 
 ## Notes
