@@ -7,8 +7,10 @@ Needs target/release/faultline. Meant for a throwaway CI machine: it starts and 
 Each server gets its own Linux network namespace, so this needs root. Faults hit up to two of the three
 servers at once:
 frozen (SIGSTOP), killed (SIGKILL) and restarted, cut off from the other servers in both directions,
-cut off so that it can send but not hear, or given slow links. Clients can always reach every server. Reads are etcd's default, or `serializable`, which etcd documents as possibly stale: that
-mode is the control, and has to be caught.
+cut off so that it can send but not hear, cut off from one peer while the third bridges them, or given
+slow links. Clients can always reach every server. Low snapshot thresholds force etcd to compact its Raft
+log and ship snapshots to lagging followers. Reads are etcd's default, or `serializable`, which etcd
+documents as possibly stale: that mode is the control, and has to be caught.
 """
 import base64, http.client, json, os, random, shutil, signal, subprocess, sys, tempfile, threading, time
 
@@ -19,7 +21,7 @@ MAX_FAULTY = 2  # servers faulted at once; the nemesis may take down two of thre
 b64 = lambda s: base64.b64encode(str(s).encode()).decode()
 unb64 = lambda s: base64.b64decode(s).decode()
 ip = lambda i: f"10.77.0.{i + 1}"
-KINDS = ("freeze", "kill", "cut", "deaf", "slow")
+KINDS = ("freeze", "kill", "cut", "deaf", "bridge", "slow")
 
 
 def sh(cmd, check=True):
@@ -45,6 +47,12 @@ def cut(i, both):
                 sh(f"ip netns exec fl{i} iptables -A OUTPUT -d {ip(j)} -j DROP")
 
 
+def bridge(i, peer):
+    """Cut traffic in both directions between server i and peer, leaving the third server as a bridge."""
+    sh(f"ip netns exec fl{i} iptables -A INPUT -s {ip(peer)} -j DROP")
+    sh(f"ip netns exec fl{i} iptables -A OUTPUT -d {ip(peer)} -j DROP")
+
+
 def heal(i):
     """Undo a cut or slow link. Returns how many packets a cut dropped."""
     r = subprocess.run(f"ip netns exec fl{i} iptables -L -v -x -n", shell=True, capture_output=True, text=True)
@@ -68,7 +76,8 @@ class Cluster:
             ["ip", "netns", "exec", f"fl{i}", binary, "--name", f"n{i}", "--data-dir", os.path.join(self.root, f"n{i}"),
              "--listen-client-urls", f"http://{ip(i)}:2379", "--advertise-client-urls", f"http://{ip(i)}:2379",
              "--listen-peer-urls", f"http://{ip(i)}:2380", "--initial-advertise-peer-urls", f"http://{ip(i)}:2380",
-             "--initial-cluster", peers, "--heartbeat-interval", "50", "--election-timeout", "500"],
+             "--initial-cluster", peers, "--heartbeat-interval", "50", "--election-timeout", "500",
+             "--snapshot-count", "200", "--experimental-snapshot-catchup-entries", "50"],
             stdout=log, stderr=log)
 
     def stop(self):
@@ -147,7 +156,7 @@ def one_round(n, rng):
                 seen[key] = value if f == "write" else value[1]
             time.sleep(r.uniform(0, 0.01))
 
-    faults = dict.fromkeys((*KINDS, "dropped"), 0)
+    faults = dict.fromkeys((*KINDS, "dropped", "snaps_saved", "snaps_sent"), 0)
     active, injectors = set(), []
 
     def inject(i, kind, r):
@@ -157,6 +166,9 @@ def one_round(n, rng):
             p.send_signal(signal.SIGSTOP if kind == "freeze" else signal.SIGKILL)
         elif kind == "slow":
             sh(f"ip netns exec fl{i} tc qdisc add dev eth0 root netem delay 150ms 100ms loss 5%")
+        elif kind == "bridge":
+            peer = r.choice([j for j in range(N) if j != i])
+            bridge(i, peer)
         else:
             cut(i, kind == "cut")
         stop.wait(r.uniform(0.3, 2.5))
@@ -208,6 +220,26 @@ def one_round(n, rng):
             t.join()
     finally:
         cluster.stop()
+        snap_msgs = {}
+        for i in range(N):
+            try:
+                for line in open(os.path.join(root, f"n{i}.log"), errors="replace"):
+                    if "snapshot" not in line.lower():
+                        continue
+                    try:
+                        m = json.loads(line).get("msg", "")
+                    except Exception:
+                        m = line.strip()[:80]
+                    snap_msgs[m] = snap_msgs.get(m, 0) + 1
+                    ml = m.lower()
+                    if "saved snapshot" in ml or "triggered snapshot" in ml:
+                        faults["snaps_saved"] += 1
+                    elif "sent database snapshot" in ml or "sent raft snapshot" in ml or "merged snapshot" in ml:
+                        faults["snaps_sent"] += 1
+            except FileNotFoundError:
+                pass
+        if n == 0 and snap_msgs:
+            print(f"round 0 snapshot log messages: {snap_msgs}", flush=True)
         shutil.rmtree(root, ignore_errors=True)
 
     path = f"{out_path}.round{n}.jsonl"
@@ -234,7 +266,7 @@ rng = random.Random()
 network()
 results = [one_round(n, rng) for n in range(rounds)]
 tally = {v: sum(r["verdict"] == v for r in results) for v in ("correct", "wrong", "undecided")}
-total = {k: sum(r[k] for r in results) for k in ("ok", "fail", "info", *KINDS, "dropped")}
+total = {k: sum(r[k] for r in results) for k in ("ok", "fail", "info", *KINDS, "dropped", "snaps_saved", "snaps_sent")}
 version = subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
 json.dump({"etcd": version, "reads": mode, "seconds": seconds, **tally, "total": total, "rounds": results}, open(out_path, "w"), indent=1)
 print(json.dumps({"etcd": version, "reads": mode, **tally, **total}))
