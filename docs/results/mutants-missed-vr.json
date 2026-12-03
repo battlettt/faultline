@@ -1,6 +1,6 @@
 {
  "protocol": "vr",
- "seeds": 20000,
+ "seeds": 100000,
  "rows": [
   {
    "mutant": "unchanged",
@@ -36,11 +36,11 @@
   },
   {
    "mutant": "mixes view changes",
-   "sweep": 0,
+   "sweep": 4,
    "churn": 0,
    "late": 0,
-   "leads_twice": 1,
-   "echo": 9
+   "leads_twice": 2,
+   "echo": 40
   },
   {
    "mutant": "mixes view-change votes",
@@ -64,7 +64,7 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 3
   },
   {
    "mutant": "believes the primary's commit point",
@@ -80,7 +80,7 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 10
+   "echo": 43
   },
   {
    "mutant": "no resend",
