@@ -444,7 +444,13 @@ caught, with 2 answers in 12 rounds and 3 in the other 8.
 
 This test has limits. All three servers share one machine, and killing a process does not lose data that the
 disk has not saved yet. So 60 correct rounds do not prove etcd correct. The script is `scripts/real-etcd.py`.
-The numbers are in `docs/results/real-etcd.json`, `real-etcd-network.json` and `real-etcd-quorum.json`.
+Next I cut single links: two servers stop hearing each other while the third still hears both. I also made
+etcd take snapshots often, so a server that falls behind must load one. In 20 more rounds of 60 seconds each
+way, all 20 default rounds were correct and all 20 serializable rounds were caught. The default rounds had 222
+single-link cuts and 113 snapshots loaded by lagging servers.
+
+The numbers are in `docs/results/real-etcd.json`, `real-etcd-network.json`, `real-etcd-quorum.json` and
+`real-etcd-bridge.json`.
 
 ### Shrinker
 

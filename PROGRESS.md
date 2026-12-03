@@ -304,6 +304,13 @@ rule: keep going; never stop at "done" while an improvement can be named.
     3 in 8). Saved in `docs/results/real-etcd-quorum.json`.
   - Next (v40): pick from honest limits (bridge partitions / asymmetric cuts between server pairs in
     `real-etcd.py`, VR snapshots, or Multi-Paxos membership changes).
+- v40: VR snapshots (`vr_snapshots` profile, `mc --vr-snapshots`) and bug 35 `vr_dvc_log_len` (seed 2, shrinks
+  37 to 2; 374 / 3,000 locally; mc finds it, leader completeness, 11,374 states). Correct: 0 / 3,000; mc complete at
+  330,709 states (2 proposals) and 3,484,848 (3 proposals), term 1, 4 messages, no faults.
+  Real etcd with bridge cuts and low snapshot thresholds, run 47177888193: default 20 of 20 correct,
+  serializable 20 of 20 caught (`docs/results/real-etcd-bridge.json`). Sweep 47182275277 and mc 47182280336
+  dispatched: fold into the README, then the card (35 of 35, 80 etcd rounds).
+  Next (v41): Multi-Paxos membership changes.
 
 ## Notes
 
