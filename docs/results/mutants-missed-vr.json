@@ -10,7 +10,8 @@
    "leads_twice": 0,
    "echo": 0,
    "echo_lead": 0,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 0
   },
   {
    "mutant": "sends its log one vote short",
@@ -20,7 +21,8 @@
    "leads_twice": 0,
    "echo": 0,
    "echo_lead": 0,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 0
   },
   {
    "mutant": "new primary need not be in the quorum",
@@ -30,7 +32,8 @@
    "leads_twice": 0,
    "echo": 0,
    "echo_lead": 0,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 0
   },
   {
    "mutant": "lowest commit in the view change",
@@ -40,7 +43,8 @@
    "leads_twice": 0,
    "echo": 0,
    "echo_lead": 0,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 0
   },
   {
    "mutant": "mixes view changes",
@@ -50,7 +54,8 @@
    "leads_twice": 2,
    "echo": 40,
    "echo_lead": 36,
-   "old_entries": 61
+   "old_entries": 61,
+   "leftovers": 2
   },
   {
    "mutant": "mixes view-change votes",
@@ -60,7 +65,8 @@
    "leads_twice": 0,
    "echo": 0,
    "echo_lead": 0,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 0
   },
   {
    "mutant": "prepares from anyone",
@@ -70,7 +76,8 @@
    "leads_twice": 0,
    "echo": 0,
    "echo_lead": 0,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 0
   },
   {
    "mutant": "counts acks of other views",
@@ -80,7 +87,8 @@
    "leads_twice": 0,
    "echo": 3,
    "echo_lead": 820,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 0
   },
   {
    "mutant": "believes the primary's commit point",
@@ -90,7 +98,8 @@
    "leads_twice": 0,
    "echo": 0,
    "echo_lead": 0,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 0
   },
   {
    "mutant": "ignores the nonce",
@@ -100,7 +109,8 @@
    "leads_twice": 0,
    "echo": 43,
    "echo_lead": 43,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 46
   },
   {
    "mutant": "no resend",
@@ -110,7 +120,8 @@
    "leads_twice": 0,
    "echo": 0,
    "echo_lead": 0,
-   "old_entries": 0
+   "old_entries": 0,
+   "leftovers": 0
   }
  ]
 }
