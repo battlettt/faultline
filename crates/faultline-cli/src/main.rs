@@ -159,7 +159,11 @@ fn cmd_check(args: &[String]) {
                 let value = value.as_deref().unwrap_or("nil");
                 println!("  {}: then the value is {value}", at(*id));
             }
-            println!("nothing explains the call on {}", at(v.stuck));
+            println!(
+                "nothing explains the call on {}, answered on line {}",
+                at(v.stuck),
+                h.ends[v.stuck as usize]
+            );
             std::process::exit(1);
         }
     }

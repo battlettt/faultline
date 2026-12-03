@@ -11,7 +11,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 import { encode, decode } from './share.js?v=5';
 
-const worker = new Worker(new URL('./worker.js?v=50', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=51', import.meta.url), { type: 'module' });
 let rpcId = 0;
 const waiting = new Map();
 worker.onmessage = (e) => {
@@ -1609,20 +1609,21 @@ const CK_MAX = 4 << 20;
 
 function checkHtml(r, text) {
   const lines = text.split('\n');
-  const row = (n, note = '', cls = '') =>
-    `<li class="${cls}"><span>${n ? 'line ' + n : 'start'}</span><span>${esc(n ? lines[n - 1].trim() : 'starting value')}${note ? '<br>' + esc(note) : ''}</span></li>`;
+  const at = (n) => lines[n - 1].trim();
+  const row = (n, note = '', cls = '', end = 0, name = '') =>
+    `<li class="${cls}"><span>${name || (n ? 'line ' + n : 'start')}</span><span>${esc(n ? at(n) : 'starting value')}${end ? '<br>' + esc(at(end)) : ''}${note ? '<br>' + esc(note) : ''}</span></li>`;
   if (r.anomalies) {
     const size = `${fmtInt(r.txns)} transactions, ${fmtInt(r.edges)} dependencies between them.`;
     if (r.verdict === 'ok') return `<h3>No mistake found</h3><p>${size}</p>`;
     return `<h3 class="bad">Wrong</h3><p>${size}</p>` + r.anomalies.map((a) =>
-      `<p><b>${esc(a.name)}</b> (${fmtInt(a.count)} found): ${esc(a.detail)}</p><ol class="mono">${a.lines.map((n) => row(n)).join('')}</ol>`).join('');
+      `<p><b>${esc(a.name)}</b> (${fmtInt(a.count)} found): ${esc(a.detail)}</p><ol class="mono">${a.lines.map(([t, n, e]) => row(n, '', '', e, 'T' + t)).join('')}</ol>`).join('');
   }
   const size = `${fmtInt(r.ops)} operations on ${fmtInt(r.keys)} ${r.keys === 1 ? 'key' : 'keys'}, ${fmtInt(r.steps)} search steps.`;
   if (r.verdict === 'ok') return `<h3>Correct</h3><p>Some order explains every answer. ${size}</p>`;
   if (r.verdict === 'unknown') return `<h3>Undecided</h3><p>The search ran out of steps on ${esc(r.found.key)}. The command line tool allows more. ${size}</p>`;
   const tail = r.found.order.slice(-6);
   return `<h3 class="bad">Wrong</h3><p>No order explains every answer for ${esc(r.found.key)}. ${size} ${tail.length ? 'The longest order that works ends like this, and the marked call does not fit:' : 'The marked call does not fit anywhere:'}</p>
-    <ol class="mono">${tail.map(([n, v]) => row(n, 'value is now ' + (v == null ? 'nil' : v))).join('')}${row(r.found.stuck, 'cannot be explained', 'stuck')}</ol>`;
+    <ol class="mono">${tail.map(([n, v]) => row(n, 'value is now ' + (v == null ? 'nil' : v))).join('')}${row(r.found.stuck, 'cannot be explained', 'stuck', r.found.answer)}</ol>`;
 }
 
 {

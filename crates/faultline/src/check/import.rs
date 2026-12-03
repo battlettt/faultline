@@ -303,6 +303,8 @@ pub struct Imported {
     pub history: History,
     /// For each op or transaction id, the line it was called on.
     pub lines: Vec<usize>,
+    /// The line it was answered on, 0 if it never was.
+    pub ends: Vec<usize>,
     /// Ops the client knows failed, so they are not in the history (transactions stay in).
     pub failed: usize,
 }
@@ -333,6 +335,7 @@ pub fn parse(text: &str, keyed: bool, initial: Option<&str>) -> Result<Imported,
             "invoke" => {
                 let id = out.lines.len() as u32;
                 out.lines.push(e.line);
+                out.ends.push(0);
                 let p = Pending {
                     line: e.line,
                     at,
@@ -351,6 +354,7 @@ pub fn parse(text: &str, keyed: bool, initial: Option<&str>) -> Result<Imported,
                 let p = open
                     .remove(&e.process)
                     .ok_or_else(|| err(format!("process {} completes no call", e.process)))?;
+                out.ends[p.id as usize] = e.line;
                 if p.f != e.f {
                     return Err(err(format!("{} completes a call of {}", e.f, p.f)));
                 }
@@ -381,6 +385,7 @@ pub fn parse(text: &str, keyed: bool, initial: Option<&str>) -> Result<Imported,
         for key in h.keys() {
             let id = out.lines.len() as u32;
             out.lines.push(0);
+            out.ends.push(0);
             h.ops.push(HOp {
                 id,
                 client: u32::MAX,

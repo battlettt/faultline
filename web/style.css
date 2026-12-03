@@ -364,6 +364,8 @@ input[type="number"] { font-family: var(--mono); }
 .checkwrap { margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line); }
 .checkwrap textarea { display: block; width: 100%; box-sizing: border-box; margin: 8px 0 12px; padding: 10px; font-size: 12.5px; line-height: 1.5; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); resize: vertical; white-space: pre; overflow: auto; }
 .ckopts { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; font-size: 13px; }
+.ckopts label { display: inline-flex; flex-direction: row; align-items: center; gap: 7px; }
+.ckopts input { width: auto; margin: 0; }
 .filebtn { display: inline-block; padding: 4px 9px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .filebtn:hover { background: var(--hover); border-color: var(--faint); }
 .filebtn:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }

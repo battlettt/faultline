@@ -15,12 +15,12 @@ const check = (text) => {
   return JSON.parse(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.fl_out_ptr(), n)));
 };
 const got = {
-  stale: check(samples.stale).found?.stuck,
+  stale: check(samples.stale).found?.answer,
   good: check(samples.good).verdict,
   txn: check(samples.txn).verdict,
   error: check('hello').error,
 };
-const want = { stale: 5, good: 'ok', txn: 'wrong', error: 'line 1: not a Jepsen log line, EDN or JSON' };
+const want = { stale: 6, good: 'ok', txn: 'wrong', error: 'line 1: not a Jepsen log line, EDN or JSON' };
 for (const k of Object.keys(want)) {
   if (got[k] !== want[k]) { console.error(k, 'gave', got[k], 'instead of', want[k]); process.exitCode = 1; }
 }

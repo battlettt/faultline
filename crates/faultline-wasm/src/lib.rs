@@ -116,6 +116,7 @@ fn check(req: &CheckReq) -> Result<Value, String> {
     use faultline::check::{elle, import, lin};
     let h = import::parse(&req.text, req.keyed, req.initial.as_deref())?;
     let line = |id: u32| h.lines[id as usize];
+    let end = |id: u32| h.ends[id as usize];
     if !h.history.txns.is_empty() {
         let r = elle::check(&h.history);
         let anomalies: Vec<Value> = r
@@ -126,7 +127,7 @@ fn check(req: &CheckReq) -> Result<Value, String> {
                     "name": a.kind.name(),
                     "count": r.counts[&a.kind],
                     "detail": a.detail,
-                    "lines": a.cycle.iter().map(|(t, _)| line(*t)).collect::<Vec<_>>(),
+                    "lines": a.cycle.iter().map(|(t, _)| json!([t, line(*t), end(*t)])).collect::<Vec<_>>(),
                 })
             })
             .collect();
@@ -146,6 +147,7 @@ fn check(req: &CheckReq) -> Result<Value, String> {
             json!({
                 "key": v.key,
                 "stuck": line(v.stuck),
+                "answer": end(v.stuck),
                 "order": v.partial.iter().map(|(id, s)| json!([line(*id), s])).collect::<Vec<_>>(),
             }),
         ),
