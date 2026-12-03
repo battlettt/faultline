@@ -772,7 +772,7 @@ Nine of the twelve real gaps could lose or corrupt data. They share a few causes
   count.
 
 **Could more random runs have found those nine? Yes, all of them, once I aimed the faults.** I reran only
-the missed mistakes, 100,000 runs for each of six kinds of faults:
+the missed mistakes, 100,000 runs for each of eight kinds of faults:
 
 - `Normal`: the usual mix.
 - `Churn`: faults come much faster.
@@ -781,29 +781,37 @@ the missed mistakes, 100,000 runs for each of six kinds of faults:
 - `Echo`: 3 messages in 10 also arrive a second time, up to 6 seconds later. Servers are cut off or
   crashed in the order that makes old answers harmful.
 - `Echo lead`: the same, but the network is cut at the instant a chosen server becomes leader.
+- `Old entries`: each message carries one log entry, and leaders keep changing, so an entry can be copied
+  to most servers under an old leader.
+- `Leftovers`: `Echo` with one entry per message and many more repeated messages.
 
 The table shows how many of the 100,000 runs failed.
 
-| Real gap | Normal | Churn | Late | Leads twice | Echo | Echo lead |
-|---|---|---|---|---|---|---|
-| Paxos: keeps an old ballot number | 97 | 229 | 211 | 409 | 19 | 44 |
-| Raft: applies leftover entries | 3 | 1 | 6 | 80 | 135 | 110 |
-| Raft: counts replies from its first time | 3 | 0 | 0 | 19 | 248 | 219 |
-| Raft: claims to hold leftover entries | 0 | 0 | 0 | 1 | 2 | 1 |
-| Raft: commits an old entry too early | 0 | 0 | 0 | 1 | 0 | 0 |
-| VR: mixes logs from two view changes | 4 | 0 | 0 | 2 | 40 | 36 |
-| Paxos: counts replies from its first time | 0 | 0 | 0 | 0 | 0 | 89 |
-| VR: counts replies from its first time | 0 | 0 | 0 | 0 | 3 | 820 |
-| VR: trusts answers to an earlier restart | 0 | 0 | 0 | 0 | 43 | 43 |
+| Real gap | Normal | Churn | Late | Leads twice | Echo | Echo lead | Old entries | Leftovers |
+|---|---|---|---|---|---|---|---|---|
+| Paxos: keeps an old ballot number | 97 | 229 | 211 | 409 | 19 | 44 | 588 | 335 |
+| Raft: applies leftover entries | 3 | 1 | 6 | 80 | 135 | 110 | 0 | 1979 |
+| Raft: counts replies from its first time | 3 | 0 | 0 | 19 | 248 | 219 | 0 | 120 |
+| Raft: claims to hold leftover entries | 0 | 0 | 0 | 1 | 2 | 1 | 0 | 46 |
+| Raft: commits an old entry too early | 0 | 0 | 0 | 1 | 0 | 0 | 265 | 36 |
+| VR: mixes logs from two view changes | 4 | 0 | 0 | 2 | 40 | 36 | 61 | 2 |
+| Paxos: counts replies from its first time | 0 | 0 | 0 | 0 | 0 | 89 | 0 | 0 |
+| VR: counts replies from its first time | 0 | 0 | 0 | 0 | 3 | 820 | 0 | 0 |
+| VR: trusts answers to an earlier restart | 0 | 0 | 0 | 0 | 43 | 43 | 0 | 46 |
 
 Aiming the faults helped most. Late messages alone did little, which surprised me. My first
 `Echo lead` also caught nothing new, because of two mistakes in the scenario: the server whose old
 answer mattered was cut off from the leader it had to reach, and the rival leader committed too
 much before it was cut off. Fixing both took Paxos from 0 to 89.
 
-Two gaps are still rare, at most 1 or 2 catches per 100,000 runs, so those could be luck. The
-correct code had no failures in any of these runs. Neither did the other mistakes,
-which fits the "harmless" label but does not prove it.
+Two Raft gaps were still rare after that, at 1 or 2 catches per 100,000 runs. The last two columns are
+aimed at them, and now catch them 46 and 265 times. Every one of the nine is now caught at least 43
+times in some column.
+
+The correct code had no failures in any of these runs. The only other mistake that showed was Raft's
+late reply that moves a follower back: its `Old entries` and `Leftovers` runs did not finish in time.
+That fits the cost table above, where the same mistake causes 21.6 times the events. The other
+mistakes never failed, which fits the "harmless" label but does not prove it.
 
 Each gap now has a small test of its own. The raw results are in `docs/results/mutants-paxos.json`,
 `mutants-raft.json` and `mutants-vr.json`.

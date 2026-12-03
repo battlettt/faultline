@@ -277,8 +277,7 @@ rule: keep going; never stop at "done" while an improvement can be named.
   lines or log lines; registers with read, write and cas, and list-append transactions. Validated against
   Porcupine's 102 etcd histories with published answers (scripts/check-porcupine.py, in ci). Then: paste a
   history into the lab.
-  In flight: mutants missed-only at 100,000, run 47024188856. Next: README table columns old_entries and
-  leftovers.
+  Mutants missed-only at 100,000 (run 47024188856) done and in the README: all nine caught 43+ times.
 
 ## Notes
 
