@@ -282,6 +282,9 @@ rule: keep going; never stop at "done" while an improvement can be named.
 - v36: cut a wrong imported history down to the answers that prove it wrong (check/core.rs),
   using only cuts that cannot make a correct history wrong. CLI and lab. Run 47086107628: 79 wrong etcd
   histories, median 67 calls to 5 answers, largest 38.
+- v37 (branch real): three real etcd servers under freezes and kills, judged by `faultline check`
+  (scripts/real-etcd.py, real.yml). Default reads should pass; serializable reads are the control and must
+  be caught. Next: real runs at 10 rounds, README, card.
 
 ## Notes
 

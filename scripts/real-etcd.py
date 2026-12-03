@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Run three real etcd servers under faults and judge what clients saw with `faultline check`.
+
+Usage: real-etcd.py ETCD_BINARY linearizable|serializable ROUNDS SECONDS OUT.json
+Needs target/release/faultline. Meant for a throwaway CI machine: it starts and kills servers.
+
+Faults: a server is frozen (SIGSTOP) or killed (SIGKILL) and later brought back, at most one at a
+time. Reads are etcd's default, or `serializable`, which etcd documents as possibly stale: that
+mode is the control, and has to be caught.
+"""
+import base64, http.client, json, os, random, shutil, signal, subprocess, sys, tempfile, threading, time
+
+binary, mode, rounds, seconds, out_path = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
+assert mode in ("linearizable", "serializable")
+N, WORKERS, TIMEOUT = 3, 9, 1.5
+b64 = lambda s: base64.b64encode(str(s).encode()).decode()
+unb64 = lambda s: base64.b64decode(s).decode()
+cport = lambda i: 23790 + i
+pport = lambda i: 23890 + i
+
+
+class Cluster:
+    def __init__(self, root):
+        self.root, self.procs = root, [None] * N
+        for i in range(N):
+            self.start(i)
+
+    def start(self, i):
+        peers = ",".join(f"n{j}=http://127.0.0.1:{pport(j)}" for j in range(N))
+        log = open(os.path.join(self.root, f"n{i}.log"), "ab")
+        self.procs[i] = subprocess.Popen(
+            [binary, "--name", f"n{i}", "--data-dir", os.path.join(self.root, f"n{i}"),
+             "--listen-client-urls", f"http://127.0.0.1:{cport(i)}", "--advertise-client-urls", f"http://127.0.0.1:{cport(i)}",
+             "--listen-peer-urls", f"http://127.0.0.1:{pport(i)}", "--initial-advertise-peer-urls", f"http://127.0.0.1:{pport(i)}",
+             "--initial-cluster", peers, "--heartbeat-interval", "50", "--election-timeout", "500"],
+            stdout=log, stderr=log)
+
+    def stop(self):
+        for p in self.procs:
+            p.send_signal(signal.SIGCONT)
+            p.kill()
+            p.wait()
+
+
+def post(i, path, body):
+    c = http.client.HTTPConnection("127.0.0.1", cport(i), timeout=TIMEOUT)
+    try:
+        c.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+        r = c.getresponse()
+        data = json.loads(r.read())
+        if r.status != 200:
+            raise IOError(f"{r.status} {data}")
+        return data
+    finally:
+        c.close()
+
+
+def call(i, f, key, value):
+    """The value a read returned, or whether a cas succeeded."""
+    if f == "read":
+        kvs = post(i, "/v3/kv/range", {"key": b64(key), "serializable": mode == "serializable"}).get("kvs")
+        return unb64(kvs[0]["value"]) if kvs else None
+    if f == "write":
+        post(i, "/v3/kv/put", {"key": b64(key), "value": b64(value)})
+        return True
+    old, new = value
+    r = post(i, "/v3/kv/txn", {
+        "compare": [{"key": b64(key), "target": "VALUE", "result": "EQUAL", "value": b64(old)}],
+        "success": [{"requestPut": {"key": b64(key), "value": b64(new)}}]})
+    return bool(r.get("succeeded"))
+
+
+def one_round(n, rng):
+    root = tempfile.mkdtemp()
+    cluster = Cluster(root)
+    log, lock, stop = [], threading.Lock(), threading.Event()
+    counter, next_process = [0], [WORKERS]
+
+    def record(process, kind, f, value):
+        log.append({"process": process, "type": kind, "f": f, "value": value})
+
+    def worker(w, seed):
+        r, process = random.Random(seed), w
+        seen = {}
+        while not stop.is_set():
+            f = r.choices(["read", "write", "cas"], [6, 3, 2])[0]
+            with lock:
+                counter[0] += 1
+                # A new set of three keys every 200 calls keeps each key's history short.
+                key = f"r{n}k{counter[0] // 200 * 3 + r.randrange(3)}"
+                # Values are never used twice, so the checker cannot mistake one write for another.
+                value = None if f == "read" else counter[0] if f == "write" else [seen.get(key, 0), counter[0]]
+                record(process, "invoke", f, [key, value])
+            try:
+                got = call(w % N, f, key, value)
+            except Exception:
+                with lock:
+                    record(process, "info", f, [key, value])
+                    process = next_process[0]
+                    next_process[0] += 1
+                time.sleep(0.05)
+                continue
+            with lock:
+                if f == "cas" and not got:
+                    record(process, "fail", f, [key, value])
+                else:
+                    record(process, "ok", f, [key, got if f == "read" else value])
+            if f == "read":
+                seen[key] = got if got is not None else 0
+            elif got:
+                seen[key] = value if f == "write" else value[1]
+            time.sleep(r.uniform(0, 0.01))
+
+    faults = {"freeze": 0, "kill": 0}
+
+    def nemesis(seed):
+        r = random.Random(seed)
+        while not stop.wait(r.uniform(0.3, 1.0)):
+            i, kind = r.randrange(N), r.choice(["freeze", "kill"])
+            faults[kind] += 1
+            p = cluster.procs[i]
+            p.send_signal(signal.SIGSTOP if kind == "freeze" else signal.SIGKILL)
+            stop.wait(r.uniform(0.3, 2.5))
+            if kind == "freeze":
+                p.send_signal(signal.SIGCONT)
+            else:
+                p.wait()
+                cluster.start(i)
+
+    try:
+        deadline = time.time() + 30
+        while True:
+            try:
+                for i in range(N):
+                    post(i, "/v3/kv/range", {"key": b64("ready")})
+                break
+            except Exception:
+                assert time.time() < deadline, "the cluster never came up"
+                time.sleep(0.2)
+        threads = [threading.Thread(target=worker, args=(w, rng.random())) for w in range(WORKERS)]
+        threads.append(threading.Thread(target=nemesis, args=(rng.random(),)))
+        for t in threads:
+            t.start()
+        time.sleep(seconds)
+        stop.set()
+        for t in threads:
+            t.join()
+    finally:
+        cluster.stop()
+        shutil.rmtree(root, ignore_errors=True)
+
+    path = f"{out_path}.round{n}.jsonl"
+    with open(path, "w") as fh:
+        fh.writelines(json.dumps(e) + "\n" for e in log)
+    start = time.time()
+    r = subprocess.run(["./target/release/faultline", "check", path, "--keyed"], capture_output=True, text=True, timeout=900)
+    verdict = {0: "correct", 1: "wrong"}.get(r.returncode, "undecided")
+    kinds = {k: sum(e["type"] == k for e in log) for k in ("ok", "fail", "info")}
+    print(f"round {n}: {verdict} {kinds} {faults}\n{r.stdout}{r.stderr}", flush=True)
+    res = {"verdict": verdict, "check_seconds": round(time.time() - start, 2), **kinds, **faults}
+    if verdict == "wrong":
+        lines = [json.dumps(e) for e in log]
+        wanted = []
+        for l in r.stdout.split("make it wrong:")[-1].splitlines():
+            nums = [int(x) for x in l.replace(",", "").split() if x.isdigit()]
+            wanted += [f"{x}: {lines[x - 1]}" for x in nums]
+        print("\n".join(wanted), flush=True)
+        res["proof"] = wanted
+    return res
+
+
+rng = random.Random()
+results = [one_round(n, rng) for n in range(rounds)]
+tally = {v: sum(r["verdict"] == v for r in results) for v in ("correct", "wrong", "undecided")}
+total = {k: sum(r[k] for r in results) for k in ("ok", "fail", "info", "freeze", "kill")}
+version = subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+json.dump({"etcd": version, "reads": mode, "seconds": seconds, **tally, "total": total, "rounds": results}, open(out_path, "w"), indent=1)
+print(json.dumps({"etcd": version, "reads": mode, **tally, **total}))
