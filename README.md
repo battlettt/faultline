@@ -734,12 +734,16 @@ stalls, and the model checker.
 | Protocol | Mistakes made | Caught | Missed, looks harmless | Missed, real gap |
 |---|---|---|---|---|
 | Multi-Paxos | 25 | 20 | 3 | 2 |
-| Raft | 22 | 16 | 2 | 4 |
+| Raft | 22 | 16 | 1 | 5 |
 | VR | 22 | 12 | 7 | 3 |
 
-Two of the Paxos catches were crashes. The "harmless" calls are my reasoning, not a proof.
+Two of the Paxos catches were crashes. The "harmless" calls are my reasoning, not a proof. One was
+wrong: I had called a Raft mistake harmless, and later it turned out to flood the network. With it,
+a late reply makes the leader send old entries again, and each resend brings another reply. With one
+entry per message, 20,000 runs did not finish in ten minutes. No data is lost, but the cluster would
+drown in messages. It has a test now.
 
-The nine real gaps share a few causes:
+Nine of the ten real gaps could lose or corrupt data. They share a few causes:
 
 - **A server leads, loses the lead, and leads again** (all three protocols). It must ignore replies
   left over from its first time. Harm needs five servers in two cases, and the model checker uses
@@ -750,7 +754,7 @@ The nine real gaps share a few causes:
 - **A restarted server trusts old answers** (VR). Replies meant for its previous restart must not
   count.
 
-**Could more random runs have found them? Yes, all nine, once I aimed the faults.** I reran only
+**Could more random runs have found those nine? Yes, all of them, once I aimed the faults.** I reran only
 the missed mistakes, 100,000 runs for each of six kinds of faults:
 
 - `Normal`: the usual mix.
@@ -781,8 +785,8 @@ answer mattered was cut off from the leader it had to reach, and the rival leade
 much before it was cut off. Fixing both took Paxos from 0 to 89.
 
 Two gaps are still rare, at most 1 or 2 catches per 100,000 runs, so those could be luck. The
-correct code had no failures in any of these runs. Neither did the twelve "harmless" mistakes,
-which supports that label but does not prove it.
+correct code had no failures in any of these runs. Neither did the other mistakes,
+which fits the "harmless" label but does not prove it.
 
 Each gap now has a small test of its own. The raw results are in `docs/results/mutants-paxos.json`,
 `mutants-raft.json` and `mutants-vr.json`.
