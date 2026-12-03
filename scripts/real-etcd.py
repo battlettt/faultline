@@ -156,7 +156,7 @@ def one_round(n, rng):
                 seen[key] = value if f == "write" else value[1]
             time.sleep(r.uniform(0, 0.01))
 
-    faults = dict.fromkeys((*KINDS, "dropped", "snaps_saved", "snaps_sent"), 0)
+    faults = dict.fromkeys((*KINDS, "dropped", "snaps_saved", "snaps_applied"), 0)
     active, injectors = set(), []
 
     def inject(i, kind, r):
@@ -220,26 +220,21 @@ def one_round(n, rng):
             t.join()
     finally:
         cluster.stop()
-        snap_msgs = {}
         for i in range(N):
             try:
                 for line in open(os.path.join(root, f"n{i}.log"), errors="replace"):
-                    if "snapshot" not in line.lower():
+                    if "snapshot" not in line:
                         continue
                     try:
                         m = json.loads(line).get("msg", "")
                     except Exception:
-                        m = line.strip()[:80]
-                    snap_msgs[m] = snap_msgs.get(m, 0) + 1
-                    ml = m.lower()
-                    if "saved snapshot" in ml or "triggered snapshot" in ml:
+                        continue
+                    if m == "saved snapshot":
                         faults["snaps_saved"] += 1
-                    elif "sent database snapshot" in ml or "sent raft snapshot" in ml or "merged snapshot" in ml:
-                        faults["snaps_sent"] += 1
+                    elif m == "applied incoming Raft snapshot":
+                        faults["snaps_applied"] += 1
             except FileNotFoundError:
                 pass
-        if n == 0 and snap_msgs:
-            print(f"round 0 snapshot log messages: {snap_msgs}", flush=True)
         shutil.rmtree(root, ignore_errors=True)
 
     path = f"{out_path}.round{n}.jsonl"
@@ -266,7 +261,7 @@ rng = random.Random()
 network()
 results = [one_round(n, rng) for n in range(rounds)]
 tally = {v: sum(r["verdict"] == v for r in results) for v in ("correct", "wrong", "undecided")}
-total = {k: sum(r[k] for r in results) for k in ("ok", "fail", "info", *KINDS, "dropped", "snaps_saved", "snaps_sent")}
+total = {k: sum(r[k] for r in results) for k in ("ok", "fail", "info", *KINDS, "dropped", "snaps_saved", "snaps_applied")}
 version = subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
 json.dump({"etcd": version, "reads": mode, "seconds": seconds, **tally, "total": total, "rounds": results}, open(out_path, "w"), indent=1)
 print(json.dumps({"etcd": version, "reads": mode, **tally, **total}))
