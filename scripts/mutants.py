@@ -119,7 +119,7 @@ def sh(args, cwd, timeout=600):
         return None
 
 def sweep(d, profile):
-    r = sh(["./target/release/faultline", "sweep", "--seeds", f"0..{SEEDS}", "--profile", profile, "--protocol", PROTO], d)
+    r = sh(["./target/release/faultline", "sweep", "--seeds", f"0..{SEEDS}", "--profile", profile, "--protocol", PROTO], d, max(600, int(SEEDS) * 3 // 100))
     if r is None: return "hang"
     if r.returncode not in (0, 1) or "[" not in r.stdout: return "panic"
     j = json.loads(r.stdout[r.stdout.index("[\n"):])[0]
