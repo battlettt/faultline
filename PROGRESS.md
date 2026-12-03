@@ -250,8 +250,11 @@ rule: keep going; never stop at "done" while an improvement can be named.
   first version caught nothing new: the server whose old answer mattered was cut off from the leader
   it had to reach. Rebuilt (40470a3 on branch echo), at 20,000 seeds it catches stale acks in Paxos
   20 times and in VR 178 times. CI also now checks the Paxos transfer result, which it ran but ignored.
-  Running on main: mutants missed-only at 100,000 (47005059467) and the sweep with 36 sets
-  (47005063752). Then: README table and totals, card.
+  At 100,000 seeds: Paxos stale acks 89, VR stale acks 820, VR nonce 43; all nine gaps are now caught
+  at random. Sweep at f7ef17b: 34 of 34, correct 0 / 720,000 (36 sets, 28 profiles). Card updated.
+  The Raft results come from the log of 47005059467 (two runs saved the same file; now fixed).
+  Next, v30: the two gaps still at 1 or 2 in 100,000 (Raft commits an old entry too early, Raft claims
+  to hold leftover entries).
 
 ## Notes
 
