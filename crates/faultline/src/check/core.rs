@@ -63,23 +63,33 @@ pub fn core(history: &History, key: &str, mut budget: u64) -> Option<Vec<HOp>> {
         }
     }
     let mut ops = until(&all, *times.get(hi)?);
-    // Oldest first: what went wrong is usually near the end.
+    // Drop observations (reads and failed cas) first: each drop shrinks the search, whereas
+    // forgetting a write's answer turns it unknown and can widen the search. A read needed before
+    // writes are weakened stays needed afterward (weakening writes can only make a linearizable
+    // history stay linearizable).
     let mut i = 0;
     while i < ops.len() {
-        let mut next = ops.clone();
-        let drop = matches!(next[i].kind, OpKind::Get | OpKind::CasFail);
-        if drop {
-            next.remove(i);
-        } else if next[i].ret.take().is_none() {
+        if !matches!(ops[i].kind, OpKind::Get | OpKind::CasFail) {
             i += 1;
             continue;
         }
-        let keep = !wrong(&next, &mut budget);
-        if !keep {
+        let mut next = ops.clone();
+        next.remove(i);
+        if wrong(&next, &mut budget) {
             ops = next;
-        }
-        if keep || !drop {
+        } else {
             i += 1;
+        }
+    }
+    // Then forget write and cas answers, oldest first.
+    for i in 0..ops.len() {
+        if matches!(ops[i].kind, OpKind::Get | OpKind::CasFail) || ops[i].ret.is_none() {
+            continue;
+        }
+        let mut next = ops.clone();
+        next[i].ret = None;
+        if wrong(&next, &mut budget) {
+            ops = next;
         }
     }
     Some(ops)
