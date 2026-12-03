@@ -208,7 +208,9 @@ fn fault_mentions(f: &TimedFault, node: u8) -> bool {
     use crate::scenario::Fault::*;
     match &f.fault {
         Partition { groups } => groups.iter().any(|g| g.contains(&node)),
-        Bridge { node: b, groups } => *b == node || groups.iter().any(|g| g.contains(&node)),
+        Bridge { node: b, groups } | PartitionOnLead { node: b, groups } => {
+            *b == node || groups.iter().any(|g| g.contains(&node))
+        }
         Isolate { node: n }
         | Crash { node: n, .. }
         | Restart { node: n }

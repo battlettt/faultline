@@ -33,7 +33,7 @@ USAGE:
                    [--threads N]   (workers; default every core; the result does not depend on N)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
-PROFILES: mixed (default), membership, joint, lease, txn, vr, paxos, prevote, liveness, liveness_prevote, liveness_one_way, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, corruption, sessions, clock_steps, snapshot_parts, one_way, combined, combined_lease, churn, late, leads_twice, echo, calm, out_of_model
+PROFILES: mixed (default), membership, joint, lease, txn, vr, paxos, prevote, liveness, liveness_prevote, liveness_one_way, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, corruption, sessions, clock_steps, snapshot_parts, one_way, combined, combined_lease, churn, late, leads_twice, echo, echo_lead, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
           lease_from_ack stale_snapshot no_dedup eager_config
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery

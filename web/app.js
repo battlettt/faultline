@@ -120,6 +120,7 @@ function describeFault(f, n) {
     case 'add_server': return 'add ' + nodeName(f.node) + ' to config';
     case 'remove_server': return 'remove ' + nodeName(f.node) + ' from config';
     case 'reconfigure': return 'reconfigure to {' + f.members.map(nodeName).join(', ') + '}';
+    case 'partition_on_lead': return 'when ' + nodeName(f.node) + ' next leads, partition ' + groupsText(f.groups, n);
     case 'isolate_leader': return 'isolate the leader';
     case 'remove_leader': return 'the leader proposes a config without itself';
     case 'transfer_leader': return 'the leader hands over to another voter';

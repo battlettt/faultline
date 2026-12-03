@@ -240,6 +240,8 @@ pub struct Sim<R: Replica> {
     leaders_at_settle: usize,
     /// The leader the last `TransferLeader` fault asked to hand over.
     handed_over: Option<NodeId>,
+    /// `PartitionOnLead`: the node, its term when the fault fired, and the groups.
+    on_lead: Option<(NodeId, crate::Term, Vec<Vec<NodeId>>)>,
 }
 
 impl Net {
@@ -335,6 +337,7 @@ impl<R: Replica> Sim<R> {
             settle_short: None,
             leaders_at_settle: 0,
             handed_over: None,
+            on_lead: None,
             cov: None,
             cov_tag: 0,
             sc,
@@ -984,6 +987,14 @@ impl<R: Replica> Sim<R> {
                 self.violation.get_or_insert(v);
             }
         }
+        if let Some(term) = leader {
+            if let Some((_, _, groups)) = self
+                .on_lead
+                .take_if(|(n, t, _)| *n as usize == i && term > *t)
+            {
+                self.apply_fault(Fault::Partition { groups });
+            }
+        }
         for o in outs {
             match o {
                 Output::Send(env) => self.send_msg(env),
@@ -1489,7 +1500,13 @@ impl<R: Replica> Sim<R> {
                     self.net.bridge = Some(node as usize);
                 }
             }
+            Fault::PartitionOnLead { node, groups } => {
+                if let Some(Some(n)) = self.nodes.get(node as usize) {
+                    self.on_lead = Some((node, n.term(), groups));
+                }
+            }
             Fault::Partition { groups } => {
+                self.on_lead = None;
                 self.net.bridge = None;
                 self.net.group.iter_mut().for_each(|g| *g = 0);
                 for (gi, g) in groups.iter().enumerate() {
@@ -1511,6 +1528,7 @@ impl<R: Replica> Sim<R> {
                 }
             }
             Fault::Heal => {
+                self.on_lead = None;
                 self.net.bridge = None;
                 self.net.group.iter_mut().for_each(|g| *g = 0);
                 self.net.deaf.iter_mut().for_each(|d| *d = false);

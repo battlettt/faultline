@@ -58,6 +58,12 @@ pub enum Fault {
     Reconfigure {
         members: Vec<NodeId>,
     },
+    /// Partition the network the moment `node` next becomes leader, before its first message
+    /// leaves. The next `Partition` or `Heal` calls it off.
+    PartitionOnLead {
+        node: NodeId,
+        groups: Vec<Vec<NodeId>>,
+    },
     /// Cut off whichever node is leader with the highest term when this fires.
     IsolateLeader,
     /// The leader proposes a configuration without itself: with joint consensus the other
@@ -132,6 +138,9 @@ impl Fault {
                     })
                     .collect();
                 format!("partition {}", g.join(" | "))
+            }
+            Fault::PartitionOnLead { node, groups } => {
+                format!("when n{node} next leads, partition {groups:?}")
             }
             Fault::Isolate { node } => format!("isolate n{node}"),
             Fault::Deafen { node } => format!("n{node} stops hearing the others (it still sends)"),
@@ -721,16 +730,27 @@ impl Scenario {
                     rng.shuffle(&mut p);
                     let (l, a, c, d, e) = (p[0], p[1], p[2], p[3], p[4]);
                     let mut at = t;
+                    // VR must pass four other servers' views before the first one's turn.
+                    let again = if profile.aim_lead { 2_500_000 } else { 900_000 };
                     for (groups, min_us, max_us) in [
                         (vec![vec![l, a], vec![c, d, e]], 300_000, 900_000),
                         (vec![vec![c], vec![l, a], vec![d, e]], 50_000, 300_000),
-                        (vec![vec![l, c, d], vec![a, e]], 300_000, 900_000),
+                        (vec![vec![l, c, d], vec![a, e]], 300_000, again),
                         (vec![vec![l, c], vec![a, d, e]], 800_000, 2_000_000),
                     ] {
                         faults.push(TimedFault {
                             at_us: at,
                             fault: Fault::Partition { groups },
                         });
+                        if profile.aim_lead && max_us == again {
+                            faults.push(TimedFault {
+                                at_us: at + 1,
+                                fault: Fault::PartitionOnLead {
+                                    node: l,
+                                    groups: vec![vec![l, c], vec![a, d, e]],
+                                },
+                            });
+                        }
                         at += rng.range(min_us, max_us);
                     }
                     faults.push(TimedFault {
@@ -988,6 +1008,8 @@ pub struct FaultProfile {
     pub echo_ppm: u32,
     /// Partitions and crashes in the order that old answers need to do harm (`Kind::Gauntlet`).
     pub gauntlet: bool,
+    /// The gauntlet cuts the network the moment the first leader leads again.
+    pub aim_lead: bool,
     /// One-way link faults: a node that cannot hear, or cannot be heard.
     pub one_way: bool,
     /// VR primaries step aside when no majority answers them.
@@ -1038,6 +1060,7 @@ impl Default for FaultProfile {
             late_ppm: 0,
             echo_ppm: 0,
             gauntlet: false,
+            aim_lead: false,
             one_way: false,
             settle_deaf_leader: false,
             vr_check_quorum: false,
@@ -1244,6 +1267,14 @@ impl FaultProfile {
                 p.gap_max_us = 400_000;
                 p.echo_ppm = 300_000;
                 p.gauntlet = true;
+            }
+            // The same, with the cut made the moment the first leader leads again.
+            "echo_lead" => {
+                p.gap_min_us = 100_000;
+                p.gap_max_us = 400_000;
+                p.echo_ppm = 300_000;
+                p.gauntlet = true;
+                p.aim_lead = true;
             }
             // Leaders hand over, restart and come back, while some old messages are held.
             "leads_twice" => {
