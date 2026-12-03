@@ -1,0 +1,259 @@
+{
+ "protocol": "vr",
+ "seeds": 1,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "sends its log one vote short",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "new primary need not be in the quorum",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "lowest commit in the view change",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "mixes view changes",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "mixes view-change votes",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "prepares from anyone",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "counts acks of other views",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "believes the primary's commit point",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "ignores the nonce",
+   "five": {
+    "states": 646,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "no resend",
+   "five": {
+    "states": 90,
+    "complete": true
+   },
+   "dups": {
+    "states": 199251,
+    "complete": true
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  }
+ ]
+}

@@ -269,6 +269,10 @@ rule: keep going; never stop at "done" while an improvement can be named.
   (twelve gaps, 0 in 760,000, 30 profiles; sweep at c909c91, 38 sets).
 - v33: scripts/check-cost.py in ci: work done and events against docs/results/cost-baseline.json
   (bless it after a change that is meant to alter them). Notices all three costly mistakes.
+- v34: deep model check of the missed mistakes (mutants.yml input `deep`). Nothing found, but the known
+  real gaps were not found either, so it is no evidence (five servers: 10 states in Raft). Of the nine
+  still called harmless, Paxos "promises any ballot" adds 5% to 13% leader changes and Raft "grants votes
+  for old terms" costs up to 1% of the work.
   In flight: mutants missed-only at 100,000, run 47024188856. Next: README table columns old_entries and
   leftovers.
 

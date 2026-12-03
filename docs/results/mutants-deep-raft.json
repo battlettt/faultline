@@ -1,0 +1,167 @@
+{
+ "protocol": "raft",
+ "seeds": 1,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "five": {
+    "states": 10,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "grants votes for old terms",
+   "five": {
+    "states": 10,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "believes the leader's commit point",
+   "five": {
+    "states": 10,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "acks its whole log",
+   "five": {
+    "states": 10,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "counts acks of other terms",
+   "five": {
+    "states": 10,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "matched may go back",
+   "five": {
+    "states": 10,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "commits entries of old terms",
+   "five": {
+    "states": 10,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  }
+ ]
+}

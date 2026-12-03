@@ -751,6 +751,11 @@ it with the correct code:
 These three lose no data, but they are real faults, and each has a test now. The other nine changed the
 work finished by 3% at most. The numbers are in `docs/results/mutants-cost-*.json`.
 
+I also model-checked all the missed mistakes again, with five servers, repeated messages, more terms and
+more crashes. That search found nothing in the nine, but it found nothing in the known real gaps
+either, so it clears nobody. With five servers it ran out of allowed messages almost at once: Raft
+reached only 10 states.
+
 CI now checks cost too. It runs 1,000 seeds for each of seven setups, which takes about 3 seconds, and
 fails if less than 98% of the usual work gets done or if there are over 5% more events. It notices all
 three of these mistakes.

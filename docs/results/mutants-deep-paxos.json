@@ -1,0 +1,144 @@
+{
+ "protocol": "paxos",
+ "seeds": 1,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "five": {
+    "states": 13208,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "promises any ballot",
+   "five": {
+    "states": 13208,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "counts acks of other ballots",
+   "five": {
+    "states": 13208,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "keeps old ballots on merge",
+   "five": {
+    "states": 13208,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "leader ignores Nacks",
+   "five": {
+    "states": 13208,
+    "complete": true
+   },
+   "dups": {
+    "states": 2000001,
+    "complete": false
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  },
+  {
+   "mutant": "no resend",
+   "five": {
+    "states": 1651,
+    "complete": true
+   },
+   "dups": {
+    "states": 1250915,
+    "complete": true
+   },
+   "terms": {
+    "states": 2000001,
+    "complete": false
+   },
+   "crashes": {
+    "states": 2000001,
+    "complete": false
+   },
+   "stuck": {
+    "states": 300001,
+    "complete": false
+   }
+  }
+ ]
+}

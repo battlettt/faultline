@@ -12,8 +12,17 @@ SEEDS = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
 OUT = sys.argv[3] if len(sys.argv) > 3 else None
 # Only the mistakes that FILE (an earlier result) shows no check caught, on the churn profile.
 MISSED = sys.argv[4] if len(sys.argv) > 4 else None
-# With a fifth argument: measure what those mistakes cost instead of looking for failures.
-COST = len(sys.argv) > 5
+# A fifth argument: "cost" measures what those mistakes cost; "deep" model-checks them with five
+# servers, repeated messages, more terms, and a probe for clusters that can no longer progress.
+MODE = sys.argv[5] if len(sys.argv) > 5 else None
+COST, DEEP = MODE == "cost", MODE == "deep"
+DEEP_MC = {
+    "five": "--nodes 5 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4",
+    "dups": "--max-term 2 --proposals 2 --crashes 0 --drops 0 --dups 2 --max-msgs 4",
+    "terms": "--max-term 6 --proposals 1 --crashes 0 --drops 255 --dups 0 --max-msgs 3",
+    "crashes": "--max-term 2 --proposals 1 --crashes 2 --drops 0 --dups 1 --max-msgs 4",
+    "stuck": "--max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --progress 200 --max-states 300000",
+}
 ROOT = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
 FILE = f"crates/faultline/src/{PROTO}/mod.rs"
 PAXOS = [
@@ -141,6 +150,20 @@ def mc(d):
         if v: return f'{v["kind"]}, {len(v["trace"])} steps'
     return None
 
+def deep(d):
+    out = {}
+    for k, c in DEEP_MC.items():
+        f = os.path.join(d, "mc-out.json")
+        if os.path.exists(f): os.remove(f)
+        limit = [] if "--max-states" in c else ["--max-states", "2000000"]
+        r = sh(["./target/release/faultline", "mc", "--protocol", PROTO, "--bug", "none", "--out", f] + c.split() + limit, d, 1500)
+        if r is None: out[k] = "timeout"; continue
+        if not os.path.exists(f): out[k] = "panic " + r.stderr[-200:]; continue
+        rep = json.load(open(f))[0]["report"]
+        v = rep["violation"]
+        out[k] = f'{v["kind"]}, {len(v["trace"])} steps' if v else {x: rep[x] for x in ("states", "complete") if x in rep}
+    return out
+
 if MISSED:
     old = {r["mutant"]: r for r in json.load(open(MISSED))["rows"]}
     M = [x for x in M if not any(old[x[0]].get(k) for k in ("sweep", "liveness", "mc"))]
@@ -158,6 +181,10 @@ try:
         r = sh(["cargo", "build", "--release", "-q", "-p", "faultline-cli"], d)
         if r is None or r.returncode:
             rows.append(dict(mutant=name, build="failed")); print(name, "| does not build", flush=True); continue
+        if DEEP:
+            row = deep(d)
+            rows.append(dict(mutant=name, **row))
+            print(name, "|", json.dumps(row), flush=True); continue
         if COST:
             ps = ["mixed", "churn", "liveness", "liveness_one_way"] + (["old_entries"] if PROTO == "raft" else [])
             row = {p: sweep(d, p) for p in ps}
