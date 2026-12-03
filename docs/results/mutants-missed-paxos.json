@@ -1,6 +1,6 @@
 {
  "protocol": "paxos",
- "seeds": 100000,
+ "seeds": 20000,
  "rows": [
   {
    "mutant": "unchanged",
@@ -9,7 +9,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "promises any ballot",
@@ -18,7 +19,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "counts acks of other ballots",
@@ -27,16 +29,18 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 89
+   "echo_lead": 20,
+   "old_entries": 0
   },
   {
    "mutant": "keeps old ballots on merge",
-   "sweep": 97,
-   "churn": 229,
-   "late": 211,
-   "leads_twice": 409,
-   "echo": 19,
-   "echo_lead": 44
+   "sweep": 20,
+   "churn": 51,
+   "late": 46,
+   "leads_twice": 68,
+   "echo": 7,
+   "echo_lead": 9,
+   "old_entries": 120
   },
   {
    "mutant": "leader ignores Nacks",
@@ -45,7 +49,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   },
   {
    "mutant": "no resend",
@@ -54,7 +59,8 @@
    "late": 0,
    "leads_twice": 0,
    "echo": 0,
-   "echo_lead": 0
+   "echo_lead": 0,
+   "old_entries": 0
   }
  ]
 }
