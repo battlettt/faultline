@@ -8,7 +8,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "grants votes for old terms",
@@ -16,7 +17,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "believes the leader's commit point",
@@ -24,7 +26,8 @@
    "churn": 1,
    "late": 6,
    "leads_twice": 80,
-   "echo": 135
+   "echo": 135,
+   "echo_lead": 110
   },
   {
    "mutant": "acks its whole log",
@@ -32,7 +35,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 1,
-   "echo": 2
+   "echo": 2,
+   "echo_lead": 1
   },
   {
    "mutant": "counts acks of other terms",
@@ -40,7 +44,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 19,
-   "echo": 248
+   "echo": 248,
+   "echo_lead": 219
   },
   {
    "mutant": "matched may go back",
@@ -48,7 +53,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "commits entries of old terms",
@@ -56,7 +62,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 1,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   }
  ]
 }
