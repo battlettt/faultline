@@ -37,7 +37,7 @@ jobs:
       - name: correct build survives 2,000 seeds
         run: |
           cargo build --release -q -p faultline-cli
-          for p in mixed membership joint lease txn vr paxos prevote liveness liveness_one_way joint_liveness transfer lease_transfer follower_reads leader_restart learners corruption sessions clock_steps snapshot_parts one_way combined combined_lease leads_twice echo echo_lead old_entries; do
+          for p in mixed membership joint lease txn vr paxos prevote liveness liveness_one_way joint_liveness transfer lease_transfer follower_reads leader_restart learners corruption sessions clock_steps snapshot_parts one_way combined combined_lease leads_twice echo echo_lead old_entries leftovers; do
             ./target/release/faultline sweep --seeds 0..2000 --profile $p --out sweep-$p.json
             python3 -c "import json,sys; s=json.load(open('sweep-$p.json'))[0]; sys.exit(1 if s['failed'] or s['unknown'] else 0)"
           done

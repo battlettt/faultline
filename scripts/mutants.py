@@ -157,8 +157,9 @@ try:
             x, c, t = sweep(d, "mixed"), sweep(d, "churn"), sweep(d, "late")
             w, e = sweep(d, "leads_twice"), sweep(d, "echo")
             a, o = sweep(d, "echo_lead"), sweep(d, "old_entries")
-            rows.append(dict(mutant=name, sweep=x, churn=c, late=t, leads_twice=w, echo=e, echo_lead=a, old_entries=o))
-            print(f"{name} | sweep {x} | churn {c} | late {t} | twice {w} | echo {e} | lead {a} | old {o}", flush=True); continue
+            g = sweep(d, "leftovers")
+            rows.append(dict(mutant=name, sweep=x, churn=c, late=t, leads_twice=w, echo=e, echo_lead=a, old_entries=o, leftovers=g))
+            print(f"{name} | sweep {x} | churn {c} | late {t} | twice {w} | echo {e} | lead {a} | old {o} | leftovers {g}", flush=True); continue
         s, l, m = sweep(d, "mixed"), sweep(d, "liveness"), mc(d)
         rows.append(dict(mutant=name, sweep=s, liveness=l, mc=m))
         print(f"{name} | sweep {s} | liveness {l} | mc {m}", flush=True)

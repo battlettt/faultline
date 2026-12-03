@@ -1376,6 +1376,14 @@ impl FaultProfile {
                 p.gauntlet = true;
                 p.aim_lead = true;
             }
+            // One entry at a time, and second copies of old messages, which make a new leader start
+            // again from its snapshot while a follower still holds leftovers.
+            "leftovers" => {
+                p.gap_min_us = 100_000;
+                p.gap_max_us = 400_000;
+                p.echo_ppm = 600_000;
+                p.append_max = 1;
+            }
             // Leaders send one entry at a time, and the cuts follow Figure 8 of the Raft paper.
             "old_entries" => {
                 p.gap_min_us = 100_000;

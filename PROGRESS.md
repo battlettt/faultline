@@ -256,9 +256,14 @@ rule: keep going; never stop at "done" while an improvement can be named.
 - v30: profile `old_entries` (`Scenario::append_max` 1, and the cuts of Figure 8). At 20,000 seeds it
   catches "Raft commits an old entry too early" 63 times, and "matched may go back" hangs (a resend
   storm, so not harmless; test added and seen to fail on the mistake). Real gaps are now ten.
-  Running on main: mutants missed-only at 100,000 and the sweep with 37 sets. Then: the README table
-  (add the old_entries column), totals, card. Next, v31: "claims to hold leftover entries" (1 or 2 in
-  100,000).
+  Sweep at 0416321: 34 of 34, correct 0 / 740,000 (37 sets, 29 profiles). In the README and on the card.
+- v31: profile `leftovers` (echo at 600,000 ppm and one entry per message). Seed 4892 of `echo` showed
+  the path to "claims to hold leftover entries": an old message makes a new leader start again from its
+  snapshot, and it resends in batches to a follower that still holds leftovers. At 20,000 seeds the
+  profile catches it 7 times (echo: 1) and "applies leftover entries" 391 times. Correct code 0.
+  In flight: mutants missed-only at 100,000 and the sweep with 38 sets, both on main at this commit.
+  Next: fill the README table (columns old_entries and leftovers), totals, card. Then v32: check the
+  eleven "harmless" mistakes again under one entry per message, since one of them was not harmless.
 
 ## Notes
 
