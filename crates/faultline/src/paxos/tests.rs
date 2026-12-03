@@ -315,3 +315,22 @@ fn a_paxos_leader_records_merged_values_in_its_own_ballot() {
     win(&mut n, 2, 5_000_000, &[1]);
     assert_eq!(n[2].slot(1).entry.digest(), chosen, "a chosen value stays");
 }
+
+/// A value lost on the way goes out again with the next heartbeat. Without that nothing breaks,
+/// but the value waits for the next write or the next leader.
+#[test]
+fn a_paxos_leader_sends_a_lost_value_again() {
+    let mut n = three(false);
+    let now = elect(&mut n);
+    put(&mut n, 1, now, 1);
+    sent(&mut n[1], &[]);
+    let later = now + n[1].cfg.heartbeat_us;
+    n[1].tick(later);
+    let again = sent(&mut n[1], &[0]);
+    assert!(
+        again
+            .iter()
+            .any(|e| matches!(&e.msg, Msg::Accept { entries, .. } if !entries.is_empty())),
+        "the first copy was lost"
+    );
+}

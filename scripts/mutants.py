@@ -12,6 +12,8 @@ SEEDS = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
 OUT = sys.argv[3] if len(sys.argv) > 3 else None
 # Only the mistakes that FILE (an earlier result) shows no check caught, on the churn profile.
 MISSED = sys.argv[4] if len(sys.argv) > 4 else None
+# With a fifth argument: measure what those mistakes cost instead of looking for failures.
+COST = len(sys.argv) > 5
 ROOT = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
 FILE = f"crates/faultline/src/{PROTO}/mod.rs"
 PAXOS = [
@@ -123,6 +125,9 @@ def sweep(d, profile):
     if r is None: return "hang"
     if r.returncode not in (0, 1) or "[" not in r.stdout: return "panic"
     j = json.loads(r.stdout[r.stdout.index("[\n"):])[0]
+    if COST:
+        keep = ("failed", "unknown", "ops", "ops_completed", "events", "leaders_elected")
+        return {k: j[k] for k in keep}
     return j["failed"]
 
 def mc(d):
@@ -153,6 +158,11 @@ try:
         r = sh(["cargo", "build", "--release", "-q", "-p", "faultline-cli"], d)
         if r is None or r.returncode:
             rows.append(dict(mutant=name, build="failed")); print(name, "| does not build", flush=True); continue
+        if COST:
+            ps = ["mixed", "churn", "liveness", "liveness_one_way"] + (["old_entries"] if PROTO == "raft" else [])
+            row = {p: sweep(d, p) for p in ps}
+            rows.append(dict(mutant=name, **row))
+            print(name, "|", json.dumps(row), flush=True); continue
         if MISSED:
             x, c, t = sweep(d, "mixed"), sweep(d, "churn"), sweep(d, "late")
             w, e = sweep(d, "leads_twice"), sweep(d, "echo")

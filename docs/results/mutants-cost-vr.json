@@ -1,0 +1,391 @@
+{
+ "protocol": "vr",
+ "seeds": 5000,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 691619,
+    "ops_completed": 626002,
+    "events": 33774271,
+    "leaders_elected": 16331
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249709,
+    "ops_completed": 147974,
+    "events": 19792265,
+    "leaders_elected": 5704
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 3033756,
+    "ops_completed": 3013465,
+    "events": 63649255,
+    "leaders_elected": 27064
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2761091,
+    "ops_completed": 2740713,
+    "events": 67314509,
+    "leaders_elected": 88120
+   }
+  },
+  {
+   "mutant": "sends its log one vote short",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 700188,
+    "ops_completed": 635097,
+    "events": 33844059,
+    "leaders_elected": 16583
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249900,
+    "ops_completed": 148282,
+    "events": 19795387,
+    "leaders_elected": 5910
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 3054999,
+    "ops_completed": 3036120,
+    "events": 63757433,
+    "leaders_elected": 27521
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2790419,
+    "ops_completed": 2771624,
+    "events": 67133934,
+    "leaders_elected": 89936
+   }
+  },
+  {
+   "mutant": "new primary need not be in the quorum",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 691917,
+    "ops_completed": 626326,
+    "events": 33775146,
+    "leaders_elected": 16339
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249710,
+    "ops_completed": 147976,
+    "events": 19792233,
+    "leaders_elected": 5706
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 3032594,
+    "ops_completed": 3012227,
+    "events": 63652746,
+    "leaders_elected": 27073
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2762657,
+    "ops_completed": 2742299,
+    "events": 67318997,
+    "leaders_elected": 88147
+   }
+  },
+  {
+   "mutant": "lowest commit in the view change",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 692159,
+    "ops_completed": 626595,
+    "events": 33780487,
+    "leaders_elected": 16339
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249709,
+    "ops_completed": 147974,
+    "events": 19792270,
+    "leaders_elected": 5704
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 3033836,
+    "ops_completed": 3013536,
+    "events": 63647543,
+    "leaders_elected": 27055
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2761654,
+    "ops_completed": 2741161,
+    "events": 67313149,
+    "leaders_elected": 88102
+   }
+  },
+  {
+   "mutant": "mixes view changes",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 691570,
+    "ops_completed": 625952,
+    "events": 33774454,
+    "leaders_elected": 16331
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249709,
+    "ops_completed": 147974,
+    "events": 19792265,
+    "leaders_elected": 5704
+   },
+   "liveness": {
+    "failed": 1,
+    "unknown": 0,
+    "ops": 3033172,
+    "ops_completed": 3012870,
+    "events": 63636555,
+    "leaders_elected": 27065
+   },
+   "liveness_one_way": {
+    "failed": 1,
+    "unknown": 0,
+    "ops": 2761303,
+    "ops_completed": 2740934,
+    "events": 67300185,
+    "leaders_elected": 88106
+   }
+  },
+  {
+   "mutant": "mixes view-change votes",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 696120,
+    "ops_completed": 630946,
+    "events": 33791995,
+    "leaders_elected": 16518
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249789,
+    "ops_completed": 148116,
+    "events": 19790920,
+    "leaders_elected": 5781
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 3049285,
+    "ops_completed": 3030143,
+    "events": 63724540,
+    "leaders_elected": 27301
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2782161,
+    "ops_completed": 2762973,
+    "events": 67230436,
+    "leaders_elected": 89174
+   }
+  },
+  {
+   "mutant": "prepares from anyone",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 691619,
+    "ops_completed": 626002,
+    "events": 33774271,
+    "leaders_elected": 16331
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249709,
+    "ops_completed": 147974,
+    "events": 19792265,
+    "leaders_elected": 5704
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 3033756,
+    "ops_completed": 3013465,
+    "events": 63649255,
+    "leaders_elected": 27064
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2761091,
+    "ops_completed": 2740713,
+    "events": 67314509,
+    "leaders_elected": 88120
+   }
+  },
+  {
+   "mutant": "counts acks of other views",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 691619,
+    "ops_completed": 626002,
+    "events": 33774271,
+    "leaders_elected": 16331
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249709,
+    "ops_completed": 147974,
+    "events": 19792265,
+    "leaders_elected": 5704
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 3033756,
+    "ops_completed": 3013465,
+    "events": 63649255,
+    "leaders_elected": 27064
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2761091,
+    "ops_completed": 2740713,
+    "events": 67314509,
+    "leaders_elected": 88120
+   }
+  },
+  {
+   "mutant": "believes the primary's commit point",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 691619,
+    "ops_completed": 626002,
+    "events": 33774271,
+    "leaders_elected": 16331
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249709,
+    "ops_completed": 147974,
+    "events": 19792265,
+    "leaders_elected": 5704
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 3033757,
+    "ops_completed": 3013463,
+    "events": 63649214,
+    "leaders_elected": 27064
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2761144,
+    "ops_completed": 2740767,
+    "events": 67315092,
+    "leaders_elected": 88121
+   }
+  },
+  {
+   "mutant": "ignores the nonce",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 691618,
+    "ops_completed": 626001,
+    "events": 33774148,
+    "leaders_elected": 16330
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 249709,
+    "ops_completed": 147974,
+    "events": 19792732,
+    "leaders_elected": 5704
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 3033756,
+    "ops_completed": 3013465,
+    "events": 63649255,
+    "leaders_elected": 27064
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2761091,
+    "ops_completed": 2740713,
+    "events": 67314509,
+    "leaders_elected": 88120
+   }
+  },
+  {
+   "mutant": "no resend",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 672318,
+    "ops_completed": 606163,
+    "events": 30823062,
+    "leaders_elected": 17018
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 246538,
+    "ops_completed": 144249,
+    "events": 19180071,
+    "leaders_elected": 5758
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2942538,
+    "ops_completed": 2920354,
+    "events": 51062376,
+    "leaders_elected": 29134
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2675397,
+    "ops_completed": 2653212,
+    "events": 56603365,
+    "leaders_elected": 90038
+   }
+  }
+ ]
+}

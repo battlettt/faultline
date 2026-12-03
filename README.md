@@ -733,17 +733,25 @@ stalls, and the model checker.
 
 | Protocol | Mistakes made | Caught | Missed, looks harmless | Missed, real gap |
 |---|---|---|---|---|
-| Multi-Paxos | 25 | 20 | 3 | 2 |
+| Multi-Paxos | 25 | 20 | 2 | 3 |
 | Raft | 22 | 16 | 1 | 5 |
-| VR | 22 | 12 | 7 | 3 |
+| VR | 22 | 12 | 6 | 4 |
 
-Two of the Paxos catches were crashes. The "harmless" calls are my reasoning, not a proof. One was
-wrong: I had called a Raft mistake harmless, and later it turned out to flood the network. With it,
-a late reply makes the leader send old entries again, and each resend brings another reply. With one
-entry per message, 20,000 runs did not finish in ten minutes. No data is lost, but the cluster would
-drown in messages. It has a test now.
+Two of the Paxos catches were crashes. The "harmless" calls are my reasoning, not a proof, and three of
+them were wrong. My checks looked for wrong data and for a cluster that stops, but not for one that
+is slow or wasteful. So I ran each missed mistake again, 5,000 times per kind of fault, and compared
+it with the correct code:
 
-Nine of the ten real gaps could lose or corrupt data. They share a few causes:
+| Mistake | What it costs |
+|---|---|
+| Raft: a late reply moves a follower back | 1.5 times the events in normal runs, 21.6 times with one entry per message |
+| Paxos: lost messages are not sent again | 14% less work finished when faults come fast, 2% to 3% less otherwise |
+| VR: lost messages are not sent again | about 3% less work finished |
+
+These three lose no data, but they are real faults, and each has a test now. The other nine changed the
+work finished by 3% at most. The numbers are in `docs/results/mutants-cost-*.json`.
+
+Nine of the twelve real gaps could lose or corrupt data. They share a few causes:
 
 - **A server leads, loses the lead, and leads again** (all three protocols). It must ignore replies
   left over from its first time. Harm needs five servers in two cases, and the model checker uses

@@ -336,3 +336,35 @@ fn recovery_ignores_answers_to_an_earlier_restart() {
     tell(&mut r, 2, answer(nonce, None));
     assert_eq!(r.status, Status::Normal);
 }
+
+/// An operation lost on the way goes out again with the next heartbeat. Without that nothing
+/// breaks, but the operation waits for the next write or the next view.
+#[test]
+fn a_primary_sends_a_lost_operation_again() {
+    let mut r = alone(3);
+    assert_eq!(r.role(), Role::Leader);
+    r.handle_client(
+        1_000,
+        ClientRequest {
+            client: 1,
+            seq: 1,
+            op: Op::Put {
+                key: "k".into(),
+                value: "v".into(),
+            },
+        },
+    );
+    r.take_outbox();
+    let later = 1_000 + r.cfg.heartbeat_us;
+    r.tick(later);
+    let again = r.take_outbox().into_iter().any(|o| {
+        matches!(
+            o,
+            Output::Send(Envelope {
+                msg: Msg::Prepare { entries, .. },
+                ..
+            }) if !entries.is_empty()
+        )
+    });
+    assert!(again, "the first copy was lost");
+}

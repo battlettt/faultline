@@ -11,6 +11,10 @@ on:
         description: only the mistakes no check caught, with the churn profile
         type: boolean
         default: false
+      cost:
+        description: what those mistakes cost (work done, events, leader changes)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,7 +33,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: |
           P=${{ matrix.protocol }}; R=docs/results/mutants
-          if [ "${{ inputs.missed_only }}" = true ]; then
+          if [ "${{ inputs.cost }}" = true ]; then
+            python3 scripts/mutants.py $P ${{ inputs.seeds }} $R-cost-$P.json $R-$P.json cost
+          elif [ "${{ inputs.missed_only }}" = true ]; then
             python3 scripts/mutants.py $P ${{ inputs.seeds }} $R-missed-$P.json $R-$P.json
           else
             python3 scripts/mutants.py $P ${{ inputs.seeds }} $R-$P.json

@@ -1,0 +1,216 @@
+{
+ "protocol": "paxos",
+ "seeds": 5000,
+ "rows": [
+  {
+   "mutant": "unchanged",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 1215525,
+    "ops_completed": 1203328,
+    "events": 32697366,
+    "leaders_elected": 39132
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 297578,
+    "ops_completed": 239907,
+    "events": 18970917,
+    "leaders_elected": 53203
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2909997,
+    "ops_completed": 2898252,
+    "events": 63737812,
+    "leaders_elected": 40575
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2830078,
+    "ops_completed": 2816955,
+    "events": 64460697,
+    "leaders_elected": 51449
+   }
+  },
+  {
+   "mutant": "promises any ballot",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 1215501,
+    "ops_completed": 1203371,
+    "events": 32704151,
+    "leaders_elected": 41165
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 297271,
+    "ops_completed": 239577,
+    "events": 19004303,
+    "leaders_elected": 59997
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2909764,
+    "ops_completed": 2898065,
+    "events": 63743531,
+    "leaders_elected": 42703
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2824175,
+    "ops_completed": 2810624,
+    "events": 64417664,
+    "leaders_elected": 55836
+   }
+  },
+  {
+   "mutant": "counts acks of other ballots",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 1215559,
+    "ops_completed": 1203365,
+    "events": 32698210,
+    "leaders_elected": 39131
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 297587,
+    "ops_completed": 239920,
+    "events": 18971083,
+    "leaders_elected": 53202
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2910007,
+    "ops_completed": 2898266,
+    "events": 63738913,
+    "leaders_elected": 40574
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2830078,
+    "ops_completed": 2816955,
+    "events": 64460697,
+    "leaders_elected": 51449
+   }
+  },
+  {
+   "mutant": "keeps old ballots on merge",
+   "mixed": {
+    "failed": 6,
+    "unknown": 0,
+    "ops": 1214754,
+    "ops_completed": 1202548,
+    "events": 32680901,
+    "leaders_elected": 39115
+   },
+   "churn": {
+    "failed": 9,
+    "unknown": 0,
+    "ops": 297369,
+    "ops_completed": 239720,
+    "events": 18958677,
+    "leaders_elected": 53168
+   },
+   "liveness": {
+    "failed": 6,
+    "unknown": 0,
+    "ops": 2906916,
+    "ops_completed": 2895164,
+    "events": 63680310,
+    "leaders_elected": 40558
+   },
+   "liveness_one_way": {
+    "failed": 9,
+    "unknown": 0,
+    "ops": 2826377,
+    "ops_completed": 2813241,
+    "events": 64389209,
+    "leaders_elected": 51414
+   }
+  },
+  {
+   "mutant": "leader ignores Nacks",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 1237436,
+    "ops_completed": 1225560,
+    "events": 32489215,
+    "leaders_elected": 38722
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 302293,
+    "ops_completed": 245877,
+    "events": 18914022,
+    "leaders_elected": 54120
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2933569,
+    "ops_completed": 2922009,
+    "events": 63524911,
+    "leaders_elected": 40175
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2837584,
+    "ops_completed": 2824763,
+    "events": 63267956,
+    "leaders_elected": 43877
+   }
+  },
+  {
+   "mutant": "no resend",
+   "mixed": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 1177841,
+    "ops_completed": 1164679,
+    "events": 27319525,
+    "leaders_elected": 40805
+   },
+   "churn": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 269990,
+    "ops_completed": 206901,
+    "events": 17471531,
+    "leaders_elected": 55333
+   },
+   "liveness": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2843972,
+    "ops_completed": 2831173,
+    "events": 52044482,
+    "leaders_elected": 42306
+   },
+   "liveness_one_way": {
+    "failed": 0,
+    "unknown": 0,
+    "ops": 2782123,
+    "ops_completed": 2768151,
+    "events": 54235963,
+    "leaders_elected": 52596
+   }
+  }
+ ]
+}

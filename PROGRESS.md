@@ -262,8 +262,10 @@ rule: keep going; never stop at "done" while an improvement can be named.
   snapshot, and it resends in batches to a follower that still holds leftovers. At 20,000 seeds the
   profile catches it 7 times (echo: 1) and "applies leftover entries" 391 times. Correct code 0.
   In flight: mutants missed-only at 100,000 and the sweep with 38 sets, both on main at this commit.
-  Next: fill the README table (columns old_entries and leftovers), totals, card. Then v32: check the
-  eleven "harmless" mistakes again under one entry per message, since one of them was not harmless.
+  Next: fill the README table (columns old_entries and leftovers), totals, card.
+- v32: the cost of the eleven "harmless" mistakes (mutants.yml input `cost`). "No resend" is not
+  harmless: Paxos finishes 14% less work under churn, VR about 3% less. Tests for both, seen to fail on the
+  mistake. Real gaps are now twelve, nine look harmless. Card still says ten: update it with the totals.
 
 ## Notes
 
