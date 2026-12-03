@@ -273,6 +273,10 @@ rule: keep going; never stop at "done" while an improvement can be named.
   real gaps were not found either, so it is no evidence (five servers: 10 states in Raft). Of the nine
   still called harmless, Paxos "promises any ballot" adds 5% to 13% leader changes and Raft "grants votes
   for old terms" costs up to 1% of the work.
+- v35 (branch check): `faultline check FILE` judges a history recorded from any system: Jepsen EDN, JSON
+  lines or log lines; registers with read, write and cas, and list-append transactions. Validated against
+  Porcupine's 102 etcd histories with published answers (scripts/check-porcupine.py, in ci). Then: paste a
+  history into the lab.
   In flight: mutants missed-only at 100,000, run 47024188856. Next: README table columns old_entries and
   leftovers.
 

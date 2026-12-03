@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, check]
   pull_request:
 
 jobs:
@@ -34,6 +34,13 @@ jobs:
           cargo build --release -q --target wasm32-unknown-unknown -p faultline-wasm
           cp target/wasm32-unknown-unknown/release/faultline_wasm.wasm web/faultline.wasm
           node scripts/url-roundtrip.mjs
+      - name: the checker agrees with Porcupine on its etcd histories
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release -q -p faultline-cli
+          git clone -q --depth 1 https://github.com/anishathalye/porcupine "$RUNNER_TEMP/porcupine"
+          git -C "$RUNNER_TEMP/porcupine" log -1 --format=%H
+          python3 scripts/check-porcupine.py "$RUNNER_TEMP/porcupine"
       - name: the correct build does not waste work or messages
         run: |
           cargo build --release -q -p faultline-cli

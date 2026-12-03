@@ -7,6 +7,8 @@ pub enum OpKind {
     Get,
     Put,
     Append,
+    /// Writes `value` if the key holds `output`. Only imported histories have these.
+    Cas,
 }
 
 /// One client operation as the client saw it: when it was invoked, when (if ever) it returned,
@@ -17,10 +19,10 @@ pub struct HOp {
     pub client: u32,
     pub key: String,
     pub kind: OpKind,
-    /// Written value for `Put` and `Append`.
+    /// Written value for `Put`, `Append` and `Cas`.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub value: Option<String>,
-    /// Value a `Get` returned (`Some(None)` means the key was absent).
+    /// Value a `Get` returned, or the one a `Cas` replaced (`Some(None)`: the key was absent).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub output: Option<Option<String>>,
     pub call: u64,

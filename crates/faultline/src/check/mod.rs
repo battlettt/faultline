@@ -2,6 +2,7 @@
 
 pub mod elle;
 pub mod history;
+pub mod import;
 pub mod invariants;
 pub mod lin;
 

@@ -31,6 +31,8 @@ USAGE:
                    [--corruptions K]   (a crashed server's disk may damage one synced log entry, K times)
                    [--snapshot-parts P]   (snapshots go in P parts, one per ack)
                    [--threads N]   (workers; default every core; the result does not depend on N)
+  faultline check  FILE [--keyed] [--initial V] [--budget N]   (judge a history from any system: Jepsen EDN,
+                   JSON or log lines; exit code 0 correct, 1 wrong, 2 undecided or unreadable)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
 PROFILES: mixed (default), membership, joint, lease, txn, vr, paxos, prevote, liveness, liveness_prevote, liveness_one_way, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, corruption, sessions, clock_steps, snapshot_parts, one_way, combined, combined_lease, churn, late, leads_twice, echo, echo_lead, old_entries, leftovers, calm, out_of_model
@@ -95,7 +97,71 @@ fn main() {
         Some("fingerprints") => cmd_fingerprints(&args),
         Some("hunt") => cmd_hunt(&args),
         Some("mc") => cmd_mc(&args),
+        Some("check") => cmd_check(&args),
         _ => println!("{USAGE}"),
+    }
+}
+
+/// Judge a history recorded from any system (see `check::import` for the formats).
+fn cmd_check(args: &[String]) {
+    use faultline::check::{elle, import, lin};
+    let fail = |m: String| -> ! {
+        eprintln!("{m}");
+        std::process::exit(2)
+    };
+    let Some(file) = args.get(1) else {
+        fail("faultline check FILE".into())
+    };
+    let text = std::fs::read_to_string(file).unwrap_or_else(|e| fail(format!("{file}: {e}")));
+    let keyed = args.iter().any(|a| a == "--keyed");
+    let initial = arg(args, "--initial");
+    let budget = arg(args, "--budget").map_or(100_000_000, |b| {
+        b.parse().unwrap_or_else(|_| fail("--budget N".into()))
+    });
+    let h = import::parse(&text, keyed, initial.as_deref())
+        .unwrap_or_else(|e| fail(format!("{file}: {e}")));
+    let at = |id: u32| format!("line {}", h.lines[id as usize]);
+    if !h.history.txns.is_empty() {
+        let r = elle::check(&h.history);
+        println!("{} transactions, {} dependencies", r.txns, r.edges);
+        if r.ok() {
+            println!("strictly serializable: no anomaly found");
+            return;
+        }
+        for a in &r.anomalies {
+            println!(
+                "{} ({} found): {}",
+                a.kind.name(),
+                r.counts[&a.kind],
+                a.detail
+            );
+            for (t, e) in &a.cycle {
+                println!("  T{t} ({}) {e:?}", at(*t));
+            }
+        }
+        std::process::exit(1);
+    }
+    let r = lin::check(&h.history, budget);
+    println!(
+        "{} operations on {} keys, {} known to have failed, {} search steps",
+        r.ops, r.keys, h.failed, r.steps
+    );
+    match r.result {
+        lin::LinResult::Ok => println!("linearizable"),
+        lin::LinResult::Unknown { key } => fail(format!(
+            "undecided: the search for {key} ran out of steps (--budget)"
+        )),
+        lin::LinResult::Violation(v) => {
+            println!("not linearizable: {}", v.key);
+            println!("the longest order that works ends with:");
+            let n = v.partial.len();
+            for (id, value) in v.partial.iter().skip(n.saturating_sub(5)) {
+                let value = value.as_deref().unwrap_or("nil");
+                println!("  {}: then the value is {value}", at(*id));
+            }
+            println!("nothing explains the call on {}", at(v.stuck));
+            std::process::exit(1);
+        }
     }
 }
 
