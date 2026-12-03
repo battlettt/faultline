@@ -29,7 +29,7 @@ jobs:
           SEEDS: ${{ inputs.seeds || '20000' }}
       - name: correct build
         run: |
-          for p in mixed membership joint lease txn vr paxos prevote liveness liveness_prevote liveness_one_way joint_liveness joint_liveness_prevote transfer lease_transfer follower_reads leader_restart learners corruption sessions clock_steps snapshot_parts one_way combined combined_lease leads_twice echo; do
+          for p in mixed membership joint lease txn vr paxos prevote liveness liveness_prevote liveness_one_way joint_liveness joint_liveness_prevote transfer lease_transfer follower_reads leader_restart learners corruption sessions clock_steps snapshot_parts one_way combined combined_lease leads_twice echo echo_lead; do
             ./target/release/faultline sweep --seeds 0..${SEEDS} --profile $p --out correct-$p.json
           done
           ./target/release/faultline sweep --seeds 0..${SEEDS} --profile liveness --protocol vr --out correct-liveness-vr.json
@@ -38,6 +38,8 @@ jobs:
           ./target/release/faultline sweep --seeds 0..${SEEDS} --profile transfer --protocol paxos --out correct-transfer-paxos.json
           ./target/release/faultline sweep --seeds 0..${SEEDS} --profile echo --protocol paxos --out correct-echo-paxos.json
           ./target/release/faultline sweep --seeds 0..${SEEDS} --profile echo --protocol vr --out correct-echo-vr.json
+          ./target/release/faultline sweep --seeds 0..${SEEDS} --profile echo_lead --protocol paxos --out correct-echo_lead-paxos.json
+          ./target/release/faultline sweep --seeds 0..${SEEDS} --profile echo_lead --protocol vr --out correct-echo_lead-vr.json
         env:
           SEEDS: ${{ inputs.seeds || '20000' }}
       - name: merge
@@ -45,7 +47,7 @@ jobs:
           python3 - <<'PY'
           import json, os, platform, datetime
           bugs = json.load(open("bugs.json"))
-          correct = [json.load(open(f"correct-{p}.json"))[0] for p in ("mixed", "membership", "joint", "lease", "txn", "vr", "paxos", "prevote", "liveness", "liveness_prevote", "liveness_one_way", "joint_liveness", "joint_liveness_prevote", "transfer", "lease_transfer", "follower_reads", "leader_restart", "learners", "corruption", "sessions", "clock_steps", "snapshot_parts", "one_way", "combined", "combined_lease", "leads_twice", "echo", "liveness-vr", "echo-vr", "echo-paxos", "liveness_one_way-vr", "liveness_one_way-paxos", "transfer-paxos")]
+          correct = [json.load(open(f"correct-{p}.json"))[0] for p in ("mixed", "membership", "joint", "lease", "txn", "vr", "paxos", "prevote", "liveness", "liveness_prevote", "liveness_one_way", "joint_liveness", "joint_liveness_prevote", "transfer", "lease_transfer", "follower_reads", "leader_restart", "learners", "corruption", "sessions", "clock_steps", "snapshot_parts", "one_way", "combined", "combined_lease", "leads_twice", "echo", "echo_lead", "liveness-vr", "echo-vr", "echo-paxos", "echo_lead-vr", "echo_lead-paxos", "liveness_one_way-vr", "liveness_one_way-paxos", "transfer-paxos")]
           out = {
               "commit": os.environ["GITHUB_SHA"],
               "date": datetime.datetime.utcnow().strftime("%Y-%m-%d"),
