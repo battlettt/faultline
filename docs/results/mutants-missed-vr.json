@@ -8,7 +8,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "sends its log one vote short",
@@ -16,7 +17,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "new primary need not be in the quorum",
@@ -24,7 +26,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "lowest commit in the view change",
@@ -32,7 +35,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "mixes view changes",
@@ -40,7 +44,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 2,
-   "echo": 40
+   "echo": 40,
+   "echo_lead": 36
   },
   {
    "mutant": "mixes view-change votes",
@@ -48,7 +53,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "prepares from anyone",
@@ -56,7 +62,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "counts acks of other views",
@@ -64,7 +71,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 3
+   "echo": 3,
+   "echo_lead": 820
   },
   {
    "mutant": "believes the primary's commit point",
@@ -72,7 +80,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   },
   {
    "mutant": "ignores the nonce",
@@ -80,7 +89,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 43
+   "echo": 43,
+   "echo_lead": 43
   },
   {
    "mutant": "no resend",
@@ -88,7 +98,8 @@
    "churn": 0,
    "late": 0,
    "leads_twice": 0,
-   "echo": 0
+   "echo": 0,
+   "echo_lead": 0
   }
  ]
 }
