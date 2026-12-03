@@ -241,6 +241,10 @@ rule: keep going; never stop at "done" while an improvement can be named.
 - v27: missed mistakes rerun at 100,000 seeds per profile: 6 of 9 real gaps caught at random. Still
   unseen: stale acks in Paxos and VR (need five servers), and VR's recovery nonce. Next: a fault
   aimed at VR that crashes a server twice while its first recovery answers are held.
+- v28: profile `echo` (second copies of messages up to 6 s late; partitions and double crashes in the
+  order old answers need). At 20,000 seeds it catches VR's recovery nonce (10) and Raft's stale acks
+  (41, from 5); correct code 0 under all three protocols. Stale acks in Paxos and VR are still unseen.
+  Running: the 100,000-seed rerun and the sweep with echo under all three protocols.
 
 ## Notes
 
