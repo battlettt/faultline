@@ -305,6 +305,10 @@ pub struct Scenario {
     /// Raft sends snapshots in this many parts (0: whole). Left out of the JSON when 0.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub snapshot_parts: u8,
+    /// Raft sends at most this many entries in one message (0: the usual 32). Left out of the
+    /// JSON when 0.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub append_max: u8,
     /// VR primaries step aside when no majority answers them. Left out of the JSON when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vr_check_quorum: bool,
@@ -391,6 +395,7 @@ impl Default for Scenario {
             learners: false,
             session_ttl_us: 0,
             snapshot_parts: 0,
+            append_max: 0,
             vr_check_quorum: false,
         }
     }
@@ -410,6 +415,10 @@ impl Scenario {
             vr_check_quorum: self.vr_check_quorum,
             // Snapshots in parts are tested with frequent snapshots, so that a transfer is often
             // overtaken by the next one.
+            max_entries_per_append: match self.append_max {
+                0 => RaftConfig::default().max_entries_per_append,
+                n => n as usize,
+            },
             snapshot_threshold: if self.snapshot_parts > 1 { 8 } else { 64 },
             ..RaftConfig::default()
         }
@@ -460,6 +469,7 @@ impl Scenario {
             learners: profile.learners,
             session_ttl_us: profile.session_ttl_us,
             snapshot_parts: profile.snapshot_parts,
+            append_max: profile.append_max,
             vr_check_quorum: profile.vr_check_quorum,
             ..Scenario::default()
         };
@@ -748,6 +758,37 @@ impl Scenario {
                     });
                     // The next fault waits for this one.
                     t = at;
+                }
+                Kind::Gauntlet if voters >= 5 && profile.figure8 => {
+                    let mut p: Vec<NodeId> = (0..voters).collect();
+                    rng.shuffle(&mut p);
+                    let (l, a, c, d, e) = (p[0], p[1], p[2], p[3], p[4]);
+                    let alone = vec![vec![c], vec![l, a], vec![d, e]];
+                    let t2 = t + rng.range(300_000, 1_200_000);
+                    let t3 = t2 + rng.range(100_000, 500_000);
+                    // Long enough to win, and on some runs just long enough to send old entries.
+                    let t4 = t3 + rng.range(150_000, 600_000);
+                    let end = t4 + rng.range(800_000, 2_000_000);
+                    let first = vec![vec![l, a], vec![c, d, e]];
+                    let again = vec![vec![l, a, d], vec![c, e]];
+                    let last = vec![vec![l, a], vec![c, d, e]];
+                    for (at_us, fault) in [
+                        (t, Fault::Partition { groups: first }),
+                        (
+                            t + 1,
+                            Fault::PartitionOnLead {
+                                node: c,
+                                groups: alone.clone(),
+                            },
+                        ),
+                        (t2, Fault::Partition { groups: alone }),
+                        (t3, Fault::Partition { groups: again }),
+                        (t4, Fault::Partition { groups: last }),
+                        (end, Fault::Heal),
+                    ] {
+                        faults.push(TimedFault { at_us, fault });
+                    }
+                    t = end;
                 }
                 Kind::Gauntlet if voters >= 5 && profile.aim_lead => {
                     // As above, but the old answers can reach the first leader. The rival is cut
@@ -1062,6 +1103,11 @@ pub struct FaultProfile {
     pub gauntlet: bool,
     /// The gauntlet cuts the network the moment the first leader leads again.
     pub aim_lead: bool,
+    /// The gauntlet follows Figure 8 of the Raft paper: a leader finishes an old entry that a
+    /// later leader, cut off as it won, can still overwrite.
+    pub figure8: bool,
+    /// See `Scenario::append_max`.
+    pub append_max: u8,
     /// One-way link faults: a node that cannot hear, or cannot be heard.
     pub one_way: bool,
     /// VR primaries step aside when no majority answers them.
@@ -1113,6 +1159,8 @@ impl Default for FaultProfile {
             echo_ppm: 0,
             gauntlet: false,
             aim_lead: false,
+            figure8: false,
+            append_max: 0,
             one_way: false,
             settle_deaf_leader: false,
             vr_check_quorum: false,
@@ -1327,6 +1375,14 @@ impl FaultProfile {
                 p.echo_ppm = 300_000;
                 p.gauntlet = true;
                 p.aim_lead = true;
+            }
+            // Leaders send one entry at a time, and the cuts follow Figure 8 of the Raft paper.
+            "old_entries" => {
+                p.gap_min_us = 100_000;
+                p.gap_max_us = 400_000;
+                p.gauntlet = true;
+                p.figure8 = true;
+                p.append_max = 1;
             }
             // Leaders hand over, restart and come back, while some old messages are held.
             "leads_twice" => {
