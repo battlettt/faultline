@@ -27,11 +27,11 @@ use crate::kv::{Command, Kv};
 use crate::raft::log::{Entry, EntryData};
 use crate::raft::message::{ClientReply, ClientRequest, Envelope, Reply};
 use crate::raft::storage::DiskMode;
-use crate::raft::{put, put_ids, put_kv, Output, Role};
+use crate::raft::{kv_digest, put, put_ids, put_kv, Output, Role};
 use crate::replica::Replica;
 use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
-pub use message::{Msg, VrLog};
+pub use message::{Msg, SnapKv, VrLog};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -41,6 +41,9 @@ pub enum Status {
     ViewChange,
     Recovering,
 }
+
+type DvcEntry = (u64, SnapKv, VrLog, u64);
+type RecoveryState = (SnapKv, VrLog, u64);
 
 /// What survives a crash: nothing a correct replica relies on. The view number is kept only so
 /// the `VrSkipRecovery` bug can rejoin at it.
@@ -64,6 +67,10 @@ pub struct VrReplica {
     pub last_normal: u64,
     /// Normal in `view` by a Prepare, but its log is not yet that view's log.
     pub behind: bool,
+    /// Every op up to here is committed, applied and compacted into `snap_kv`.
+    pub snap: u64,
+    snap_kv: Arc<Kv>,
+    /// Ops `snap + 1` on.
     pub log: VrLog,
     pub commit: u64,
     pub applied: u64,
@@ -76,10 +83,10 @@ pub struct VrReplica {
     /// View change: StartViewChange senders, and DoViewChange messages at the new primary.
     svc: Vec<NodeId>,
     sent_dvc: bool,
-    dvc: BTreeMap<NodeId, (u64, VrLog, u64)>,
+    dvc: BTreeMap<NodeId, DvcEntry>,
     /// Recovery.
     nonce: u64,
-    responses: BTreeMap<NodeId, (u64, Option<(VrLog, u64)>)>,
+    responses: BTreeMap<NodeId, (u64, Option<RecoveryState>)>,
     deadline: u64,
     heartbeat: u64,
     /// Primary: when each backup last answered a Prepare in this view, and when to next check
@@ -107,7 +114,11 @@ impl VrReplica {
     }
 
     fn op(&self) -> u64 {
-        self.log.len() as u64
+        self.snap + self.log.len() as u64
+    }
+
+    fn snap_opt(&self) -> SnapKv {
+        (self.snap > 0).then(|| (self.snap, self.snap_kv.clone()))
     }
 
     fn send(&mut self, to: NodeId, msg: Msg) {
@@ -144,11 +155,28 @@ impl VrReplica {
 
     // ----- execution ------------------------------------------------------------------------
 
+    fn maybe_compact(&mut self) {
+        let t = self.cfg.snapshot_threshold;
+        if !self.cfg.vr_snapshots || t == 0 || self.applied < self.snap + t {
+            return;
+        }
+        let k = (self.applied - self.snap) as usize;
+        let log = Arc::make_mut(&mut self.log);
+        let k = k.min(log.len());
+        log.drain(..k);
+        self.snap = self.applied;
+        self.snap_kv = Arc::new(self.kv.clone());
+        self.outbox.push(Output::Snapshot {
+            index: self.snap,
+            state: kv_digest(&self.kv),
+        });
+    }
+
     fn execute(&mut self) {
         let dedup = !self.cfg.bugs.has(Bug::NoDedup);
         while self.applied < self.commit.min(self.op()) {
             let op = self.applied + 1;
-            let e = self.log[(op - 1) as usize].clone();
+            let e = self.log[(op - self.snap - 1) as usize].clone();
             self.applied = op;
             if let EntryData::Cmd(c) = &e.data {
                 let resp = self.kv.apply(c, dedup);
@@ -164,17 +192,52 @@ impl VrReplica {
                 digest: e.digest(),
             });
         }
+        self.maybe_compact();
     }
 
-    /// Adopt a log from a view change or recovery. Ops at or below this replica's applied
-    /// number are committed, so they are the same in the new log.
-    fn install(&mut self, view: u64, log: VrLog, commit: u64) {
+    /// Adopt a log (and optional snapshot) from a view change, recovery, or lagging-backup catch-up.
+    /// Ops at or below this replica's applied number are committed, so they are the same in the
+    /// new log and `applied` never moves backwards.
+    fn install(&mut self, view: u64, snap: SnapKv, log: VrLog, commit: u64) {
         self.view = view;
         self.status = Status::Normal;
         self.last_normal = view;
         self.behind = false;
-        self.log = log;
-        self.commit = self.commit.max(commit).min(self.op());
+        let p_snap = snap.as_ref().map_or(0, |(i, _)| *i);
+        if let Some((s, kv)) = snap {
+            if s > self.applied {
+                self.snap = s;
+                self.snap_kv = kv.clone();
+                self.kv = (*kv).clone();
+                self.applied = s;
+                self.log = log;
+                self.outbox.push(Output::Snapshot {
+                    index: s,
+                    state: kv_digest(&self.kv),
+                });
+            } else if s > self.snap {
+                self.snap = s;
+                self.snap_kv = kv;
+                self.log = log;
+                self.outbox.push(Output::Snapshot {
+                    index: s,
+                    state: kv_digest(&self.snap_kv),
+                });
+            } else {
+                let skip = (self.snap - s) as usize;
+                self.log = if skip == 0 {
+                    log
+                } else {
+                    Arc::new(log.get(skip..).unwrap_or(&[]).to_vec())
+                };
+            }
+        } else if self.snap == 0 {
+            self.log = log;
+        } else {
+            let skip = (self.snap - p_snap) as usize;
+            self.log = Arc::new(log.get(skip..).unwrap_or(&[]).to_vec());
+        }
+        self.commit = self.commit.max(commit).max(self.snap).min(self.op());
         self.pending.clear();
         self.svc.clear();
         self.dvc.clear();
@@ -208,7 +271,19 @@ impl VrReplica {
                 self.sent.get(&m).copied().unwrap_or(0)
             };
             let start = from.min(op) + 1;
-            let entries: Vec<Arc<Entry>> = self.log[(start - 1) as usize..].to_vec();
+            if start <= self.snap {
+                self.sent.insert(m, op);
+                let msg = Msg::Snap {
+                    view: self.view,
+                    snap: self.snap,
+                    kv: self.snap_kv.clone(),
+                    entries: self.log.clone(),
+                    commit: self.commit,
+                };
+                self.send(m, msg);
+                continue;
+            }
+            let entries: Vec<Arc<Entry>> = self.log[(start - self.snap - 1) as usize..].to_vec();
             if !resend && entries.is_empty() {
                 continue;
             }
@@ -259,7 +334,10 @@ impl VrReplica {
             // Bug (the first version of this code): keep only the committed prefix and count as
             // normal in the new view at once. The cut can drop an op that is committed but not
             // yet known to be, and the short log now claims the newer view.
-            let keep = self.commit.min(self.op()) as usize;
+            let keep = self
+                .commit
+                .saturating_sub(self.snap)
+                .min(self.log.len() as u64) as usize;
             Arc::make_mut(&mut self.log).truncate(keep);
             self.view = view;
             self.status = Status::Normal;
@@ -299,6 +377,68 @@ impl VrReplica {
         self.send(from, Msg::PrepareOk { view, op });
         self.commit = self.commit.max(commit.min(op));
         self.execute();
+    }
+
+    fn on_snap(
+        &mut self,
+        from: NodeId,
+        view: u64,
+        snap: u64,
+        kv: Arc<Kv>,
+        entries: VrLog,
+        commit: u64,
+    ) {
+        if self.status == Status::Recovering
+            || view < self.view
+            || Some(from) != self.primary_of(view)
+        {
+            return;
+        }
+        if view > self.view || self.status != Status::Normal || self.behind {
+            self.install(view, Some((snap, kv)), entries, commit);
+            let op = self.op();
+            self.send(from, Msg::PrepareOk { view, op });
+            return;
+        }
+        // Same view and already normal: never roll `applied` back or truncate newer entries.
+        self.reset_timer();
+        let msg_op = snap + entries.len() as u64;
+        if snap > self.applied {
+            let old_snap = self.snap;
+            if msg_op <= self.op() {
+                let drop = ((snap - old_snap) as usize).min(self.log.len());
+                Arc::make_mut(&mut self.log).drain(..drop);
+            } else {
+                self.log = entries;
+            }
+            self.snap = snap;
+            self.snap_kv = kv.clone();
+            self.kv = (*kv).clone();
+            self.applied = snap;
+            self.outbox.push(Output::Snapshot {
+                index: snap,
+                state: kv_digest(&self.kv),
+            });
+        } else {
+            if snap > self.snap {
+                let drop = ((snap - self.snap) as usize).min(self.log.len());
+                Arc::make_mut(&mut self.log).drain(..drop);
+                self.snap = snap;
+                self.snap_kv = kv;
+                self.outbox.push(Output::Snapshot {
+                    index: snap,
+                    state: kv_digest(&self.snap_kv),
+                });
+            }
+            if msg_op > self.op() {
+                let skip = (self.op() - snap) as usize;
+                Arc::make_mut(&mut self.log).extend(entries.iter().skip(skip).cloned());
+            }
+        }
+        let op = self.op();
+        self.commit = self.commit.max(commit.min(op)).max(self.snap);
+        self.execute();
+        self.send(from, Msg::PrepareOk { view, op });
     }
 
     fn on_prepare_ok(&mut self, from: NodeId, view: u64, op: u64) {
@@ -360,15 +500,21 @@ impl VrReplica {
         let Some(p) = self.primary_of(self.view) else {
             return;
         };
-        let (log, last_normal, commit) = (self.log.clone(), self.last_normal, self.commit);
+        let (snap, log, last_normal, commit) = (
+            self.snap_opt(),
+            self.log.clone(),
+            self.last_normal,
+            self.commit,
+        );
         if p == self.id {
-            self.on_dvc(self.id, self.view, log, last_normal, commit);
+            self.on_dvc(self.id, self.view, snap, log, last_normal, commit);
         } else {
             let view = self.view;
             self.send(
                 p,
                 Msg::DoViewChange {
                     view,
+                    snap,
                     log,
                     last_normal,
                     commit,
@@ -390,7 +536,15 @@ impl VrReplica {
         }
     }
 
-    fn on_dvc(&mut self, from: NodeId, view: u64, log: VrLog, last_normal: u64, commit: u64) {
+    fn on_dvc(
+        &mut self,
+        from: NodeId,
+        view: u64,
+        snap: SnapKv,
+        log: VrLog,
+        last_normal: u64,
+        commit: u64,
+    ) {
         if self.status == Status::Recovering || view < self.view {
             return;
         }
@@ -400,7 +554,7 @@ impl VrReplica {
         if view != self.view || self.status == Status::Normal || !self.is_primary() {
             return;
         }
-        self.dvc.insert(from, (last_normal, log, commit));
+        self.dvc.insert(from, (last_normal, snap, log, commit));
         let need = if self.cfg.bugs.has(Bug::VrViewChangeNeedsAll) {
             self.members.len()
         } else {
@@ -409,21 +563,31 @@ impl VrReplica {
         if self.dvc.len() < need || !self.dvc.contains_key(&self.id) {
             return;
         }
-        // The log of the replica that was normal most recently, then the longest.
-        let (_, best, _) = self
+        // The log of the replica that was normal most recently, then the highest op number.
+        let dvc_len_bug = self.cfg.bugs.has(Bug::VrDvcLogLen);
+        let (_, best_snap, best, _) = self
             .dvc
             .values()
-            .max_by_key(|(ln, l, _)| (*ln, l.len()))
+            .max_by_key(|(ln, sn, l, _)| {
+                let op = if dvc_len_bug {
+                    // Bug: compares only the uncompacted tail, so a compacted replica loses.
+                    l.len() as u64
+                } else {
+                    sn.as_ref().map_or(0, |(s, _)| *s) + l.len() as u64
+                };
+                (*ln, op)
+            })
             .cloned()
             .unwrap();
-        let commit = self.dvc.values().map(|(_, _, c)| *c).max().unwrap_or(0);
-        self.install(view, best.clone(), commit);
+        let commit = self.dvc.values().map(|(_, _, _, c)| *c).max().unwrap_or(0);
+        self.install(view, best_snap.clone(), best.clone(), commit);
         let commit = self.commit;
         for m in self.others() {
             self.send(
                 m,
                 Msg::StartView {
                     view,
+                    snap: best_snap.clone(),
                     log: best.clone(),
                     commit,
                 },
@@ -431,7 +595,7 @@ impl VrReplica {
         }
     }
 
-    fn on_start_view(&mut self, from: NodeId, view: u64, log: VrLog, commit: u64) {
+    fn on_start_view(&mut self, from: NodeId, view: u64, snap: SnapKv, log: VrLog, commit: u64) {
         if self.status == Status::Recovering
             || view < self.view
             || (view == self.view && self.status == Status::Normal && !self.behind)
@@ -439,7 +603,7 @@ impl VrReplica {
         {
             return;
         }
-        self.install(view, log, commit);
+        self.install(view, snap, log, commit);
         let op = self.op();
         if op > self.commit {
             self.send(from, Msg::PrepareOk { view, op });
@@ -460,7 +624,9 @@ impl VrReplica {
         if self.status != Status::Normal {
             return;
         }
-        let state = self.is_primary().then(|| (self.log.clone(), self.commit));
+        let state = self
+            .is_primary()
+            .then(|| (self.snap_opt(), self.log.clone(), self.commit));
         let view = self.view;
         self.send(from, Msg::RecoveryResponse { view, nonce, state });
     }
@@ -470,7 +636,7 @@ impl VrReplica {
         from: NodeId,
         view: u64,
         nonce: u64,
-        state: Option<(VrLog, u64)>,
+        state: Option<(SnapKv, VrLog, u64)>,
     ) {
         if self.status != Status::Recovering || nonce != self.nonce {
             return;
@@ -483,9 +649,9 @@ impl VrReplica {
         let Some(p) = self.primary_of(latest) else {
             return;
         };
-        if let Some((v, Some((log, commit)))) = self.responses.get(&p).cloned() {
+        if let Some((v, Some((snap, log, commit)))) = self.responses.get(&p).cloned() {
             if v == latest {
-                self.install(latest, log, commit);
+                self.install(latest, snap, log, commit);
             }
         }
     }
@@ -514,6 +680,8 @@ impl Replica for VrReplica {
             status: Status::Normal,
             last_normal: 0,
             behind: false,
+            snap: 0,
+            snap_kv: Arc::new(Kv::default()),
             log: Arc::new(Vec::new()),
             commit: 0,
             applied: 0,
@@ -536,10 +704,10 @@ impl Replica for VrReplica {
             r.reset_timer();
             if !disk.restarted {
                 let view = r.view;
-                r.install(view, Arc::new(Vec::new()), 0);
+                r.install(view, None, Arc::new(Vec::new()), 0);
             } else if cfg.bugs.has(Bug::VrSkipRecovery) {
                 // Bug: rejoin at the old view as if nothing was lost.
-                r.install(disk.view, Arc::new(Vec::new()), 0);
+                r.install(disk.view, None, Arc::new(Vec::new()), 0);
             } else {
                 r.status = Status::Recovering;
                 r.nonce = r.rng.next_u64();
@@ -611,15 +779,28 @@ impl Replica for VrReplica {
                 entries,
                 commit,
             } => self.on_prepare(from, view, start, entries, commit),
+            Msg::Snap {
+                view,
+                snap,
+                kv,
+                entries,
+                commit,
+            } => self.on_snap(from, view, snap, kv, entries, commit),
             Msg::PrepareOk { view, op } => self.on_prepare_ok(from, view, op),
             Msg::StartViewChange { view } => self.on_svc(from, view),
             Msg::DoViewChange {
                 view,
+                snap,
                 log,
                 last_normal,
                 commit,
-            } => self.on_dvc(from, view, log, last_normal, commit),
-            Msg::StartView { view, log, commit } => self.on_start_view(from, view, log, commit),
+            } => self.on_dvc(from, view, snap, log, last_normal, commit),
+            Msg::StartView {
+                view,
+                snap,
+                log,
+                commit,
+            } => self.on_start_view(from, view, snap, log, commit),
             Msg::Recovery { nonce } => self.on_recovery(from, nonce),
             Msg::RecoveryResponse { view, nonce, state } => {
                 self.on_recovery_response(from, view, nonce, state)
@@ -671,7 +852,7 @@ impl Replica for VrReplica {
         self.op()
     }
     fn snap_index(&self) -> Index {
-        0
+        self.snap
     }
     fn members(&self) -> &[NodeId] {
         &self.members
@@ -716,13 +897,27 @@ fn put_members(out: &mut Vec<u8>, perm: &[NodeId], members: &[NodeId]) {
     out.extend(members.iter().map(|&m| perm[m as usize]));
 }
 
+fn put_snap(out: &mut Vec<u8>, snap: &SnapKv) {
+    match snap {
+        Some((s, kv)) => {
+            out.push(1);
+            put(out, *s);
+            put_kv(out, kv);
+        }
+        None => out.push(0),
+    }
+}
+
 impl crate::mc::Checkable for VrReplica {
     const SYMMETRIC: bool = false;
     const TERM: &'static str = "view";
     const CHECK_COMPLETENESS: bool = true;
 
     fn entry_digest(&self, index: Index) -> Option<u64> {
-        let i = index.checked_sub(1)? as usize;
+        if index <= self.snap {
+            return None;
+        }
+        let i = (index - self.snap - 1) as usize;
         self.log.get(i).map(|e| e.digest())
     }
 
@@ -734,6 +929,13 @@ impl crate::mc::Checkable for VrReplica {
         out.push(self.status as u8);
         put(out, self.last_normal);
         out.push(self.behind as u8);
+        if self.snap > 0 {
+            out.push(1);
+            put(out, self.snap);
+            put_kv(out, &self.snap_kv);
+        } else {
+            out.push(0);
+        }
         put_vr_log(out, &self.log);
         put(out, self.commit);
         put(out, self.applied);
@@ -757,16 +959,17 @@ impl crate::mc::Checkable for VrReplica {
         }
         put_ids(out, perm, &self.svc);
         out.push(self.sent_dvc as u8);
-        let mut dvc: Vec<(u8, &(u64, VrLog, u64))> = self
+        let mut dvc: Vec<(u8, &DvcEntry)> = self
             .dvc
             .iter()
             .map(|(&k, v)| (perm[k as usize], v))
             .collect();
         dvc.sort_unstable_by_key(|(k, _)| *k);
         out.push(dvc.len() as u8);
-        for (k, (ln, log, c)) in dvc {
+        for (k, (ln, sn, log, c)) in dvc {
             out.push(k);
             put(out, *ln);
+            put_snap(out, sn);
             put_vr_log(out, log);
             put(out, *c);
         }
@@ -782,8 +985,9 @@ impl crate::mc::Checkable for VrReplica {
             out.push(k);
             put(out, *v);
             match st {
-                Some((log, c)) => {
+                Some((sn, log, c)) => {
                     out.push(1);
+                    put_snap(out, sn);
                     put_vr_log(out, log);
                     put(out, *c);
                 }
@@ -825,19 +1029,27 @@ impl crate::mc::Checkable for VrReplica {
             }
             Msg::DoViewChange {
                 view,
+                snap,
                 log,
                 last_normal,
                 commit,
             } => {
                 out.push(3);
                 put(out, *view);
+                put_snap(out, snap);
                 put_vr_log(out, log);
                 put(out, *last_normal);
                 put(out, *commit);
             }
-            Msg::StartView { view, log, commit } => {
+            Msg::StartView {
+                view,
+                snap,
+                log,
+                commit,
+            } => {
                 out.push(4);
                 put(out, *view);
+                put_snap(out, snap);
                 put_vr_log(out, log);
                 put(out, *commit);
             }
@@ -850,13 +1062,28 @@ impl crate::mc::Checkable for VrReplica {
                 put(out, *view);
                 put(out, *nonce);
                 match state {
-                    Some((log, c)) => {
+                    Some((sn, log, c)) => {
                         out.push(1);
+                        put_snap(out, sn);
                         put_vr_log(out, log);
                         put(out, *c);
                     }
                     None => out.push(0),
                 }
+            }
+            Msg::Snap {
+                view,
+                snap,
+                kv,
+                entries,
+                commit,
+            } => {
+                out.push(7);
+                put(out, *view);
+                put(out, *snap);
+                put_kv(out, kv);
+                put_vr_log(out, entries);
+                put(out, *commit);
             }
         }
     }

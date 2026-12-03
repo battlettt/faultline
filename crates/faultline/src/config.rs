@@ -57,6 +57,10 @@ pub struct RaftConfig {
     /// is off unless a profile asks for it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vr_check_quorum: bool,
+    /// VR only: compact applied ops into snapshots and ship snapshots to lagging or recovering
+    /// replicas. Off by default so v1/v2 VR golden fingerprints hold.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vr_snapshots: bool,
     /// Client sessions expire after this long without a command, judged by the leader's stamps
     /// in the log (Raft dissertation, section 6.3); 0 keeps them forever.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
@@ -87,6 +91,7 @@ impl Default for RaftConfig {
             session_ttl_us: 0,
             snapshot_parts: 0,
             vr_check_quorum: false,
+            vr_snapshots: false,
         }
     }
 }

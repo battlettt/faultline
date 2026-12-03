@@ -50,6 +50,8 @@ jobs:
           $F mc --protocol paxos --bug paxos_stale_learn    --max-term 2 --proposals 3 --crashes 0 --drops 2 --dups 0 --max-msgs 5 --max-states 6000000 --out b21.json
           $F mc --protocol paxos --bug paxos_promise_offset --max-term 3 --proposals 3 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --out b22.json
           $F mc --protocol paxos --bug paxos_transfer_skips_phase1 --transfers 1 --max-term 3 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b23.json
+          # VR snapshots.
+          $F mc --protocol vr --vr-snapshots --bug vr_dvc_log_len --max-term 1 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b24.json
           # Snapshots in parts: parts of two snapshots collected as one.
           $F mc --bug snapshot_chunks_mixed --snapshot-parts 2 --max-term 1 --proposals 3 --crashes 0 --drops 1 --dups 0 --max-msgs 3 --out b18.json
       - name: correct build at the same bounds
@@ -97,6 +99,9 @@ jobs:
           # Deep enough for one server to lead twice (Paxos ballots 1 and 4, VR views 0 and 3).
           $F mc --protocol paxos --max-term 5 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c28.json
           $F mc --protocol vr --max-term 3 --proposals 2 --crashes 0 --drops 255 --dups 0 --max-msgs 3 --max-states $S --out c29.json
+          $F mc --protocol vr --vr-snapshots --max-term 1 --proposals 3 --crashes 0 --drops 1 --dups 0 --max-msgs 4 --max-states $S --out c30.json
+          # Two proposals with a crash: recovery from a snapshot.
+          $F mc --protocol vr --vr-snapshots --max-term 1 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c31.json
       - name: merge
         run: |
           python3 - <<'PY'

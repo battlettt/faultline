@@ -342,7 +342,7 @@ impl Inspect for VrReplica {
         let entries: Vec<Value> = n.log[first..]
             .iter()
             .enumerate()
-            .map(|(i, e)| json!([first + i + 1, e.term, entry_text(e)]))
+            .map(|(i, e)| json!([n.snap as usize + first + i + 1, e.term, entry_text(e)]))
             .collect();
         let kv: Vec<Value> = n.kv.entries().map(|(k, v)| json!([k, v])).collect();
         json!({
@@ -356,7 +356,7 @@ impl Inspect for VrReplica {
             "commit": n.commit,
             "applied": n.applied,
             "config": n.members,
-            "snapshot": 0,
+            "snapshot": n.snap,
             "log": entries,
             "kv": kv,
         })

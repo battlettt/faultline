@@ -312,6 +312,9 @@ pub struct Scenario {
     /// VR primaries step aside when no majority answers them. Left out of the JSON when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vr_check_quorum: bool,
+    /// VR replicas compact applied ops into snapshots. Left out of the JSON when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vr_snapshots: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -397,6 +400,7 @@ impl Default for Scenario {
             snapshot_parts: 0,
             append_max: 0,
             vr_check_quorum: false,
+            vr_snapshots: false,
         }
     }
 }
@@ -413,13 +417,18 @@ impl Scenario {
             session_ttl_us: self.session_ttl_us,
             snapshot_parts: self.snapshot_parts,
             vr_check_quorum: self.vr_check_quorum,
-            // Snapshots in parts are tested with frequent snapshots, so that a transfer is often
-            // overtaken by the next one.
+            vr_snapshots: self.vr_snapshots,
+            // Snapshots in parts and VR snapshots use frequent snapshots so transfers often race
+            // with view changes and compaction.
             max_entries_per_append: match self.append_max {
                 0 => RaftConfig::default().max_entries_per_append,
                 n => n as usize,
             },
-            snapshot_threshold: if self.snapshot_parts > 1 { 8 } else { 64 },
+            snapshot_threshold: if self.snapshot_parts > 1 || self.vr_snapshots {
+                8
+            } else {
+                64
+            },
             ..RaftConfig::default()
         }
     }
@@ -471,6 +480,7 @@ impl Scenario {
             snapshot_parts: profile.snapshot_parts,
             append_max: profile.append_max,
             vr_check_quorum: profile.vr_check_quorum,
+            vr_snapshots: profile.vr_snapshots,
             ..Scenario::default()
         };
         s.net.late_ppm = profile.late_ppm;
@@ -1112,6 +1122,8 @@ pub struct FaultProfile {
     pub one_way: bool,
     /// VR primaries step aside when no majority answers them.
     pub vr_check_quorum: bool,
+    /// VR replicas compact applied ops into snapshots.
+    pub vr_snapshots: bool,
 }
 
 /// Session lifetime in the `sessions` profile: shorter than a client's 1.5 s deadline, so a
@@ -1164,6 +1176,7 @@ impl Default for FaultProfile {
             one_way: false,
             settle_deaf_leader: false,
             vr_check_quorum: false,
+            vr_snapshots: false,
         }
     }
 }
@@ -1238,6 +1251,10 @@ impl FaultProfile {
                     p.workload = Workload::ListAppend
                 }
                 Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
+                Bug::VrDvcLogLen => {
+                    p.protocol = Protocol::Vr;
+                    p.vr_snapshots = true;
+                }
                 Bug::PaxosForgetPromise
                 | Bug::PaxosFirstValue
                 | Bug::PaxosStaleLearn
@@ -1303,6 +1320,10 @@ impl FaultProfile {
             "membership" => p.membership = true,
             "txn" => p.workload = Workload::ListAppend,
             "vr" => p.protocol = Protocol::Vr,
+            "vr_snapshots" => {
+                p.protocol = Protocol::Vr;
+                p.vr_snapshots = true;
+            }
             "paxos" => p.protocol = Protocol::Paxos,
             "prevote" => p.prevote = true,
             "joint" => {

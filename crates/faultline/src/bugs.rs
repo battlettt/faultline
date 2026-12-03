@@ -119,10 +119,14 @@ pub enum Bug {
     /// skips phase 1 and starts proposing. No acceptor has promised to ignore the old leader,
     /// which goes on choosing values in the same slots.
     PaxosTransferSkipsPhase1,
+    /// VR snapshots: in a view change, the new primary picks the longest log by entries left in
+    /// memory (`log.len()`) instead of total op number (`snap + log.len()`), so a replica that
+    /// compacted its log loses the view change to a lagging replica and committed ops are lost.
+    VrDvcLogLen,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 34] = [
+    pub const ALL: [Bug; 35] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -157,6 +161,7 @@ impl Bug {
         Bug::PaxosStaleLearn,
         Bug::PaxosPromiseOffset,
         Bug::PaxosTransferSkipsPhase1,
+        Bug::VrDvcLogLen,
     ];
 
     pub fn name(self) -> &'static str {
@@ -195,6 +200,7 @@ impl Bug {
             Bug::PaxosStaleLearn => "paxos_stale_learn",
             Bug::PaxosPromiseOffset => "paxos_promise_offset",
             Bug::PaxosTransferSkipsPhase1 => "paxos_transfer_skips_phase1",
+            Bug::VrDvcLogLen => "vr_dvc_log_len",
         }
     }
 

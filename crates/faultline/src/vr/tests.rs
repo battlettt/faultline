@@ -261,6 +261,7 @@ fn a_view_change_ignores_logs_sent_for_an_earlier_view() {
     let mut r = alone(3);
     let dvc = |view| Msg::DoViewChange {
         view,
+        snap: None,
         log: Arc::new(Vec::new()),
         last_normal: 0,
         commit: 0,
@@ -287,6 +288,7 @@ fn a_primary_ignores_acks_from_its_earlier_view() {
             from,
             Msg::DoViewChange {
                 view: 5,
+                snap: None,
                 log: Arc::new(Vec::new()),
                 last_normal: 4,
                 commit: 0,
@@ -326,7 +328,7 @@ fn recovery_ignores_answers_to_an_earlier_restart() {
         nonce,
         state,
     };
-    let state = || Some((Arc::new(Vec::new()), 0));
+    let state = || Some((None, Arc::new(Vec::new()), 0));
     let nonce = r.nonce;
     let old = nonce ^ 1;
     tell(&mut r, 1, answer(old, state()));
@@ -367,4 +369,233 @@ fn a_primary_sends_a_lost_operation_again() {
         )
     });
     assert!(again, "the first copy was lost");
+}
+
+#[test]
+fn snapshots_compact_recover_and_catch_up_a_lagging_backup() {
+    let cfg = RaftConfig {
+        vr_snapshots: true,
+        snapshot_threshold: 3,
+        ..RaftConfig::default()
+    };
+    let members = [0, 1, 2];
+    let mut r: Vec<Option<VrReplica>> = (0..3)
+        .map(|i| {
+            Some(VrReplica::boot(
+                i,
+                &cfg,
+                VrReplica::fresh_disk(i, &members),
+                Rng::new(i as u64),
+                0,
+            ))
+        })
+        .collect();
+    let mut net = Net {
+        r: std::mem::take(&mut r),
+        disks: vec![None, None, None],
+        q: Default::default(),
+        replies: Vec::new(),
+        applied: BTreeMap::new(),
+        now: 0,
+    };
+    // Take backup 2 offline while primary 0 and backup 1 commit and compact 4 ops.
+    net.crash(2);
+    for seq in 1..=4 {
+        net.put(0, seq, &format!("v{seq}"));
+    }
+    assert!(net.get(0).snap >= 3, "primary compacted");
+    assert_eq!(net.get(0).kv.read("k").as_deref(), Some("v4"));
+    // Backup 2 restarts and recovers directly from the primary's snapshot.
+    net.restart(2);
+    assert_eq!(net.get(2).status, Status::Normal);
+    assert_eq!(net.get(2).snap, net.get(0).snap);
+    assert_eq!(net.get(2).kv.read("k").as_deref(), Some("v4"));
+    // Now isolate backup 1 while 0 and 2 advance past another snapshot; when 1 hears a heartbeat
+    // it catches up via Msg::Snap.
+    let saved_1 = net.r[1].take();
+    for seq in 5..=8 {
+        net.put(0, seq, &format!("v{seq}"));
+    }
+    assert!(net.get(0).snap >= 6);
+    net.r[1] = saved_1;
+    let hb = net.get(0).cfg.heartbeat_us;
+    net.tick(0, hb);
+    assert_eq!(net.get(1).snap, net.get(0).snap);
+    assert_eq!(net.get(1).kv.read("k").as_deref(), Some("v8"));
+}
+
+#[test]
+fn stale_snap_in_same_view_does_not_roll_back_or_truncate() {
+    let cfg = RaftConfig {
+        vr_snapshots: true,
+        snapshot_threshold: 2,
+        ..RaftConfig::default()
+    };
+    let members = [0, 1, 2];
+    let mut r = VrReplica::boot(1, &cfg, VrReplica::fresh_disk(1, &members), Rng::new(1), 0);
+    // Catch backup 1 up to snap=2, op=4, applied=3.
+    let mut kv2 = Kv::default();
+    kv2.apply(
+        &Command {
+            client: 1,
+            seq: 1,
+            op: Op::Put {
+                key: "k".into(),
+                value: "v2".into(),
+            },
+            at: 0,
+        },
+        true,
+    );
+    let e3 = Arc::new(Entry::new(
+        0,
+        EntryData::Cmd(Command {
+            client: 1,
+            seq: 3,
+            op: Op::Put {
+                key: "k".into(),
+                value: "v3".into(),
+            },
+            at: 0,
+        }),
+    ));
+    let e4 = Arc::new(Entry::new(
+        0,
+        EntryData::Cmd(Command {
+            client: 1,
+            seq: 4,
+            op: Op::Put {
+                key: "k".into(),
+                value: "v4".into(),
+            },
+            at: 0,
+        }),
+    ));
+    r.handle_message(
+        10,
+        Envelope {
+            from: 0,
+            to: 1,
+            msg: Msg::Snap {
+                view: 0,
+                snap: 2,
+                kv: Arc::new(kv2.clone()),
+                entries: Arc::new(vec![e3.clone(), e4]),
+                commit: 3,
+            },
+        },
+    );
+    assert_eq!(r.applied, 3);
+    assert_eq!(r.op(), 4);
+    assert_eq!(r.kv.read("k").as_deref(), Some("v3"));
+    // A delayed older Msg::Snap in the same view (snap=1, empty tail) must not roll back or drop op 4.
+    r.handle_message(
+        20,
+        Envelope {
+            from: 0,
+            to: 1,
+            msg: Msg::Snap {
+                view: 0,
+                snap: 1,
+                kv: Arc::new(Kv::default()),
+                entries: Arc::new(vec![]),
+                commit: 1,
+            },
+        },
+    );
+    assert_eq!(r.snap, 2);
+    assert_eq!(r.applied, 3);
+    assert_eq!(r.op(), 4);
+    assert_eq!(r.kv.read("k").as_deref(), Some("v3"));
+}
+
+#[test]
+fn view_change_keeps_compacted_ops_and_dvc_log_len_bug_drops_them() {
+    let run_case = |bug: Option<Bug>| -> Option<String> {
+        let mut cfg = RaftConfig {
+            vr_snapshots: true,
+            snapshot_threshold: 2,
+            ..RaftConfig::default()
+        };
+        if let Some(b) = bug {
+            cfg.bugs = crate::bugs::BugSet::only(b);
+        }
+        let members = [0, 1, 2];
+        let mut r = VrReplica::boot(1, &cfg, VrReplica::fresh_disk(1, &members), Rng::new(1), 0);
+        // Replica 1 starts a view change to view 1 (where 1 is primary).
+        // Replica 1 holds 1 uncompacted op; replica 0 compacted 2 ops (snap=2, log=[]).
+        let e1 = Arc::new(Entry::new(
+            0,
+            EntryData::Cmd(Command {
+                client: 1,
+                seq: 1,
+                op: Op::Put {
+                    key: "k".into(),
+                    value: "v1".into(),
+                },
+                at: 0,
+            }),
+        ));
+        let mut kv2 = Kv::default();
+        kv2.apply(
+            &Command {
+                client: 1,
+                seq: 2,
+                op: Op::Put {
+                    key: "k".into(),
+                    value: "v2".into(),
+                },
+                at: 0,
+            },
+            true,
+        );
+        r.handle_message(
+            10,
+            Envelope {
+                from: 0,
+                to: 1,
+                msg: Msg::Prepare {
+                    view: 0,
+                    start: 1,
+                    entries: vec![e1],
+                    commit: 1,
+                },
+            },
+        );
+        r.handle_message(
+            20,
+            Envelope {
+                from: 0,
+                to: 1,
+                msg: Msg::StartViewChange { view: 1 },
+            },
+        );
+        r.handle_message(
+            21,
+            Envelope {
+                from: 0,
+                to: 1,
+                msg: Msg::DoViewChange {
+                    view: 1,
+                    snap: Some((2, Arc::new(kv2))),
+                    log: Arc::new(vec![]),
+                    last_normal: 0,
+                    commit: 2,
+                },
+            },
+        );
+        r.kv.read("k")
+    };
+    assert_eq!(run_case(None).as_deref(), Some("v2"));
+    assert_eq!(run_case(Some(Bug::VrDvcLogLen)).as_deref(), Some("v1"));
+}
+
+#[test]
+fn vr_snapshots_correct_build_passes_random_runs() {
+    let profile = FaultProfile::named("vr_snapshots").unwrap();
+    for seed in 0..200 {
+        let sc = Scenario::random(seed, &profile);
+        let r = sim::run(&sc);
+        assert_eq!(r.verdict, Verdict::Pass, "seed {seed}: {r:?}");
+    }
 }

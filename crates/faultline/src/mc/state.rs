@@ -202,7 +202,9 @@ impl<R: Checkable> McState<R> {
             used: Used::default(),
             rounds: cfg.reads > 0,
             snapshots: BTreeMap::new(),
-            parts: cfg.snapshot_parts > 1 || cfg.protocol == crate::scenario::Protocol::Paxos,
+            parts: cfg.snapshot_parts > 1
+                || cfg.protocol == crate::scenario::Protocol::Paxos
+                || cfg.vr_snapshots,
         };
         for i in 0..n {
             s.step(i, |_| {});

@@ -35,7 +35,7 @@ USAGE:
                    JSON or log lines; exit code 0 correct, 1 wrong, 2 undecided or unreadable)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
-PROFILES: mixed (default), membership, joint, lease, txn, vr, paxos, prevote, liveness, liveness_prevote, liveness_one_way, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, corruption, sessions, clock_steps, snapshot_parts, one_way, combined, combined_lease, churn, late, leads_twice, echo, echo_lead, old_entries, leftovers, calm, out_of_model
+PROFILES: mixed (default), membership, joint, lease, txn, vr, vr_snapshots, paxos, prevote, liveness, liveness_prevote, liveness_one_way, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, corruption, sessions, clock_steps, snapshot_parts, one_way, combined, combined_lease, churn, late, leads_twice, echo, echo_lead, old_entries, leftovers, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
           lease_from_ack stale_snapshot no_dedup eager_config
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
@@ -45,7 +45,8 @@ BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_rea
           stale_round_echo learner_counts corrupt_truncates
           session_expiry_local_clock lease_wall_clock
           snapshot_chunks_mixed no_check_quorum paxos_forget_promise paxos_first_value
-          paxos_stale_learn paxos_promise_offset paxos_transfer_skips_phase1";
+          paxos_stale_learn paxos_promise_offset paxos_transfer_skips_phase1
+          vr_dvc_log_len";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -717,6 +718,7 @@ fn cmd_mc(args: &[String]) {
         reads: num("--reads", base.reads as u64) as u8,
         corruptions: num("--corruptions", base.corruptions as u64) as u8,
         snapshot_parts: num("--snapshot-parts", base.snapshot_parts as u64) as u8,
+        vr_snapshots: args.iter().any(|a| a == "--vr-snapshots") || base.vr_snapshots,
         follower_reads: args.iter().any(|a| a == "--follower-reads") || base.follower_reads,
         max_round: num("--max-round", base.max_round),
         learners: args.iter().any(|a| a == "--learners") || base.learners,

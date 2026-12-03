@@ -71,6 +71,9 @@ pub struct McConfig {
     pub corruptions: u8,
     /// Snapshots go in this many parts (0 or 1: one message).
     pub snapshot_parts: u8,
+    /// VR only: compact applied ops into snapshots.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub vr_snapshots: bool,
     /// Followers answer reads too, and the model checker sends reads to any up node.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follower_reads: bool,
@@ -128,6 +131,7 @@ impl Default for McConfig {
             reads: 0,
             corruptions: 0,
             snapshot_parts: 0,
+            vr_snapshots: false,
             follower_reads: false,
             learners: false,
             max_round: 0,
@@ -149,6 +153,7 @@ impl McConfig {
             encode_reads: self.reads > 0,
             learners: self.learners,
             snapshot_parts: self.snapshot_parts,
+            vr_snapshots: self.vr_snapshots,
             ..RaftConfig::default()
         }
     }
