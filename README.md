@@ -106,7 +106,7 @@ crates/faultline        the library
   check/elle.rs         transaction isolation checker (list-append, Elle-style)
   explain.rs            "why it broke": a failing run as a short story
   bugs.rs               the planted bugs
-crates/faultline-cli    run, sweep, shrink, bench, fingerprints, mc, hunt
+crates/faultline-cli    run, sweep, shrink, bench, fingerprints, mc, hunt, check
 crates/faultline-wasm   JSON in, JSON out over linear memory (no wasm-bindgen)
 web/                    the lab: vanilla JS, SVG and canvas, core in a Web Worker
 ```
@@ -353,6 +353,37 @@ The lab's Replay button does the same check in your browser.
   together and split the vote. It is caught in 3,561 of 20,000 runs (17.8%), each shrinking to the
   settle alone. In the runs it passes, the cost is time: where a new leader was needed, recovery
   took 629 ms at the median and 1,885 ms at p90, against 473 ms and 679 ms for the correct build.
+
+### Check another system's history
+
+The checker also works without the simulator. Give it a record of what clients asked a real database
+and what they got back:
+
+```bash
+cargo run --release -p faultline-cli -- check history.edn
+```
+
+It says whether some correct order explains every answer. If none does, it names the line it could not
+explain.
+
+- **Formats:** Jepsen's EDN (`history.edn`), the same events as JSON, and Jepsen's log lines.
+- **Single values:** `read`, `write` and `cas` (compare-and-set). Use `--keyed` if each value is
+  `[key value]`, and `--initial V` if keys start with a value.
+- **Transactions:** lists that are read and appended to. These use the Elle-style checker below.
+- **Unknown outcomes:** a call that timed out may or may not have happened. Both are allowed.
+- **Bad input:** a line it does not understand is an error. Skipping it could hide a mistake.
+- **Exit code:** 0 correct, 1 wrong, 2 undecided or unreadable.
+
+I tested it on the 102 etcd histories that the checker [Porcupine](https://github.com/anishathalye/porcupine)
+publishes answers for. It gives the same answer on all 102: 23 correct and 79 wrong, in 0.19 seconds total on
+a CI server. CI repeats this on every push.
+
+The first try agreed on only 96. My checker wrongly rejected the other six. It assumed that a timed-out
+compare-and-set must succeed eventually, but it may never take effect. A test now covers that.
+
+One limit: a failed compare-and-set is left out of the search. Porcupine also uses it as proof that the key
+held some other value at that moment, so in principle it can reject a history that mine accepts. That
+made no difference in these 102.
 
 ### Shrinker
 
@@ -805,7 +836,7 @@ answer mattered was cut off from the leader it had to reach, and the rival leade
 much before it was cut off. Fixing both took Paxos from 0 to 89.
 
 Two Raft gaps were still rare after that, at 1 or 2 catches per 100,000 runs. The last two columns are
-aimed at them, and now catch them 46 and 265 times. Every one of the nine is now caught at least 43
+aimed at them, and now catch them 46 and 265 times. Every one of the nine is now caught at least 46
 times in some column.
 
 The correct code had no failures in any of these runs. The only other mistake that showed was Raft's
