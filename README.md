@@ -397,7 +397,24 @@ proof is 38 answers. If the search runs out of steps, the proof may be longer th
 2,000 random histories checks that every answer left is needed. Cutting is slower than checking: the 102
 histories take 40 seconds with it.
 
-One limit: a failed compare-and-set is left out of the search. Porcupine also uses it as proof that the key
+**Then I pointed it at a real database.** GitHub Actions starts three real etcd 3.5.17 servers. Nine clients
+read and write while servers are frozen or killed, one at a time. The checker then judges every answer.
+I ran 20 rounds of one minute for each kind of read:
+
+| Reads | Rounds judged correct | Rounds judged wrong | Answered calls | Freezes | Kills |
+|---|---|---|---|---|---|
+| etcd's normal reads | 20 | 0 | 1,019,787 | 299 | 287 |
+| etcd's `serializable` reads | 0 | 20 | 858,043 | 296 | 292 |
+
+This does not mean etcd has a bug. Its documentation says `serializable` reads may be old. I used them to
+prove that the test can fail, and every round was caught. The proof was 2 answers in 15 rounds and 3 in the
+other 5.
+
+This test has limits. All three servers share one machine, the network between them is never cut, and
+killing a process does not lose data that the disk has not saved yet. So 20 correct rounds do not prove etcd
+correct. The script is `scripts/real-etcd.py`, and the numbers are in `docs/results/real-etcd.json`.
+
+One limit of the checker: a failed compare-and-set is left out of the search. Porcupine also uses it as proof that the key
 held some other value at that moment, so in principle it can reject a history that mine accepts. That
 made no difference in these 102.
 

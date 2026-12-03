@@ -1,0 +1,356 @@
+{
+ "run": 47093590238,
+ "seconds": 60,
+ "serializable": {
+  "rounds": [
+   {
+    "verdict": "wrong",
+    "ok": 42561,
+    "fail": 7170,
+    "info": 779,
+    "freeze": 20,
+    "kill": 10
+   },
+   {
+    "verdict": "wrong",
+    "ok": 45890,
+    "fail": 7645,
+    "info": 1691,
+    "freeze": 11,
+    "kill": 17
+   },
+   {
+    "verdict": "wrong",
+    "ok": 43388,
+    "fail": 7188,
+    "info": 1082,
+    "freeze": 15,
+    "kill": 13
+   },
+   {
+    "verdict": "wrong",
+    "ok": 43881,
+    "fail": 7427,
+    "info": 1208,
+    "freeze": 15,
+    "kill": 14
+   },
+   {
+    "verdict": "wrong",
+    "ok": 44137,
+    "fail": 7360,
+    "info": 1110,
+    "freeze": 16,
+    "kill": 11
+   },
+   {
+    "verdict": "wrong",
+    "ok": 41339,
+    "fail": 6753,
+    "info": 1508,
+    "freeze": 13,
+    "kill": 17
+   },
+   {
+    "verdict": "wrong",
+    "ok": 41582,
+    "fail": 6868,
+    "info": 1044,
+    "freeze": 17,
+    "kill": 13
+   },
+   {
+    "verdict": "wrong",
+    "ok": 42985,
+    "fail": 7146,
+    "info": 1457,
+    "freeze": 14,
+    "kill": 15
+   },
+   {
+    "verdict": "wrong",
+    "ok": 43976,
+    "fail": 7379,
+    "info": 1318,
+    "freeze": 14,
+    "kill": 16
+   },
+   {
+    "verdict": "wrong",
+    "ok": 45234,
+    "fail": 7578,
+    "info": 1390,
+    "freeze": 13,
+    "kill": 15
+   },
+   {
+    "verdict": "wrong",
+    "ok": 45007,
+    "fail": 7696,
+    "info": 1520,
+    "freeze": 11,
+    "kill": 18
+   },
+   {
+    "verdict": "wrong",
+    "ok": 42625,
+    "fail": 7119,
+    "info": 1501,
+    "freeze": 13,
+    "kill": 17
+   },
+   {
+    "verdict": "wrong",
+    "ok": 41272,
+    "fail": 6963,
+    "info": 1015,
+    "freeze": 17,
+    "kill": 10
+   },
+   {
+    "verdict": "wrong",
+    "ok": 42275,
+    "fail": 7004,
+    "info": 1230,
+    "freeze": 17,
+    "kill": 15
+   },
+   {
+    "verdict": "wrong",
+    "ok": 41579,
+    "fail": 6813,
+    "info": 1573,
+    "freeze": 13,
+    "kill": 19
+   },
+   {
+    "verdict": "wrong",
+    "ok": 44272,
+    "fail": 7480,
+    "info": 1803,
+    "freeze": 7,
+    "kill": 20
+   },
+   {
+    "verdict": "wrong",
+    "ok": 45198,
+    "fail": 7563,
+    "info": 710,
+    "freeze": 22,
+    "kill": 10
+   },
+   {
+    "verdict": "wrong",
+    "ok": 37348,
+    "fail": 6278,
+    "info": 1006,
+    "freeze": 19,
+    "kill": 11
+   },
+   {
+    "verdict": "wrong",
+    "ok": 39583,
+    "fail": 6586,
+    "info": 1280,
+    "freeze": 16,
+    "kill": 15
+   },
+   {
+    "verdict": "wrong",
+    "ok": 43911,
+    "fail": 7461,
+    "info": 1557,
+    "freeze": 13,
+    "kill": 16
+   }
+  ],
+  "summary": {
+   "etcd": "etcd Version: 3.5.17",
+   "reads": "serializable",
+   "correct": 0,
+   "wrong": 20,
+   "undecided": 0,
+   "ok": 858043,
+   "fail": 143477,
+   "info": 25782,
+   "freeze": 296,
+   "kill": 292
+  }
+ },
+ "linearizable": {
+  "rounds": [
+   {
+    "verdict": "correct",
+    "ok": 49284,
+    "fail": 8049,
+    "info": 1354,
+    "freeze": 18,
+    "kill": 16
+   },
+   {
+    "verdict": "correct",
+    "ok": 50501,
+    "fail": 8224,
+    "info": 1284,
+    "freeze": 15,
+    "kill": 13
+   },
+   {
+    "verdict": "correct",
+    "ok": 49353,
+    "fail": 7985,
+    "info": 1479,
+    "freeze": 15,
+    "kill": 15
+   },
+   {
+    "verdict": "correct",
+    "ok": 52745,
+    "fail": 8735,
+    "info": 826,
+    "freeze": 21,
+    "kill": 9
+   },
+   {
+    "verdict": "correct",
+    "ok": 51052,
+    "fail": 8171,
+    "info": 1212,
+    "freeze": 16,
+    "kill": 14
+   },
+   {
+    "verdict": "correct",
+    "ok": 51004,
+    "fail": 8358,
+    "info": 1143,
+    "freeze": 16,
+    "kill": 17
+   },
+   {
+    "verdict": "correct",
+    "ok": 49964,
+    "fail": 8280,
+    "info": 1398,
+    "freeze": 12,
+    "kill": 18
+   },
+   {
+    "verdict": "correct",
+    "ok": 51925,
+    "fail": 8432,
+    "info": 1448,
+    "freeze": 12,
+    "kill": 17
+   },
+   {
+    "verdict": "correct",
+    "ok": 45015,
+    "fail": 7353,
+    "info": 1336,
+    "freeze": 13,
+    "kill": 16
+   },
+   {
+    "verdict": "correct",
+    "ok": 51533,
+    "fail": 8419,
+    "info": 1235,
+    "freeze": 15,
+    "kill": 14
+   },
+   {
+    "verdict": "correct",
+    "ok": 51199,
+    "fail": 8417,
+    "info": 916,
+    "freeze": 18,
+    "kill": 12
+   },
+   {
+    "verdict": "correct",
+    "ok": 51504,
+    "fail": 8421,
+    "info": 1259,
+    "freeze": 15,
+    "kill": 11
+   },
+   {
+    "verdict": "correct",
+    "ok": 49890,
+    "fail": 8203,
+    "info": 1321,
+    "freeze": 13,
+    "kill": 13
+   },
+   {
+    "verdict": "correct",
+    "ok": 54658,
+    "fail": 9020,
+    "info": 1049,
+    "freeze": 17,
+    "kill": 13
+   },
+   {
+    "verdict": "correct",
+    "ok": 47771,
+    "fail": 7769,
+    "info": 1574,
+    "freeze": 11,
+    "kill": 19
+   },
+   {
+    "verdict": "correct",
+    "ok": 50195,
+    "fail": 8142,
+    "info": 1234,
+    "freeze": 15,
+    "kill": 15
+   },
+   {
+    "verdict": "correct",
+    "ok": 53801,
+    "fail": 8912,
+    "info": 1318,
+    "freeze": 13,
+    "kill": 15
+   },
+   {
+    "verdict": "correct",
+    "ok": 52561,
+    "fail": 8518,
+    "info": 1437,
+    "freeze": 13,
+    "kill": 15
+   },
+   {
+    "verdict": "correct",
+    "ok": 52291,
+    "fail": 8934,
+    "info": 1415,
+    "freeze": 14,
+    "kill": 13
+   },
+   {
+    "verdict": "correct",
+    "ok": 53541,
+    "fail": 8707,
+    "info": 929,
+    "freeze": 17,
+    "kill": 12
+   }
+  ],
+  "summary": {
+   "etcd": "etcd Version: 3.5.17",
+   "reads": "linearizable",
+   "correct": 20,
+   "wrong": 0,
+   "undecided": 0,
+   "ok": 1019787,
+   "fail": 167049,
+   "info": 25167,
+   "freeze": 299,
+   "kill": 287
+  }
+ }
+}
