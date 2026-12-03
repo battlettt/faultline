@@ -374,6 +374,9 @@ explain.
 - **Bad input:** a line it does not understand is an error. Skipping it could hide a mistake.
 - **Exit code:** 0 correct, 1 wrong, 2 undecided or unreadable.
 
+You can also paste a history into [the lab](https://battlettt.github.io/faultline/#check). It is checked in your
+browser and never uploaded.
+
 I tested it on the 102 etcd histories that the checker [Porcupine](https://github.com/anishathalye/porcupine)
 publishes answers for. It gives the same answer on all 102: 23 correct and 79 wrong, in 0.19 seconds total on
 a CI server. CI repeats this on every push.

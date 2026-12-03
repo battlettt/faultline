@@ -276,8 +276,8 @@ rule: keep going; never stop at "done" while an improvement can be named.
 - v35: `faultline check FILE` judges a history recorded from any system: Jepsen EDN, JSON
   lines or log lines; registers with read, write and cas, and list-append transactions. Validated against
   Porcupine's 102 etcd histories with published answers (scripts/check-porcupine.py, in ci): 102 of 102 agree,
-  after a fix for unknown cas (first try 96). Next: paste a
-  history into the lab.
+  after a fix for unknown cas (first try 96). The lab checks
+  a pasted history too (CMD_CHECK, scripts/lab-check.mjs in ci).
   Mutants missed-only at 100,000 (run 47024188856) done and in the README: all nine caught 46+ times.
 
 ## Notes
