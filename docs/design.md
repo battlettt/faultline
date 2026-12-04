@@ -165,6 +165,23 @@ leader within the minimum election timeout, and a sitting leader, ignore Prepare
 `vr_check_quorum` on, a leader without a majority of Accepted replies for that long stops leading.
 Both default off, like Raft's PreVote.
 
+Membership changes (`paxos_alpha` > 0) are log entries. A change chosen in slot `s` decides who
+chooses slots from `s + alpha` on, and a leader keeps at most `alpha` unchosen slots open, so it
+always knows which servers choose the slot it proposes in. One change may replace every server, so
+the old and new majorities need not share a member. Before a leader proposes in a slot that a new
+group chooses, it runs phase 1 in the same ballot with a majority of that group. Skipping this is
+the planted bug `paxos_config_skips_phase1`. Servers can disagree about who the members are, so a
+ballot belongs to `b % paxos_owners`, a fixed number. A new server starts from a snapshot that
+also names the members. A leader that a change leaves out hands over once a majority of the new
+group holds every slot the old group chose.
+
+Three parts are for liveness only:
+
+- A removed server that still campaigns is sent what is chosen (`Chosen`).
+- A removed server keeps sending `Chosen` to the members until a majority confirm, because the
+  new group may not yet know that it is in charge.
+- A removed server names no leader to clients, so they try each server in turn.
+
 ## Simulator
 
 `World` owns nodes, storages, the network, clients, the event queue and the trace. Fault schedule

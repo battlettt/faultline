@@ -11,7 +11,7 @@ under the same simulator and checkers.
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.6 MB WebAssembly file (410 KB gzipped) that the lab runs in a worker.
 
-Thirty-five bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Thirty-six bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -56,12 +56,13 @@ rest of the nemesis.
 | `lease_wall_clock` | 382 / 20,000 (1.9%) | linearizability | 21 | 40 to 3 |
 | `snapshot_chunks_mixed` | 712 / 20,000 (3.6%) | state machine safety (snapshots) | 1 | 41 to 8 |
 | `no_check_quorum` | 20,000 / 20,000 (100%) | liveness only | 0 | 44 to 2 |
-| `paxos_forget_promise` | 9 / 20,000 (0.045%) | state machine safety (Paxos) | 2898 | 38 to 8 |
-| `paxos_first_value` | 2,379 / 20,000 (11.9%) | state machine safety (Paxos) | 1 | 51 to 5 |
-| `paxos_stale_learn` | 12,370 / 20,000 (61.9%) | state machine safety (Paxos) | 0 | 51 to 2 |
-| `paxos_promise_offset` | 9,868 / 20,000 (49.3%) | state machine safety (Paxos) | 7 | 43 to 4 |
-| `paxos_transfer_skips_phase1` | 3,304 / 20,000 (16.5%) | state machine safety (Paxos) | 2 | 30 to 7 |
+| `paxos_forget_promise` | 11 / 20,000 (0.1%) | state machine safety (Paxos) | 2898 | 38 to 8 |
+| `paxos_first_value` | 2,378 / 20,000 (11.9%) | state machine safety (Paxos) | 1 | 51 to 5 |
+| `paxos_stale_learn` | 12,365 / 20,000 (61.8%) | state machine safety (Paxos) | 0 | 51 to 2 |
+| `paxos_promise_offset` | 9,859 / 20,000 (49.3%) | state machine safety (Paxos) | 7 | 43 to 4 |
+| `paxos_transfer_skips_phase1` | 3,315 / 20,000 (16.6%) | state machine safety (Paxos) | 2 | 30 to 7 |
 | `vr_dvc_log_len` | 2,352 / 20,000 (11.8%) | state machine safety (VR snapshots) | 2 | 37 to 2 |
+| `paxos_config_skips_phase1` | 438 / 20,000 (2.2%) | state machine safety (Paxos membership) | 3 | 44 to 10 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -70,8 +71,8 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 780,000 runs** (20,000 seeds on each of the mixed,
-membership change, joint consensus, lease-read, transaction, VR, VR with snapshots, Multi-Paxos, PreVote, Raft liveness, Raft
+**The correct build: 0 violations in 820,000 runs** (20,000 seeds on each of the mixed,
+membership change, joint consensus, lease-read, transaction, VR, VR with snapshots, Multi-Paxos, Multi-Paxos membership changes (safety and liveness), PreVote, Raft liveness, Raft
 liveness with PreVote, joint consensus liveness with and without PreVote, leadership transfer,
 transfer with lease reads, follower reads, leader restart, learners, damaged log entries,
 expiring sessions, wall clock steps, snapshots in parts, one-way links, everything combined (with and without lease reads), VR
@@ -530,12 +531,13 @@ flight):
 | `learner_counts` | state machine safety, 21 steps (4 nodes, 1 learner catch-up) | 377,095 | 1.9 s |
 | `corrupt_truncates` | state machine safety, 15 steps (1 crash, 1 damaged entry) | 26,469 | 0.1 s |
 | `snapshot_chunks_mixed` | state machine safety (snapshots), 23 steps (snapshots in 2 parts, 1 drop) | 40,933 | 0.2 s |
-| `paxos_forget_promise` | leader completeness, 11 steps (Multi-Paxos, 1 crash) | 122,242 | 0.6 s |
-| `paxos_first_value` | leader completeness, 18 steps (Multi-Paxos, ballots up to 3) | 272,540 | 2.2 s |
-| `paxos_stale_learn` | state machine safety, 14 steps (Multi-Paxos, 3 proposals, 2 drops) | 2,004,942 | 13.3 s |
-| `paxos_promise_offset` | leader completeness, 16 steps (Multi-Paxos, 3 proposals) | 8,770 | 0.0 s |
+| `paxos_forget_promise` | leader completeness, 11 steps (Multi-Paxos, 1 crash) | 122,271 | 0.5 s |
+| `paxos_first_value` | leader completeness, 18 steps (Multi-Paxos, ballots up to 3) | 277,517 | 1.9 s |
+| `paxos_stale_learn` | state machine safety, 14 steps (Multi-Paxos, 3 proposals, 2 drops) | 2,019,497 | 11.4 s |
+| `paxos_promise_offset` | leader completeness, 16 steps (Multi-Paxos, 3 proposals) | 8,839 | 0.0 s |
 | `paxos_transfer_skips_phase1` | leader completeness, 8 steps (Multi-Paxos, 1 leadership transfer) | 2,825 | 0.0 s |
 | `vr_dvc_log_len` | leader completeness, 12 steps (VR with snapshots) | 11,374 | 0.1 s |
+| `paxos_config_skips_phase1` | state machine safety, 24 steps (Multi-Paxos, 4 nodes, 1 membership change) | 3,012,858 | 28.6 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,
@@ -562,14 +564,19 @@ safety instead, in 19 steps. Adding one crash to the transfer bound is too big t
 million states, no violation.
 
 Multi-Paxos, correct build: with one crash, two proposals and ballots up to 2 the search
-completes at 36,335,663 states (244 s), no violation; with three proposals and compaction after
+completes at 38,055,169 states (364 s), no violation; with three proposals and compaction after
 two applied slots (so snapshots travel in promises and to lagging acceptors) it completes at
-1,311,194 states. With one drop and ballots up to 3 it stops at 40 million states, no violation.
-With one leadership transfer it completes at 2,069,436 states. With ballots up to 5, so that a
-server can lead twice, it completes at 3,818,191 states. VR at three views stops at 40 million
+1,395,925 states. With one drop and ballots up to 3 it stops at 40 million states, no violation.
+With one leadership transfer it completes at 2,090,769 states. With ballots up to 5, so that a
+server can lead twice, it completes at 3,844,948 states. VR at three views stops at 40 million
 states. Neither finds a violation.
 VR with snapshots completes at 25,534,750 states (three proposals, one dropped message) and at 18,062,351
 (two proposals, one crash, so a server recovers from a snapshot).
+Multi-Paxos with one membership change (any new set of servers) completes with no violation at three
+bounds: 1,602,560 states (3 nodes, one proposal), 32,075,813 (the same with one crash) and 39,919,177
+(4 nodes, 3 of them voters at the start, two proposals). Adding it turned up a liveness bug in the
+original Multi-Paxos: a restarted acceptor forgets which slots were chosen and reports less than
+before, and the leader kept sending from the higher number, so that acceptor never accepted again.
 These runs compare snapshots too; the first time I ran them, they did not (see "My model
 checker skipped the snapshots it claimed to check").
 
@@ -960,8 +967,8 @@ bound. The simulator's own snapshot check was on throughout.
 - **Session expiry trades certainty for memory.** An op that meets an expired session is
   recorded as unknown, which the checker must allow either way; with a 400 ms lifetime, 10 to 25
   ops per correct run end that way.
-- **Multi-Paxos is the core protocol plus snapshots.** No membership changes, and
-  its disk is all or nothing: a crash keeps every synced promise, slot and
+- **Multi-Paxos membership changes are off in the other profiles.** They were checked with one
+  change at a time in the model checker. Multi-Paxos's disk is all or nothing: a crash keeps every synced promise, slot and
   snapshot, and the damaged-entry fault does not apply to it.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
   Faultline counts that as unavailable, not unsafe, and the liveness check counts it as outside
