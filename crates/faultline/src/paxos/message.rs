@@ -2,7 +2,7 @@
 
 use crate::kv::Kv;
 use crate::raft::log::Entry;
-use crate::Term;
+use crate::{NodeId, Term};
 use std::sync::Arc;
 
 /// One log slot as an acceptor holds it: the value and the ballot it was last accepted in.
@@ -15,8 +15,18 @@ pub struct Slot {
 /// An acceptor's slots past its snapshot, shared between messages without copying.
 pub type PaxosLog = Arc<Vec<Slot>>;
 
-/// A snapshot of the state machine as of a slot, shared without copying.
-pub type SnapKv = Option<(u64, Arc<Kv>)>;
+/// Which acceptors choose each slot: `(first slot, members)`, in slot order.
+pub type Configs = Arc<Vec<(u64, Vec<NodeId>)>>;
+
+/// The state machine as of a slot, and the configurations in force from the next slot on.
+#[derive(Clone, Debug)]
+pub struct SnapState {
+    pub kv: Arc<Kv>,
+    pub configs: Configs,
+}
+
+/// A snapshot as of a slot, shared without copying.
+pub type SnapKv = Option<(u64, SnapState)>;
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -49,7 +59,7 @@ pub enum Msg {
     Snap {
         ballot: u64,
         index: u64,
-        kv: Arc<Kv>,
+        state: SnapState,
         commit: u64,
     },
     /// Phase 2b: every slot up to `upto` holds a value accepted in `ballot` or known chosen.
@@ -58,6 +68,9 @@ pub enum Msg {
     Nack { ballot: u64, promised: u64 },
     /// Leadership transfer: the leader of `ballot` asks a caught-up acceptor to run phase 1 now.
     TimeoutNow { ballot: u64 },
+    /// Answer to a Prepare from a server that no longer chooses anything: the state machine as of
+    /// `index`. What is chosen stays chosen, so it needs no ballot.
+    Chosen { index: u64, state: SnapState },
 }
 
 impl crate::replica::WireMsg for Msg {
@@ -70,6 +83,7 @@ impl crate::replica::WireMsg for Msg {
             Msg::Accepted { .. } => "accepted",
             Msg::Nack { .. } => "nack",
             Msg::TimeoutNow { .. } => "timeout_now",
+            Msg::Chosen { .. } => "chosen",
         }
     }
 
@@ -82,6 +96,7 @@ impl crate::replica::WireMsg for Msg {
             | Msg::Accepted { ballot, .. }
             | Msg::TimeoutNow { ballot } => *ballot,
             Msg::Nack { promised, .. } => *promised,
+            Msg::Chosen { .. } => 0,
         }
     }
 
@@ -96,6 +111,7 @@ impl crate::replica::WireMsg for Msg {
                 if *transfer { " (transfer)" } else { "" }
             ),
             Msg::TimeoutNow { ballot } => format!("TimeoutNow b{ballot}"),
+            Msg::Chosen { index, .. } => format!("Chosen to slot {index}"),
             Msg::Promise {
                 ballot,
                 from,

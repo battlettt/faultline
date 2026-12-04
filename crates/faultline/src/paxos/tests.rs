@@ -334,3 +334,82 @@ fn a_paxos_leader_sends_a_lost_value_again() {
         "the first copy was lost"
     );
 }
+
+/// A restarted acceptor forgets which of its older slots were chosen, so it reports less than it
+/// once did. The leader must send from there again, or that acceptor never accepts anything more.
+#[test]
+fn a_paxos_leader_sends_again_what_a_restarted_acceptor_forgot() {
+    let mut n = three(false);
+    let now = elect(&mut n);
+    put(&mut n, 1, now, 1);
+    put(&mut n, 1, now, 2);
+    sent(&mut n[1], &[]);
+    let ballot = n[1].promised;
+    for upto in [2, 1] {
+        n[1].handle_message(
+            now,
+            Envelope {
+                from: 0,
+                to: 1,
+                msg: Msg::Accepted { ballot, upto },
+            },
+        );
+    }
+    let later = now + n[1].cfg.heartbeat_us;
+    n[1].tick(later);
+    assert!(
+        sent(&mut n[1], &[0])
+            .iter()
+            .any(|e| matches!(&e.msg, Msg::Accept { start: 2, entries, .. } if entries.len() == 1)),
+        "slot 2 goes out again"
+    );
+}
+
+#[test]
+fn correct_paxos_membership_passes_a_small_sweep() {
+    for name in ["paxos_membership", "paxos_membership_liveness"] {
+        let p = FaultProfile::named(name).unwrap();
+        let (_, bad) = sweep(&p, 0..60);
+        assert!(bad.is_empty(), "{name}, failing seeds: {bad:?}");
+    }
+}
+
+/// The nemesis really does change the membership.
+#[test]
+fn paxos_membership_changes_happen() {
+    let p = FaultProfile::named("paxos_membership").unwrap();
+    let changes: u64 = (0..20)
+        .map(|seed| sim::run(&Scenario::random(seed, &p)).stats.config_changes)
+        .sum();
+    assert!(changes > 20, "only {changes} changes in 20 runs");
+}
+
+/// A window of `alpha` open slots: a leader never proposes past it, however many clients ask.
+#[test]
+fn a_paxos_leader_stays_inside_its_window() {
+    let mut cfg = three(false)[0].cfg.clone();
+    cfg.paxos_alpha = 2;
+    cfg.paxos_owners = 4;
+    let mut n: Vec<PaxosReplica> = (0..3)
+        .map(|i| {
+            let d = PaxosReplica::fresh_disk(i, &[0, 1, 2]);
+            PaxosReplica::boot(i, &cfg, d, Rng::new(i as u64), 0)
+        })
+        .collect();
+    let now = elect(&mut n);
+    for seq in 1..=5 {
+        n[1].handle_client(
+            now,
+            ClientRequest {
+                client: seq as u32,
+                seq,
+                op: Op::Put {
+                    key: "k".into(),
+                    value: "v".into(),
+                },
+            },
+        );
+    }
+    assert_eq!(n[1].status, Status::Leader);
+    assert_eq!(n[1].last(), n[1].commit() + 2);
+}

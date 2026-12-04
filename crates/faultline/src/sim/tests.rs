@@ -131,6 +131,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::PaxosTransferSkipsPhase1, 2),
         // Needs VR snapshots (`vr_snapshots`).
         (Bug::VrDvcLogLen, 2),
+        // Needs Multi-Paxos membership changes (`paxos_membership`).
+        (Bug::PaxosConfigSkipsPhase1, 3),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

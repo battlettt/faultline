@@ -154,6 +154,8 @@ impl McConfig {
             learners: self.learners,
             snapshot_parts: self.snapshot_parts,
             vr_snapshots: self.vr_snapshots,
+            paxos_alpha: (self.protocol == Protocol::Paxos && self.joint) as u64,
+            paxos_owners: self.nodes,
             ..RaftConfig::default()
         }
     }

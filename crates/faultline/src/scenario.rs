@@ -405,6 +405,9 @@ impl Default for Scenario {
     }
 }
 
+/// The window of the Paxos membership profiles.
+const PAXOS_ALPHA: u64 = 4;
+
 impl Scenario {
     pub fn raft_config(&self) -> RaftConfig {
         RaftConfig {
@@ -418,6 +421,12 @@ impl Scenario {
             snapshot_parts: self.snapshot_parts,
             vr_check_quorum: self.vr_check_quorum,
             vr_snapshots: self.vr_snapshots,
+            paxos_alpha: if self.protocol == Protocol::Paxos && self.joint {
+                PAXOS_ALPHA
+            } else {
+                0
+            },
+            paxos_owners: self.nodes,
             // Snapshots in parts and VR snapshots use frequent snapshots so transfers often race
             // with view changes and compaction.
             max_entries_per_append: match self.append_max {
@@ -1238,6 +1247,17 @@ impl FaultProfile {
         k
     }
 
+    /// Multi-Paxos that swaps up to two servers at a time, half of the changes aimed at the
+    /// leader.
+    fn paxos_membership(&mut self) {
+        self.protocol = Protocol::Paxos;
+        self.membership = true;
+        self.joint = true;
+        self.aim_membership = true;
+        self.prevote = true;
+        self.vr_check_quorum = true;
+    }
+
     /// The profile a sweep uses to hunt one planted bug: every in-model fault, plus whatever
     /// that bug needs to be reachable at all (lease reads, membership changes).
     pub fn for_bug(bug: Option<Bug>) -> FaultProfile {
@@ -1251,6 +1271,7 @@ impl FaultProfile {
                     p.workload = Workload::ListAppend
                 }
                 Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
+                Bug::PaxosConfigSkipsPhase1 => p.paxos_membership(),
                 Bug::VrDvcLogLen => {
                     p.protocol = Protocol::Vr;
                     p.vr_snapshots = true;
@@ -1320,6 +1341,11 @@ impl FaultProfile {
             "membership" => p.membership = true,
             "txn" => p.workload = Workload::ListAppend,
             "vr" => p.protocol = Protocol::Vr,
+            "paxos_membership" => p.paxos_membership(),
+            "paxos_membership_liveness" => {
+                p.paxos_membership();
+                p.settle_us = LIVENESS_TAIL_US;
+            }
             "vr_snapshots" => {
                 p.protocol = Protocol::Vr;
                 p.vr_snapshots = true;

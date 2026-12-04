@@ -61,6 +61,13 @@ pub struct RaftConfig {
     /// replicas. Off by default so v1/v2 VR golden fingerprints hold.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vr_snapshots: bool,
+    /// Paxos only: a membership change chosen in slot `s` takes effect at slot `s + alpha`, and
+    /// at most `alpha` slots are in flight (0: no membership changes).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub paxos_alpha: u64,
+    /// Paxos membership changes: ballot `b` belongs to server `b % paxos_owners`.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub paxos_owners: u8,
     /// Client sessions expire after this long without a command, judged by the leader's stamps
     /// in the log (Raft dissertation, section 6.3); 0 keeps them forever.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
@@ -92,6 +99,8 @@ impl Default for RaftConfig {
             snapshot_parts: 0,
             vr_check_quorum: false,
             vr_snapshots: false,
+            paxos_alpha: 0,
+            paxos_owners: 0,
         }
     }
 }
@@ -102,4 +111,8 @@ fn is_zero_u64(x: &u64) -> bool {
 
 fn is_zero_u8(x: &u8) -> bool {
     *x == 0
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
 }

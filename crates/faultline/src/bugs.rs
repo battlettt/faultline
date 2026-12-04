@@ -123,10 +123,14 @@ pub enum Bug {
     /// memory (`log.len()`) instead of total op number (`snap + log.len()`), so a replica that
     /// compacted its log loses the view change to a lagging replica and committed ops are lost.
     VrDvcLogLen,
+    /// Multi-Paxos membership changes: a leader proposes in slots a new configuration chooses
+    /// without running phase 1 with a majority of it. The old and new majorities need not
+    /// overlap, so it can overwrite a value an earlier leader already had chosen there.
+    PaxosConfigSkipsPhase1,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 35] = [
+    pub const ALL: [Bug; 36] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -162,6 +166,7 @@ impl Bug {
         Bug::PaxosPromiseOffset,
         Bug::PaxosTransferSkipsPhase1,
         Bug::VrDvcLogLen,
+        Bug::PaxosConfigSkipsPhase1,
     ];
 
     pub fn name(self) -> &'static str {
@@ -201,6 +206,7 @@ impl Bug {
             Bug::PaxosPromiseOffset => "paxos_promise_offset",
             Bug::PaxosTransferSkipsPhase1 => "paxos_transfer_skips_phase1",
             Bug::VrDvcLogLen => "vr_dvc_log_len",
+            Bug::PaxosConfigSkipsPhase1 => "paxos_config_skips_phase1",
         }
     }
 

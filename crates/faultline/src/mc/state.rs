@@ -498,6 +498,7 @@ impl<R: Checkable> McState<R> {
                 // A compacted index is checked by the snapshot invariant instead.
                 t < term
                     && ix > node.snap_index()
+                    && ix <= node.complete_to()
                     && node.entry_digest(ix) != self.applied.get(&ix).copied()
             });
             if let Some((ix, t)) = lost {

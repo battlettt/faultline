@@ -22,6 +22,13 @@
 //! - A leader hands over by asking an acceptor that holds all its slots to run phase 1 at once.
 //!   The transfer only starts an ordinary ballot early, so it needs no safety rule of its own.
 //! - Reads go through the log like writes.
+//! - Membership changes (`paxos_alpha` > 0) are log entries. One chosen in slot `s` governs slots
+//!   from `s + alpha` on, and a leader proposes slot `t` only once every slot up to `t - alpha` is
+//!   chosen and applied, so it always knows which acceptors choose `t`. A change may replace any
+//!   number of servers, so the old and new majorities need not overlap: before its first proposal
+//!   in a slot the new acceptors choose, a leader runs phase 1 (in the same ballot) with a
+//!   majority of them too. Ballots then belong to `b % paxos_owners`, fixed for good, because
+//!   replicas may disagree about the members.
 
 pub mod message;
 
@@ -31,12 +38,12 @@ use crate::kv::{Command, Kv};
 use crate::raft::log::{Entry, EntryData};
 use crate::raft::message::{ClientReply, ClientRequest, Envelope, Reply};
 use crate::raft::storage::DiskMode;
-use crate::raft::{kv_digest, put, put_kv, Output, Role};
+use crate::raft::{kv_digest, put, put_kv, ConfigChange, Output, Role};
 use crate::replica::Replica;
 use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
-pub use message::{Msg, PaxosLog, Slot, SnapKv};
-use std::collections::BTreeMap;
+pub use message::{Configs, Msg, PaxosLog, Slot, SnapKv, SnapState};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,7 +60,7 @@ pub struct PaxosDisk {
     members: Vec<NodeId>,
     promised: u64,
     snap: u64,
-    snap_kv: Arc<Kv>,
+    snap_state: SnapState,
     log: PaxosLog,
     syncs: u64,
 }
@@ -64,15 +71,18 @@ pub struct PaxosReplica {
     cfg: RaftConfig,
     rng: Rng,
     now: u64,
+    /// The newest configuration this replica has applied.
     pub members: Vec<NodeId>,
+    /// The configurations that govern the slots past the commit point.
+    configs: Configs,
     /// The highest ballot this acceptor has promised (and, as leader or candidate, its own).
     pub promised: u64,
     pub status: Status,
     /// Heard an Accept from the owner of `promised`.
     pub leader_known: bool,
-    /// Every slot up to here is chosen, applied and compacted into `snap_kv`.
+    /// Every slot up to here is chosen, applied and compacted into `snap_state`.
     pub snap: u64,
-    snap_kv: Arc<Kv>,
+    snap_state: SnapState,
     /// Slots `snap + 1` on.
     pub log: PaxosLog,
     /// Every slot up to here is chosen, and this replica holds its chosen value.
@@ -84,6 +94,15 @@ pub struct PaxosReplica {
     promises: BTreeMap<NodeId, (SnapKv, Vec<Slot>)>,
     /// Leader: the highest slot each acceptor holds in this ballot, and the next slot to send.
     acked: BTreeMap<NodeId, u64>,
+    /// Leader with membership changes on: the last slot proposed in this ballot; the acceptors
+    /// that promised it and what they held past that slot; the slot phase 1 was last asked for;
+    /// and the requests that wait for a free slot.
+    proposed: u64,
+    votes: BTreeMap<NodeId, BTreeMap<u64, Slot>>,
+    asked: u64,
+    waiting: VecDeque<ClientRequest>,
+    /// Outside the configuration: the members that have said they know what this server knows.
+    told: BTreeSet<NodeId>,
     sent: BTreeMap<NodeId, u64>,
     /// Leader: slot -> (client, seq) to answer once it executes.
     pending: BTreeMap<u64, (u32, u64)>,
@@ -107,8 +126,72 @@ impl PaxosReplica {
         (self.members.len().max(1) - 1) / 2
     }
 
+    /// Membership changes are on.
+    fn windowed(&self) -> bool {
+        self.cfg.paxos_alpha > 0
+    }
+
+    /// The acceptors that choose slot `s`, which must lie past the commit point.
+    fn config_at(&self, s: u64) -> &[NodeId] {
+        self.configs
+            .iter()
+            .rev()
+            .find(|(first, _)| *first <= s)
+            .map_or(&[], |(_, m)| m)
+    }
+
+    /// `count` acceptors that choose slot `s` satisfy `has`: is that a majority?
+    fn majority(&self, s: u64, has: impl Fn(NodeId) -> bool) -> bool {
+        let c = self.config_at(s);
+        c.iter().filter(|&&m| has(m)).count() * 2 > c.len()
+    }
+
+    /// Every acceptor of a slot past the commit point, as far as this replica knows.
+    fn active(&self) -> Vec<NodeId> {
+        let mut v: Vec<NodeId> = Vec::new();
+        for (_, c) in self.configs.iter() {
+            for &m in c {
+                if !v.contains(&m) {
+                    v.push(m);
+                }
+            }
+        }
+        v
+    }
+
+    /// May run phase 1: in a configuration it knows, or in one it accepted. A restarted acceptor
+    /// forgets what was chosen past its snapshot, so the change that added it may be in its log
+    /// alone. Running phase 1 is always safe.
+    fn may_campaign(&self) -> bool {
+        self.active().contains(&self.id)
+            || self.windowed()
+                && (self.commit.max(self.snap) + 1..=self.last()).any(|s| {
+                    matches!(&self.slot(s).entry.data, EntryData::Config(m) if m.contains(&self.id))
+                })
+    }
+
+    /// Forget configurations that govern only chosen slots.
+    fn prune_configs(&mut self) {
+        let next = self.commit + 1;
+        while self.configs.len() > 1 && self.configs[1].0 <= next {
+            Arc::make_mut(&mut self.configs).remove(0);
+        }
+    }
+
+    /// The last slot this leader has proposed.
+    fn top(&self) -> u64 {
+        if self.windowed() {
+            self.proposed
+        } else {
+            self.last()
+        }
+    }
+
     /// The replica that owns ballot `b`.
     pub fn owner(&self, b: u64) -> Option<NodeId> {
+        if self.windowed() {
+            return Some((b % self.cfg.paxos_owners as u64) as NodeId);
+        }
         if self.members.is_empty() {
             None
         } else {
@@ -144,9 +227,8 @@ impl PaxosReplica {
     }
 
     fn others(&self) -> Vec<NodeId> {
-        self.members
-            .iter()
-            .copied()
+        self.active()
+            .into_iter()
             .filter(|&m| m != self.id)
             .collect()
     }
@@ -190,6 +272,14 @@ impl PaxosReplica {
             .unwrap_or_default()
     }
 
+    /// The state machine and the configurations as of the last applied slot.
+    fn state_now(&self) -> SnapState {
+        SnapState {
+            kv: Arc::new(self.kv.clone()),
+            configs: self.configs.clone(),
+        }
+    }
+
     /// Compact applied slots once enough of them sit above the snapshot.
     fn maybe_compact(&mut self) {
         let t = self.cfg.snapshot_threshold;
@@ -199,7 +289,8 @@ impl PaxosReplica {
         let k = (self.applied - self.snap) as usize;
         Arc::make_mut(&mut self.log).drain(..k);
         self.snap = self.applied;
-        self.snap_kv = Arc::new(self.kv.clone());
+        self.prune_configs();
+        self.snap_state = self.state_now();
         self.sync();
         self.outbox.push(Output::Snapshot {
             index: self.snap,
@@ -209,15 +300,20 @@ impl PaxosReplica {
 
     /// Adopt a snapshot of chosen slots up to `index`, if it is ahead of what is known chosen
     /// here. Slots past it stay: each is its own instance.
-    fn install(&mut self, index: u64, kv: Arc<Kv>) {
+    fn install(&mut self, index: u64, state: SnapState) {
         if index <= self.commit {
             return;
         }
         let drop = (index.min(self.last()) - self.snap) as usize;
         Arc::make_mut(&mut self.log).drain(..drop);
         self.snap = index;
-        self.kv = (*kv).clone();
-        self.snap_kv = kv;
+        self.kv = (*state.kv).clone();
+        self.configs = state.configs.clone();
+        self.told.clear();
+        if let Some((_, m)) = self.configs.last() {
+            self.members = m.clone();
+        }
+        self.snap_state = state;
         self.commit = index;
         self.applied = index;
         self.pending.retain(|&s, _| s > index);
@@ -244,12 +340,20 @@ impl PaxosReplica {
                     }
                 }
             }
+            if let EntryData::Config(m) = &e.data {
+                if self.windowed() {
+                    Arc::make_mut(&mut self.configs).push((s + self.cfg.paxos_alpha, m.clone()));
+                    self.members = m.clone();
+                    self.told.clear();
+                }
+            }
             self.outbox.push(Output::Applied {
                 index: s,
                 term: e.term,
                 digest: e.digest(),
             });
         }
+        self.prune_configs();
         self.maybe_compact();
     }
 
@@ -265,6 +369,10 @@ impl PaxosReplica {
         self.acked.clear();
         self.sent.clear();
         self.pending.clear();
+        self.votes.clear();
+        self.waiting.clear();
+        self.proposed = 0;
+        self.asked = 0;
         self.transfer = None;
         self.reset_timer();
     }
@@ -308,6 +416,15 @@ impl PaxosReplica {
     }
 
     fn on_prepare(&mut self, from_node: NodeId, ballot: u64, from: u64, transfer: bool) {
+        if self.windowed() && from <= self.applied && !self.active().contains(&from_node) {
+            // A change it never heard of removed this server: it would ask forever.
+            let msg = Msg::Chosen {
+                index: self.applied,
+                state: self.state_now(),
+            };
+            self.send(from_node, msg);
+            return;
+        }
         // Sticky leader (with `prevote` on, the Paxos form of Raft's section 4.2.3 rule): an
         // acceptor that heard its leader less than an election timeout ago ignores a Prepare.
         // A server that cannot hear would otherwise depose every leader, again and again.
@@ -317,7 +434,10 @@ impl PaxosReplica {
         let heard_leader = self.status == Status::Follower
             && self.leader_known
             && self.now < self.contact + self.cfg.election_min_us;
-        let sticky = self.cfg.prevote && !self.cfg.timeless && !transfer;
+        // Phase 1 of the ballot already promised (its leader needs this acceptor's slots, after a
+        // membership change) deposes nobody.
+        let again = self.windowed() && ballot == self.promised;
+        let sticky = self.cfg.prevote && !self.cfg.timeless && !transfer && !again;
         if sticky && (heard_leader || self.status == Status::Leader) {
             return;
         }
@@ -338,7 +458,7 @@ impl PaxosReplica {
                 self.deadline = deadline;
             }
         }
-        let snap = (self.snap >= from).then(|| (self.snap, self.snap_kv.clone()));
+        let snap = (self.snap >= from).then(|| (self.snap, self.snap_state.clone()));
         let accepted = self.tail(from);
         self.send(
             from_node,
@@ -359,6 +479,10 @@ impl PaxosReplica {
         snap: SnapKv,
         accepted: Vec<Slot>,
     ) {
+        if self.windowed() && self.status == Status::Leader && ballot == self.promised {
+            self.late_promise(from_node, from, snap, accepted);
+            return;
+        }
         if self.status != Status::Candidate || ballot != self.promised || from != self.from {
             return;
         }
@@ -369,10 +493,268 @@ impl PaxosReplica {
     }
 
     fn maybe_lead(&mut self) {
-        if self.status != Status::Candidate || self.promises.len() < self.f() + 1 {
+        if self.status != Status::Candidate {
+            return;
+        }
+        if self.windowed() {
+            if self.majority(self.from, |m| self.promises.contains_key(&m)) {
+                self.lead_window();
+            }
+            return;
+        }
+        if self.promises.len() < self.f() + 1 {
             return;
         }
         self.lead();
+    }
+
+    // ----- membership changes ---------------------------------------------------------------
+
+    /// Phase 1 is done for the first open slot: lead, and propose slot by slot as the window and
+    /// phase 1 allow.
+    fn lead_window(&mut self) {
+        let from = self.from;
+        let promises = std::mem::take(&mut self.promises);
+        let newest = promises
+            .values()
+            .filter_map(|(sn, _)| sn.clone())
+            .max_by_key(|(i, _)| *i);
+        if let Some((i, state)) = newest {
+            self.install(i, state);
+        }
+        self.status = Status::Leader;
+        self.leader_known = true;
+        self.proposed = self.commit;
+        self.asked = 0;
+        self.votes.clear();
+        for (m, (sn, v)) in promises {
+            let held = self.held(from, &sn, v);
+            self.votes.insert(m, held);
+        }
+        self.acked = BTreeMap::from([(self.id, self.proposed)]);
+        self.sent = self
+            .others()
+            .into_iter()
+            .map(|m| (m, self.proposed))
+            .collect();
+        self.heard.clear();
+        self.quorum_at = if self.cfg.timeless || !self.cfg.vr_check_quorum {
+            u64::MAX
+        } else {
+            self.now + self.cfg.election_min_us
+        };
+        self.heartbeat = self.now + self.cfg.heartbeat_us;
+        self.extend();
+    }
+
+    /// The slots of a promise this leader has yet to propose in.
+    fn held(&self, from: u64, snap: &SnapKv, accepted: Vec<Slot>) -> BTreeMap<u64, Slot> {
+        let start = snap.as_ref().map_or(from, |(i, _)| i + 1);
+        (start..)
+            .zip(accepted)
+            .filter(|(s, _)| *s > self.proposed)
+            .collect()
+    }
+
+    /// A promise that reaches a leader: an acceptor that promised after the first majority, or
+    /// one a membership change brought in.
+    fn late_promise(&mut self, node: NodeId, from: u64, snap: SnapKv, accepted: Vec<Slot>) {
+        if self.votes.contains_key(&node) {
+            return;
+        }
+        if let Some((i, state)) = snap.clone() {
+            self.install(i, state);
+            if self.commit > self.proposed {
+                self.proposed = self.commit;
+                let p = self.proposed;
+                self.acked.insert(self.id, p);
+                for v in self.votes.values_mut() {
+                    v.retain(|&s, _| s > p);
+                }
+            }
+        }
+        let held = self.held(from, &snap, accepted);
+        self.votes.insert(node, held);
+        self.extend();
+    }
+
+    /// Phase 1 of this ballot covers slot `t`: a majority of its acceptors have promised.
+    fn ready(&self, t: u64) -> bool {
+        if !self.config_at(t).contains(&self.id) {
+            return false;
+        }
+        // Bug: the majority this leader was elected by is taken to speak for every later
+        // configuration too.
+        self.cfg.bugs.has(Bug::PaxosConfigSkipsPhase1)
+            || self.majority(t, |m| self.votes.contains_key(&m))
+    }
+
+    /// Ask the acceptors of the next slot for the promises phase 1 lacks.
+    fn ask(&mut self) {
+        let t = self.proposed + 1;
+        self.asked = t;
+        let ballot = self.promised;
+        for m in self.config_at(t).to_vec() {
+            if m != self.id && !self.votes.contains_key(&m) {
+                self.send(
+                    m,
+                    Msg::Prepare {
+                        ballot,
+                        from: t,
+                        transfer: false,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Put `entry` in the next slot, in this leader's ballot.
+    fn place(&mut self, entry: Arc<Entry>) -> u64 {
+        let t = self.proposed + 1;
+        let i = (t - self.snap - 1) as usize;
+        let slot = Slot {
+            ballot: self.promised,
+            entry,
+        };
+        let log = Arc::make_mut(&mut self.log);
+        if i < log.len() {
+            log[i] = slot;
+        } else {
+            log.push(slot);
+        }
+        self.proposed = t;
+        self.acked.insert(self.id, t);
+        for v in self.votes.values_mut() {
+            v.remove(&t);
+        }
+        self.sync();
+        t
+    }
+
+    /// Propose in every slot that is open: what phase 1 found there, then what clients wait for,
+    /// then no-ops while a membership change waits for the slots before it.
+    fn extend(&mut self) {
+        let mut placed = false;
+        while self.status == Status::Leader {
+            let t = self.proposed + 1;
+            if t > self.commit + self.cfg.paxos_alpha {
+                break;
+            }
+            let last_first = self.configs.last().map_or(0, |(first, _)| *first);
+            let found = self.votes.values().any(|v| !v.is_empty());
+            if !self.ready(t) {
+                let member = self.config_at(t).contains(&self.id);
+                if member && self.asked != t {
+                    self.ask();
+                }
+                break;
+            }
+            let pick = self
+                .votes
+                .values()
+                .filter_map(|v| v.get(&t))
+                .max_by_key(|x| x.ballot)
+                .map(|x| x.entry.clone());
+            let b = self.promised;
+            if let Some(e) = pick {
+                self.place(e);
+            } else if let Some(req) = (!found).then(|| self.waiting.pop_front()).flatten() {
+                let (client, seq) = (req.client, req.seq);
+                let cmd = Command {
+                    client,
+                    seq,
+                    op: req.op,
+                    at: 0,
+                };
+                let n = self.place(Arc::new(Entry::new(b, EntryData::Cmd(cmd))));
+                self.pending.insert(n, (client, seq));
+            } else if found || t < last_first {
+                self.place(Arc::new(Entry::new(b, EntryData::Noop)));
+            } else {
+                break;
+            }
+            placed = true;
+        }
+        if placed {
+            self.broadcast_accept(false);
+            self.advance_commit();
+        }
+    }
+
+    fn on_chosen(&mut self, from: NodeId, index: u64, state: SnapState) {
+        if index > self.commit {
+            let b = self.promised;
+            self.step_down(b);
+            self.install(index, state);
+        }
+        // Ballot 0 belongs to no leader: it only says what this server knows.
+        let upto = self.commit;
+        self.send(from, Msg::Accepted { ballot: 0, upto });
+    }
+
+    /// A retired server still has members to tell. A change may be chosen while most of the
+    /// servers it brings in have yet to hear of it; if the ones that know all retire or stop, the
+    /// new members would wait for a leader forever.
+    fn must_tell(&self) -> bool {
+        self.windowed()
+            && self.applied > 0
+            && self
+                .members
+                .iter()
+                .filter(|m| self.told.contains(m))
+                .count()
+                * 2
+                <= self.members.len()
+    }
+
+    fn tell(&mut self) {
+        let (index, state) = (self.applied, self.state_now());
+        for m in self.members.clone() {
+            if !self.told.contains(&m) {
+                let state = state.clone();
+                self.send(m, Msg::Chosen { index, state });
+            }
+        }
+        self.reset_timer();
+    }
+
+    /// Where to send a client. A server outside the configuration hears no leader, so it names
+    /// nobody and the client tries the servers in turn.
+    fn hint(&self) -> Option<NodeId> {
+        if self.windowed() && !self.active().contains(&self.id) {
+            return None;
+        }
+        self.leader_known
+            .then(|| self.owner(self.promised))
+            .flatten()
+    }
+
+    /// A leader that a membership change left out hands over once a majority of the new
+    /// acceptors hold every slot the old ones chose.
+    fn maybe_hand_over(&mut self) {
+        let next = self.commit + 1;
+        if self.status != Status::Leader
+            || self.proposed != self.commit
+            || self.config_at(next).contains(&self.id)
+            || !self.majority(next, |m| {
+                self.acked.get(&m).is_some_and(|&a| a >= self.proposed)
+            })
+        {
+            return;
+        }
+        let best = self
+            .config_at(next)
+            .iter()
+            .copied()
+            .find(|m| self.acked.get(m).is_some_and(|&a| a >= self.proposed));
+        let ballot = self.promised;
+        // A last heartbeat: the new acceptors learn that the change is chosen.
+        self.broadcast_accept(true);
+        if let Some(t) = best {
+            self.send(t, Msg::TimeoutNow { ballot });
+        }
+        self.step_down(ballot);
+        self.leader_known = false;
     }
 
     /// Phase 1 is done: adopt what the promises hold and start phase 2.
@@ -385,8 +767,8 @@ impl PaxosReplica {
             .values()
             .filter_map(|(sn, _)| sn.clone())
             .max_by_key(|(i, _)| *i);
-        if let Some((i, kv)) = newest {
-            self.install(i, kv);
+        if let Some((i, state)) = newest {
+            self.install(i, state);
         }
         let base = self.commit.max(from - 1);
         // Each promise's slots start at `from`, or just past its own snapshot.
@@ -446,27 +828,44 @@ impl PaxosReplica {
     // ----- phase 2 --------------------------------------------------------------------------
 
     fn broadcast_accept(&mut self, resend: bool) {
-        let n = self.last();
+        let n = self.top();
         for m in self.others() {
             let from = if resend {
-                self.acked.get(&m).copied().unwrap_or(0)
+                // Or from lower, if it last reported less than it once did: a restarted acceptor
+                // has forgotten which of its older slots were chosen.
+                let acked = self.acked.get(&m).copied().unwrap_or(0);
+                acked.min(self.sent.get(&m).copied().unwrap_or(0))
             } else {
                 self.sent.get(&m).copied().unwrap_or(0)
             };
             let start = from.min(n) + 1;
+            if self.windowed() && start == 1 && self.applied > 0 {
+                // A newcomer starts from a snapshot, so that it knows, even after a restart, which
+                // acceptors choose the slots it goes on to hold.
+                self.sent.insert(m, self.applied);
+                let msg = Msg::Snap {
+                    ballot: self.promised,
+                    index: self.applied,
+                    state: self.state_now(),
+                    commit: self.commit,
+                };
+                self.send(m, msg);
+                continue;
+            }
             if start <= self.snap {
                 // It needs a slot this leader has compacted: send the snapshot instead.
                 self.sent.insert(m, self.snap);
                 let msg = Msg::Snap {
                     ballot: self.promised,
                     index: self.snap,
-                    kv: self.snap_kv.clone(),
+                    state: self.snap_state.clone(),
                     commit: self.commit,
                 };
                 self.send(m, msg);
                 continue;
             }
-            let entries: Vec<Arc<Entry>> = self.log[(start - self.snap - 1) as usize..]
+            let entries: Vec<Arc<Entry>> = self.log
+                [(start - self.snap - 1) as usize..(n - self.snap) as usize]
                 .iter()
                 .map(|s| s.entry.clone())
                 .collect();
@@ -488,6 +887,23 @@ impl PaxosReplica {
     }
 
     fn advance_commit(&mut self) {
+        if self.windowed() {
+            // One slot at a time: each may hold the configuration that chooses a later one.
+            let before = self.commit;
+            while self.commit < self.proposed {
+                let t = self.commit + 1;
+                if !self.majority(t, |m| self.acked.get(&m).is_some_and(|&a| a >= t)) {
+                    break;
+                }
+                self.commit = t;
+                self.execute();
+            }
+            if self.commit > before {
+                self.extend();
+            }
+            self.maybe_hand_over();
+            return;
+        }
         let mut acks: Vec<u64> = self.acked.values().copied().collect();
         acks.sort_unstable_by(|a, b| b.cmp(a));
         let q = self.f() + 1;
@@ -548,11 +964,18 @@ impl PaxosReplica {
         self.learn(from_node, ballot, commit);
     }
 
-    fn on_snap(&mut self, from_node: NodeId, ballot: u64, index: u64, kv: Arc<Kv>, commit: u64) {
+    fn on_snap(
+        &mut self,
+        from_node: NodeId,
+        ballot: u64,
+        index: u64,
+        state: SnapState,
+        commit: u64,
+    ) {
         if !self.follow(from_node, ballot) {
             return;
         }
-        self.install(index, kv);
+        self.install(index, state);
         self.learn(from_node, ballot, commit);
     }
 
@@ -574,6 +997,12 @@ impl PaxosReplica {
     }
 
     fn on_accepted(&mut self, from: NodeId, ballot: u64, upto: u64) {
+        if self.windowed() && ballot == 0 {
+            if upto >= self.applied && !self.may_campaign() {
+                self.told.insert(from);
+            }
+            return;
+        }
         if self.status != Status::Leader || ballot != self.promised {
             return;
         }
@@ -591,7 +1020,7 @@ impl PaxosReplica {
         let Some(t) = self.transfer else {
             return false;
         };
-        if self.status != Status::Leader || self.acked.get(&t).is_none_or(|&a| a < self.last()) {
+        if self.status != Status::Leader || self.acked.get(&t).is_none_or(|&a| a < self.top()) {
             return false;
         }
         self.transfer = None;
@@ -601,7 +1030,8 @@ impl PaxosReplica {
     }
 
     fn on_timeout_now(&mut self, ballot: u64) {
-        if ballot == self.promised && self.status == Status::Follower {
+        let member = !self.windowed() || self.may_campaign();
+        if ballot == self.promised && self.status == Status::Follower && member {
             self.campaign(true);
         }
     }
@@ -614,11 +1044,14 @@ impl PaxosReplica {
 
     fn on_request(&mut self, req: ClientRequest) {
         if self.status != Status::Leader {
-            let hint = self
-                .leader_known
-                .then(|| self.owner(self.promised))
-                .flatten();
+            let hint = self.hint();
             self.reply(req.client, req.seq, Reply::NotLeader(hint));
+            return;
+        }
+        if self.windowed() {
+            self.waiting.retain(|w| w.client != req.client);
+            self.waiting.push_back(req);
+            self.extend();
             return;
         }
         let cmd = Command {
@@ -650,7 +1083,10 @@ impl Replica for PaxosReplica {
             members: initial.to_vec(),
             promised: 0,
             snap: 0,
-            snap_kv: Arc::new(Kv::default()),
+            snap_state: SnapState {
+                kv: Arc::new(Kv::default()),
+                configs: Arc::new(vec![(0, initial.to_vec())]),
+            },
             log: Arc::new(Vec::new()),
             syncs: 0,
         }
@@ -662,19 +1098,29 @@ impl Replica for PaxosReplica {
             cfg: cfg.clone(),
             rng,
             now,
-            members: disk.members,
+            members: disk
+                .snap_state
+                .configs
+                .last()
+                .map_or(disk.members, |(_, m)| m.clone()),
+            configs: disk.snap_state.configs.clone(),
             promised: disk.promised,
             status: Status::Follower,
             leader_known: false,
             snap: disk.snap,
-            kv: (*disk.snap_kv).clone(),
-            snap_kv: disk.snap_kv,
+            kv: (*disk.snap_state.kv).clone(),
+            snap_state: disk.snap_state,
             log: disk.log,
             commit: disk.snap,
             applied: disk.snap,
             from: 0,
             promises: BTreeMap::new(),
             acked: BTreeMap::new(),
+            proposed: 0,
+            votes: BTreeMap::new(),
+            asked: 0,
+            waiting: VecDeque::new(),
+            told: BTreeSet::new(),
             sent: BTreeMap::new(),
             pending: BTreeMap::new(),
             deadline: u64::MAX,
@@ -687,7 +1133,7 @@ impl Replica for PaxosReplica {
             syncs: disk.syncs,
             outbox: Vec::new(),
         };
-        if r.members.contains(&id) {
+        if r.may_campaign() || r.must_tell() {
             r.reset_timer();
         }
         r
@@ -708,7 +1154,7 @@ impl Replica for PaxosReplica {
             members: self.members,
             promised,
             snap: self.snap,
-            snap_kv: self.snap_kv,
+            snap_state: self.snap_state,
             log: self.log,
             syncs: self.syncs,
         }
@@ -718,7 +1164,10 @@ impl Replica for PaxosReplica {
         self.now = now;
         // Timeless (the model checker): every tick is a timeout.
         let due = |at: u64| self.cfg.timeless || now >= at;
-        if !self.members.contains(&self.id) {
+        if self.status != Status::Leader && !self.may_campaign() {
+            if due(self.deadline) && self.must_tell() {
+                self.tell();
+            }
             return;
         }
         if self.status == Status::Leader {
@@ -726,6 +1175,9 @@ impl Replica for PaxosReplica {
                 self.transfer = None;
             }
             if due(self.heartbeat) {
+                if self.windowed() && self.asked == self.proposed + 1 && !self.ready(self.asked) {
+                    self.ask();
+                }
                 self.broadcast_accept(true);
             }
             // A leader that no majority has answered for an election timeout stops leading. Its
@@ -733,12 +1185,15 @@ impl Replica for PaxosReplica {
             // do no acceptor would ever time out and start a new ballot.
             if now >= self.quorum_at {
                 let window = self.cfg.election_min_us;
-                let heard = 1 + self
-                    .heard
-                    .values()
-                    .filter(|&&t| now.saturating_sub(t) < window)
-                    .count();
-                if heard <= self.f() && !self.cfg.bugs.has(Bug::NoCheckQuorum) {
+                let fresh = |t: &u64| now.saturating_sub(*t) < window;
+                let lost = if self.windowed() {
+                    !self.majority(self.commit + 1, |m| {
+                        m == self.id || self.heard.get(&m).is_some_and(fresh)
+                    })
+                } else {
+                    self.heard.values().filter(|t| fresh(t)).count() < self.f()
+                };
+                if lost && !self.cfg.bugs.has(Bug::NoCheckQuorum) {
                     let b = self.promised;
                     self.step_down(b);
                     self.leader_known = false;
@@ -771,9 +1226,9 @@ impl Replica for PaxosReplica {
             Msg::Snap {
                 ballot,
                 index,
-                kv,
+                state,
                 commit,
-            } => self.on_snap(from, ballot, index, kv, commit),
+            } => self.on_snap(from, ballot, index, state, commit),
             Msg::Accept {
                 ballot,
                 start,
@@ -782,12 +1237,61 @@ impl Replica for PaxosReplica {
             } => self.on_accept(from, ballot, start, entries, commit),
             Msg::Accepted { ballot, upto } => self.on_accepted(from, ballot, upto),
             Msg::Nack { ballot, promised } => self.on_nack(ballot, promised),
+            Msg::Chosen { index, state } => self.on_chosen(from, index, state),
         }
     }
 
     fn handle_client(&mut self, now: u64, req: ClientRequest) {
         self.now = now;
         self.on_request(req);
+    }
+
+    fn propose_config(&mut self, now: u64, change: ConfigChange) -> Result<Index, &'static str> {
+        self.now = now;
+        if !self.windowed() {
+            return Err("membership changes are not supported");
+        }
+        if self.status != Status::Leader {
+            return Err("not the leader");
+        }
+        let mut next = self.members.clone();
+        match change {
+            ConfigChange::Add(n) if next.contains(&n) => return Err("already a member"),
+            ConfigChange::Add(n) => next.push(n),
+            ConfigChange::Remove(n) if !next.contains(&n) => return Err("not a member"),
+            ConfigChange::Remove(_) if next.len() == 1 => {
+                return Err("cannot remove the last member")
+            }
+            ConfigChange::Remove(n) => next.retain(|&m| m != n),
+            ConfigChange::Replace(mask) => next = ConfigChange::members(mask),
+        }
+        next.sort_unstable();
+        let mut now_members = self.members.clone();
+        now_members.sort_unstable();
+        if next.is_empty() || next == now_members {
+            return Err("not a change");
+        }
+        let in_log = (self.commit + 1..=self.proposed)
+            .any(|s| matches!(self.slot(s).entry.data, EntryData::Config(_)));
+        if in_log || self.configs.len() > 1 {
+            return Err("a membership change is in progress");
+        }
+        let t = self.proposed + 1;
+        if t > self.commit + self.cfg.paxos_alpha
+            || !self.ready(t)
+            || self.votes.values().any(|v| !v.is_empty())
+        {
+            return Err("no slot is open");
+        }
+        let b = self.promised;
+        self.place(Arc::new(Entry::new(b, EntryData::Config(next))));
+        self.broadcast_accept(false);
+        self.advance_commit();
+        Ok(t)
+    }
+
+    fn quorum_sets(&self) -> Vec<Vec<NodeId>> {
+        self.configs.iter().map(|(_, m)| m.clone()).collect()
     }
 
     fn transfer_leadership(&mut self, now: u64, target: NodeId) -> Result<(), &'static str> {
@@ -807,6 +1311,13 @@ impl Replica for PaxosReplica {
     fn next_deadline(&self) -> u64 {
         if self.status == Status::Leader {
             self.heartbeat.min(self.quorum_at)
+        } else if self.windowed() && !self.may_campaign() {
+            // A server outside every configuration it knows never campaigns.
+            if self.must_tell() {
+                self.deadline
+            } else {
+                u64::MAX
+            }
         } else {
             self.deadline
         }
@@ -883,12 +1394,27 @@ fn put_slots(out: &mut Vec<u8>, slots: &[Slot]) {
 
 fn put_snap(out: &mut Vec<u8>, snap: &SnapKv) {
     match snap {
-        Some((i, kv)) => {
+        Some((i, state)) => {
             out.push(1);
             put(out, *i);
-            put(out, kv_digest(kv));
+            put(out, kv_digest(&state.kv));
+            put_configs(out, &state.configs);
         }
         None => out.push(0),
+    }
+}
+
+/// Nothing for the first configuration alone, so states without membership changes hash as
+/// before. Node ids are never renamed here (Paxos states are not symmetric).
+fn put_configs(out: &mut Vec<u8>, configs: &Configs) {
+    if configs.len() == 1 && configs[0].0 == 0 {
+        return;
+    }
+    out.push(configs.len() as u8);
+    for (first, m) in configs.iter() {
+        put(out, *first);
+        out.push(m.len() as u8);
+        out.extend(m.iter().copied());
     }
 }
 
@@ -915,6 +1441,15 @@ impl crate::mc::Checkable for PaxosReplica {
         self.log.get(i).map(|s| s.entry.digest())
     }
 
+    /// With membership changes a leader has run phase 1 only for the slots it has proposed.
+    fn complete_to(&self) -> Index {
+        if self.windowed() {
+            self.proposed
+        } else {
+            Index::MAX
+        }
+    }
+
     /// Leaves out the clock, the timers, the RNG and the sync count.
     fn encode(&self, perm: &[NodeId], out: &mut Vec<u8>) {
         out.push(perm[self.id as usize]);
@@ -923,7 +1458,8 @@ impl crate::mc::Checkable for PaxosReplica {
         out.push(self.status as u8);
         out.push(self.leader_known as u8);
         put(out, self.snap);
-        put(out, kv_digest(&self.snap_kv));
+        put(out, kv_digest(&self.snap_state.kv));
+        put_configs(out, &self.snap_state.configs);
         put_slots(out, &self.log);
         put(out, self.commit);
         put(out, self.applied);
@@ -958,6 +1494,28 @@ impl crate::mc::Checkable for PaxosReplica {
             put(out, *c as u64);
             put(out, *q);
         }
+        if self.windowed() {
+            put_configs(out, &self.configs);
+            put(out, self.proposed);
+            put(out, self.asked);
+            out.push(self.votes.len() as u8);
+            for (m, held) in &self.votes {
+                out.push(*m);
+                put(out, held.len() as u64);
+                for (s, x) in held {
+                    put(out, *s);
+                    put(out, x.ballot);
+                    put(out, x.entry.digest());
+                }
+            }
+            out.push(self.told.len() as u8);
+            out.extend(self.told.iter().copied());
+            out.push(self.waiting.len() as u8);
+            for w in &self.waiting {
+                put(out, w.client as u64);
+                put(out, w.seq);
+            }
+        }
         // Only while a transfer waits, so states without transfers hash as before.
         if let Some(t) = self.transfer {
             out.push(perm[t as usize]);
@@ -968,7 +1526,8 @@ impl crate::mc::Checkable for PaxosReplica {
         put_members(out, perm, &d.members);
         put(out, d.promised);
         put(out, d.snap);
-        put(out, kv_digest(&d.snap_kv));
+        put(out, kv_digest(&d.snap_state.kv));
+        put_configs(out, &d.snap_state.configs);
         put_slots(out, &d.log);
     }
 
@@ -987,6 +1546,12 @@ impl crate::mc::Checkable for PaxosReplica {
                 if *transfer {
                     out.push(1);
                 }
+            }
+            Msg::Chosen { index, state } => {
+                out.push(7);
+                put(out, *index);
+                put(out, kv_digest(&state.kv));
+                put_configs(out, &state.configs);
             }
             Msg::TimeoutNow { ballot } => {
                 out.push(6);
@@ -1007,13 +1572,14 @@ impl crate::mc::Checkable for PaxosReplica {
             Msg::Snap {
                 ballot,
                 index,
-                kv,
+                state,
                 commit,
             } => {
                 out.push(5);
                 put(out, *ballot);
                 put(out, *index);
-                put(out, kv_digest(kv));
+                put(out, kv_digest(&state.kv));
+                put_configs(out, &state.configs);
                 put(out, *commit);
             }
             Msg::Accept {
@@ -1067,6 +1633,7 @@ impl crate::mc::Checkable for PaxosReplica {
                 "n{i} (leader, ballot {}) resends what each acceptor lacks",
                 self.promised
             ),
+            _ if !self.may_campaign() => format!("n{i} tells the members what it knows"),
             _ => format!(
                 "n{i} times out and runs phase 1 for ballot {}",
                 self.next_ballot()

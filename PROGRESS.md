@@ -311,7 +311,12 @@ rule: keep going; never stop at "done" while an improvement can be named.
   serializable 20 of 20 caught (`docs/results/real-etcd-bridge.json`). Sweep at 9586cd8: 35 of 35
   (bug 35: 2,352 / 20,000), correct 0 / 780,000 (39 sets, 31 profiles). mc: 0 violations in 31 correct runs; VR
   snapshots complete at 25,534,750 and 18,062,351 states. ci green on Linux and macOS. In the README and on the card.
-  Next (v41): Multi-Paxos membership changes.
+- v41 (in progress): Multi-Paxos membership changes (`paxos_membership`, `paxos_membership_liveness`, `mc --protocol
+  paxos --joint --reconfigs N`). A config chosen in slot s governs slots from s + alpha (4 in the simulator, 1 in mc); a
+  leader runs phase 1 again with the new acceptors. Bug 36 `paxos_config_skips_phase1` (seed 3; mc finds it in 24
+  steps, 3,012,858 states, 4 nodes). Also fixed in the base protocol: a leader never resent slots a restarted
+  acceptor had forgotten were chosen (liveness only). Removed servers are told what was chosen (`Chosen`), and tell the
+  new members until a majority answers. mc pins moved: 293,124 and 1,395,925 states. Left: sweep.yml, mc.yml, README, card.
 
 ## Notes
 

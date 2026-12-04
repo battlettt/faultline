@@ -102,6 +102,11 @@ jobs:
           $F mc --protocol vr --vr-snapshots --max-term 1 --proposals 3 --crashes 0 --drops 1 --dups 0 --max-msgs 4 --max-states $S --out c30.json
           # Two proposals with a crash: recovery from a snapshot.
           $F mc --protocol vr --vr-snapshots --max-term 1 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c31.json
+          # Multi-Paxos with one membership change (any new set of acceptors).
+          $F mc --protocol paxos --joint --reconfigs 1 --bug paxos_config_skips_phase1 --nodes 4 --voters 3 --max-term 2 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out b25.json
+          $F mc --protocol paxos --joint --reconfigs 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c32.json
+          $F mc --protocol paxos --joint --reconfigs 1 --nodes 4 --voters 3 --max-term 2 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c33.json
+          $F mc --protocol paxos --joint --reconfigs 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c34.json
       - name: merge
         run: |
           python3 - <<'PY'

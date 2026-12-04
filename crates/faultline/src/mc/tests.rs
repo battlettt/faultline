@@ -656,7 +656,20 @@ fn paxos_correct_build_is_safe_within_a_small_bound() {
     });
     assert!(r.violation.is_none(), "{:?}", r.violation);
     assert!(r.complete);
-    assert_eq!(r.states, 284_749);
+    assert_eq!(r.states, 293_124);
+}
+
+/// One membership change, any new set of acceptors, across two ballots.
+#[test]
+fn paxos_membership_is_safe_within_a_small_bound() {
+    let r = check(&McConfig {
+        joint: true,
+        reconfigs: 1,
+        max_msgs: 2,
+        ..paxos(None)
+    });
+    assert!(r.violation.is_none(), "{:?}", r.violation);
+    assert!(r.complete);
 }
 
 /// The classic: an acceptor that forgets its promise in a restart accepts a value from the
@@ -724,7 +737,7 @@ fn paxos_promise_offset_is_found_in_sixteen_steps() {
     assert_eq!(v.trace.len(), 16, "{:?}", v.trace);
     let r = check(&cfg(None));
     assert!(r.complete && r.violation.is_none(), "{:?}", r.violation);
-    assert_eq!(r.states, 1_311_194);
+    assert_eq!(r.states, 1_395_925);
 }
 
 /// A transfer target that skips phase 1 does not know what its old leader chose meanwhile. The

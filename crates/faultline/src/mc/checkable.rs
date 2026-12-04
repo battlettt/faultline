@@ -42,6 +42,11 @@ pub trait Checkable:
         None
     }
 
+    /// The leader-completeness check covers a leader's log up to here.
+    fn complete_to(&self) -> crate::Index {
+        crate::Index::MAX
+    }
+
     /// Every field that decides future behaviour in `timeless` mode, ids renamed through `perm`.
     fn encode(&self, perm: &[NodeId], out: &mut Vec<u8>);
     fn encode_disk(d: &Self::Disk, perm: &[NodeId], out: &mut Vec<u8>);
