@@ -322,7 +322,9 @@ rule: keep going; never stop at "done" while an improvement can be named.
 - v42 (in progress): damaged log entries under Multi-Paxos (`paxos_corruption`, `paxos_corruption_liveness`, `mc
   --protocol paxos --corruptions N`). Bug 37 `paxos_damaged_promises` (seed 1; mc finds it in 12 steps, 111,153 states;
   417 / 4,000 locally). Correct: 0 / 5,000; mc complete at 6,435,418 states. Simulator fix: whether a settle leaves
-  too few servers with their state is now judged after the restarts, not before. Left: sweep.yml, mc.yml, README, card.
+  too few servers with their state is now judged after the restarts, not before. CI's property test found a false
+  alarm in the linearizability checker's pruning (from 53cdc3c): an unknown CAS from the initial state can explain a
+  failed CAS that expects another value. Fixed; 450,000 property cases clean. Left: sweep.yml, mc.yml, README, card.
   Next (v43): VR membership changes (reconfiguration with epochs).
 
 ## Notes

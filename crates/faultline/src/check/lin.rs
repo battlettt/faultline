@@ -169,8 +169,10 @@ pub fn check(history: &History, budget: u64) -> LinReport {
 /// Any unknown `Put`/`Append` whose non-empty, space-free value never appears in any `Get`, `Cas`,
 /// or `CasFail` moves the state into an unmatchable value where every `CasFail` succeeds and no
 /// `Get`/`Cas` can match until a later `Put`. At most one such op is ever needed per `CasFail`,
-/// and the earliest-called ones dominate later ones. An unmentioned unknown `Cas(old, _)` can only
-/// help a `CasFail` that expects `old`, so at most one per matching `CasFail` is needed.
+/// and the earliest-called ones dominate later ones. An unmentioned unknown `Cas(old, _)` does the
+/// same, but only from state `old`. That need not be what any `CasFail` expects: from the initial
+/// state it can turn a later append's `a` into `x a`, which a `CasFail` expecting `a` then misses.
+/// So, per `old`, the earliest-called ones up to the number of `CasFail`s are kept.
 fn select_unseen<'a>(
     key: &str,
     base: &[&'a HOp],
@@ -217,11 +219,7 @@ fn select_unseen<'a>(
             OpKind::Put | OpKind::Append => any_writes.push(op),
             OpKind::Cas => {
                 if let Some(old) = &op.output {
-                    if let Some(&(_, max_ret)) = by_exp.get(old) {
-                        if op.call <= max_ret {
-                            cas_by_old.entry(old).or_default().push(op);
-                        }
-                    }
+                    cas_by_old.entry(old).or_default().push(op);
                 }
             }
             OpKind::Get | OpKind::CasFail => {}
@@ -230,10 +228,9 @@ fn select_unseen<'a>(
     any_writes.sort_by_key(|o| o.call);
     any_writes.truncate(cas_fails);
     out.extend(any_writes);
-    for (old, mut ops) in cas_by_old {
-        let cap = by_exp[old].0;
+    for (_, mut ops) in cas_by_old {
         ops.sort_by_key(|o| o.call);
-        ops.truncate(cap);
+        ops.truncate(cas_fails);
         out.extend(ops);
     }
     out

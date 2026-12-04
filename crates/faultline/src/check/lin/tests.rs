@@ -326,3 +326,18 @@ proptest! {
         prop_assert_eq!(matches!(got, LinResult::Ok), expected, "history {:?} got {:?}", ops, got);
     }
 }
+
+/// Found by `matches_brute_force` in CI: an unknown compare-and-set from the initial state, whose
+/// value nobody saw, turns the append's `a2` into `p1 a2`, which the failed compare-and-set
+/// expecting `a2` then misses. The pruning kept only unknown compare-and-sets whose expected value
+/// some failed one also expected, and so reported a violation.
+#[test]
+fn an_unseen_cas_can_explain_a_failed_cas_that_expects_something_else() {
+    let ops = vec![
+        cas(0, None, "p1", 0, None),
+        cas_fail(1, Some("a2"), 33, 34),
+        app(2, "a2", 0, Some(1)),
+    ];
+    assert!(brute(&ops));
+    assert!(matches!(run(ops), LinResult::Ok));
+}
