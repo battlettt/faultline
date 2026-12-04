@@ -413,3 +413,62 @@ fn a_paxos_leader_stays_inside_its_window() {
     assert_eq!(n[1].status, Status::Leader);
     assert_eq!(n[1].last(), n[1].commit() + 2);
 }
+
+#[test]
+fn correct_paxos_passes_with_damaged_disks() {
+    for name in ["paxos_corruption", "paxos_corruption_liveness"] {
+        let p = FaultProfile::named(name).unwrap();
+        let (_, bad) = sweep(&p, 0..60);
+        assert!(bad.is_empty(), "{name}, failing seeds: {bad:?}");
+    }
+}
+
+/// An acceptor that lost a slot to its disk promises nothing until it holds the slot again.
+#[test]
+fn a_paxos_acceptor_that_lost_slots_promises_nothing_until_they_return() {
+    let mut n = three(false);
+    let now = elect(&mut n);
+    put(&mut n, 1, now, 1);
+    for e in sent(&mut n[1], &[0]) {
+        n[0].handle_message(now, e);
+    }
+    sent(&mut n[0], &[]);
+    let (cfg, ballot) = (n[0].cfg.clone(), n[0].promised);
+    let mut disk = n[0].clone().crash(DiskMode::Clean, &mut Rng::new(0));
+    disk.damaged = Some(1);
+    n[0] = PaxosReplica::boot(0, &cfg, disk, Rng::new(0), now);
+    let prepare = |n: &mut Vec<PaxosReplica>, b: u64| {
+        n[0].handle_message(
+            now,
+            Envelope {
+                from: 2,
+                to: 0,
+                msg: Msg::Prepare {
+                    ballot: b,
+                    from: 1,
+                    transfer: false,
+                },
+            },
+        );
+        sent(&mut n[0], &[2])
+            .iter()
+            .any(|e| matches!(e.msg, Msg::Promise { .. }))
+    };
+    assert!(!prepare(&mut n, ballot + 1), "slot 1 is lost");
+    let entry = n[1].slot(1).entry.clone();
+    n[0].handle_message(
+        now,
+        Envelope {
+            from: 1,
+            to: 0,
+            msg: Msg::Accept {
+                ballot,
+                start: 1,
+                entries: vec![entry],
+                commit: 0,
+            },
+        },
+    );
+    sent(&mut n[0], &[]);
+    assert!(prepare(&mut n, ballot + 1), "slot 1 is back");
+}

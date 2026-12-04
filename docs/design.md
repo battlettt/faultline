@@ -175,7 +175,12 @@ ballot belongs to `b % paxos_owners`, a fixed number. A new server starts from a
 also names the members. A leader that a change leaves out hands over once a majority of the new
 group holds every slot the old group chose.
 
-Three parts are for liveness only:
+A damaged slot, and every slot after it, is dropped on restart. The acceptor remembers the last
+slot it lost and the ballot it had promised, and neither promises nor campaigns until it holds
+that slot again, or until it holds everything a leader of a later ballot has proposed. Slots come
+back only in the promised ballot or a later one, so they are never older than the ones lost.
+
+Three parts of membership changes are for liveness only:
 
 - A removed server that still campaigns is sent what is chosen (`Chosen`).
 - A removed server keeps sending `Chosen` to the members until a majority confirm, because the
@@ -272,6 +277,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `paxos_transfer_skips_phase1` | a Paxos transfer target starts proposing without phase 1 | two values chosen in one slot; 8 steps in the model checker |
 | `vr_dvc_log_len` | a new VR primary measures logs without the ops inside snapshots | committed ops lost; leader completeness in the model checker |
 | `paxos_config_skips_phase1` | a Multi-Paxos leader proposes in slots a new configuration chooses without phase 1 there | a chosen value overwritten |
+| `paxos_damaged_promises` | a Paxos acceptor that lost slots to its disk goes on promising | a chosen value replaced; 12 steps in the model checker |
 | `paxos_stale_learn` | a Paxos follower applies whatever it holds in a slot the leader says is chosen | divergent apply when a later Accept overtakes the one carrying the new value |
 
 A bug that was tried and dropped: a follower that acknowledges an append up to the end of its own

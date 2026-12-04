@@ -319,7 +319,11 @@ rule: keep going; never stop at "done" while an improvement can be named.
   new members until a majority answers. mc pins moved: 293,124 and 1,395,925 states. Sweep at 688752b: 36 of 36 (bug 36: 438 / 20,000), correct 0 / 820,000 (41 sets). mc: 0 violations
   in 34 correct runs; Paxos membership complete at 1,602,560, 32,075,813 (crash) and 39,919,177 (4 nodes) states.
   ci green on Linux and macOS at 688752b. In the README and on the card.
-  Next (v42): pick from VR membership changes (reconfiguration with epochs) or damaged log entries under Multi-Paxos.
+- v42 (in progress): damaged log entries under Multi-Paxos (`paxos_corruption`, `paxos_corruption_liveness`, `mc
+  --protocol paxos --corruptions N`). Bug 37 `paxos_damaged_promises` (seed 1; mc finds it in 12 steps, 111,153 states;
+  417 / 4,000 locally). Correct: 0 / 5,000; mc complete at 6,435,418 states. Simulator fix: whether a settle leaves
+  too few servers with their state is now judged after the restarts, not before. Left: sweep.yml, mc.yml, README, card.
+  Next (v43): VR membership changes (reconfiguration with epochs).
 
 ## Notes
 

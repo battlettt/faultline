@@ -22,6 +22,8 @@
 //! - A leader hands over by asking an acceptor that holds all its slots to run phase 1 at once.
 //!   The transfer only starts an ordinary ballot early, so it needs no safety rule of its own.
 //! - Reads go through the log like writes.
+//! - A damaged slot and every slot after it are dropped on restart. The acceptor may have helped
+//!   choose them, so until it holds them again it promises nothing and never campaigns.
 //! - Membership changes (`paxos_alpha` > 0) are log entries. One chosen in slot `s` governs slots
 //!   from `s + alpha` on, and a leader proposes slot `t` only once every slot up to `t - alpha` is
 //!   chosen and applied, so it always knows which acceptors choose `t`. A change may replace any
@@ -63,6 +65,10 @@ pub struct PaxosDisk {
     snap_state: SnapState,
     log: PaxosLog,
     syncs: u64,
+    /// The slot a disk fault damaged, not yet noticed.
+    damaged: Option<u64>,
+    /// See `PaxosReplica::lost`.
+    lost: Option<(u64, u64)>,
 }
 
 #[derive(Clone, Debug)]
@@ -115,6 +121,9 @@ pub struct PaxosReplica {
     /// Leader: the acceptor to hand over to once it holds every slot, and when to give up.
     transfer: Option<NodeId>,
     transfer_deadline: u64,
+    /// This acceptor lost slots up to here to a damaged disk, when it had promised this ballot,
+    /// and does not hold them again yet.
+    lost: Option<(u64, u64)>,
     /// When this acceptor last took an Accept from its leader.
     contact: u64,
     syncs: u64,
@@ -280,6 +289,15 @@ impl PaxosReplica {
         }
     }
 
+    /// The lost slots are back. Every one that came back was accepted in the ballot promised at
+    /// the damage or a later one, so it is at least as new as the one lost.
+    fn check_repair(&mut self) {
+        if self.lost.is_some_and(|(slot, _)| self.last() >= slot) {
+            self.lost = None;
+            self.sync();
+        }
+    }
+
     /// Compact applied slots once enough of them sit above the snapshot.
     fn maybe_compact(&mut self) {
         let t = self.cfg.snapshot_threshold;
@@ -381,6 +399,10 @@ impl PaxosReplica {
 
     /// Run phase 1 for the next ballot; `transfer`: because the leader sent `TimeoutNow`.
     fn campaign(&mut self, transfer: bool) {
+        if self.lost.is_some() {
+            self.reset_timer();
+            return;
+        }
         let b = self.next_ballot();
         self.promised = b;
         self.sync();
@@ -416,6 +438,10 @@ impl PaxosReplica {
     }
 
     fn on_prepare(&mut self, from_node: NodeId, ballot: u64, from: u64, transfer: bool) {
+        if self.lost.is_some() {
+            // Its slots past the damage are gone, so its promise could hide a chosen value.
+            return;
+        }
         if self.windowed() && from <= self.applied && !self.active().contains(&from_node) {
             // A change it never heard of removed this server: it would ask forever.
             let msg = Msg::Chosen {
@@ -943,6 +969,7 @@ impl PaxosReplica {
         if !self.follow(from_node, ballot) {
             return;
         }
+        let end = start + entries.len() as u64 - 1;
         if start <= self.last() + 1 && !entries.is_empty() {
             let snap = self.snap;
             let log = Arc::make_mut(&mut self.log);
@@ -961,6 +988,15 @@ impl PaxosReplica {
             }
             self.sync();
         }
+        // A leader of a later ballot ran phase 1 without this acceptor, for every slot. `end` is
+        // the last slot it had proposed, so nothing older was chosen past it, and what was lost
+        // there does not matter.
+        let past = |(_, at): (u64, u64)| ballot > at;
+        if !self.windowed() && self.lost.is_some_and(past) && self.upto(ballot) >= end {
+            self.lost = None;
+            self.sync();
+        }
+        self.check_repair();
         self.learn(from_node, ballot, commit);
     }
 
@@ -976,6 +1012,7 @@ impl PaxosReplica {
             return;
         }
         self.install(index, state);
+        self.check_repair();
         self.learn(from_node, ballot, commit);
     }
 
@@ -1089,6 +1126,8 @@ impl Replica for PaxosReplica {
             },
             log: Arc::new(Vec::new()),
             syncs: 0,
+            damaged: None,
+            lost: None,
         }
     }
 
@@ -1129,17 +1168,28 @@ impl Replica for PaxosReplica {
             quorum_at: u64::MAX,
             transfer: None,
             transfer_deadline: 0,
+            lost: disk.lost,
             contact: 0,
             syncs: disk.syncs,
             outbox: Vec::new(),
         };
+        if let Some(i) = disk.damaged.filter(|&i| i > r.snap && i <= r.last()) {
+            // Bug: the rest of the log is trusted as if nothing had been there.
+            if !r.cfg.bugs.has(Bug::PaxosDamagedPromises) {
+                let slot = r.last().max(r.lost.map_or(0, |(s, _)| s));
+                r.lost = Some((slot, r.promised));
+            }
+            let keep = (i - r.snap - 1) as usize;
+            Arc::make_mut(&mut r.log).truncate(keep);
+            r.sync();
+        }
         if r.may_campaign() || r.must_tell() {
             r.reset_timer();
         }
         r
     }
 
-    fn crash(self, mode: DiskMode, _rng: &mut Rng) -> PaxosDisk {
+    fn crash(self, mode: DiskMode, rng: &mut Rng) -> PaxosDisk {
         if mode == DiskMode::Wipe {
             return PaxosReplica::fresh_disk(self.id, &self.members);
         }
@@ -1150,7 +1200,11 @@ impl Replica for PaxosReplica {
         } else {
             self.promised
         };
+        let damaged = (mode == DiskMode::Corrupt && !self.log.is_empty())
+            .then(|| self.snap + 1 + rng.below(self.log.len() as u64));
         PaxosDisk {
+            damaged,
+            lost: self.lost,
             members: self.members,
             promised,
             snap: self.snap,
@@ -1377,6 +1431,16 @@ impl Replica for PaxosReplica {
         let stale = self.commit < self.last() && self.slot(self.commit + 1).ballot < self.promised;
         Some(self.status as u8 | (stale as u8) << 2 | (self.leader_known as u8) << 3)
     }
+    /// Waiting for slots a damaged disk lost: it cannot count toward phase 1.
+    fn lost_state(&self) -> bool {
+        self.lost.is_some()
+    }
+    fn disk_lost(d: &PaxosDisk) -> bool {
+        d.lost.is_some() || d.damaged.is_some()
+    }
+    fn disk_damage(d: &PaxosDisk) -> Option<Index> {
+        d.damaged
+    }
     fn disk_summary(d: &PaxosDisk) -> (Term, Index, Index, u64) {
         (d.promised, d.snap + d.log.len() as u64, d.snap, d.syncs)
     }
@@ -1401,6 +1465,15 @@ fn put_snap(out: &mut Vec<u8>, snap: &SnapKv) {
             put_configs(out, &state.configs);
         }
         None => out.push(0),
+    }
+}
+
+/// Nothing while no slots are lost, so states without damage hash as before.
+fn put_lost(out: &mut Vec<u8>, lost: Option<(u64, u64)>) {
+    if let Some((slot, ballot)) = lost {
+        out.push(0xF6);
+        put(out, slot);
+        put(out, ballot);
     }
 }
 
@@ -1494,6 +1567,7 @@ impl crate::mc::Checkable for PaxosReplica {
             put(out, *c as u64);
             put(out, *q);
         }
+        put_lost(out, self.lost);
         if self.windowed() {
             put_configs(out, &self.configs);
             put(out, self.proposed);
@@ -1529,6 +1603,22 @@ impl crate::mc::Checkable for PaxosReplica {
         put(out, kv_digest(&d.snap_state.kv));
         put_configs(out, &d.snap_state.configs);
         put_slots(out, &d.log);
+        put_lost(out, d.lost);
+        if let Some(i) = d.damaged {
+            out.push(0xF5);
+            put(out, i);
+        }
+    }
+
+    fn damageable(d: &PaxosDisk) -> std::ops::Range<u64> {
+        if d.damaged.is_some() {
+            return 0..0;
+        }
+        d.snap + 1..d.snap + d.log.len() as u64 + 1
+    }
+
+    fn damage(d: &mut PaxosDisk, i: u64) {
+        d.damaged = Some(i);
     }
 
     fn encode_msg(env: &Envelope<Msg>, perm: &[NodeId], out: &mut Vec<u8>) {

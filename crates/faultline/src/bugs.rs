@@ -127,10 +127,13 @@ pub enum Bug {
     /// without running phase 1 with a majority of it. The old and new majorities need not
     /// overlap, so it can overwrite a value an earlier leader already had chosen there.
     PaxosConfigSkipsPhase1,
+    /// A Multi-Paxos acceptor that lost slots to a damaged disk goes on promising at once. A new
+    /// leader takes its empty slots to mean nothing was accepted there, and replaces chosen values.
+    PaxosDamagedPromises,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 36] = [
+    pub const ALL: [Bug; 37] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -167,6 +170,7 @@ impl Bug {
         Bug::PaxosTransferSkipsPhase1,
         Bug::VrDvcLogLen,
         Bug::PaxosConfigSkipsPhase1,
+        Bug::PaxosDamagedPromises,
     ];
 
     pub fn name(self) -> &'static str {
@@ -207,6 +211,7 @@ impl Bug {
             Bug::PaxosTransferSkipsPhase1 => "paxos_transfer_skips_phase1",
             Bug::VrDvcLogLen => "vr_dvc_log_len",
             Bug::PaxosConfigSkipsPhase1 => "paxos_config_skips_phase1",
+            Bug::PaxosDamagedPromises => "paxos_damaged_promises",
         }
     }
 

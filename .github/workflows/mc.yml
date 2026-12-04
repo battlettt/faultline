@@ -107,6 +107,10 @@ jobs:
           $F mc --protocol paxos --joint --reconfigs 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c32.json
           $F mc --protocol paxos --joint --reconfigs 1 --nodes 4 --voters 3 --max-term 2 --proposals 2 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c33.json
           $F mc --protocol paxos --joint --reconfigs 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c34.json
+          # Multi-Paxos with one damaged slot.
+          $F mc --protocol paxos --bug paxos_damaged_promises --corruptions 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --out b26.json
+          $F mc --protocol paxos --corruptions 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c35.json
+          $F mc --protocol paxos --corruptions 1 --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c36.json
       - name: merge
         run: |
           python3 - <<'PY'

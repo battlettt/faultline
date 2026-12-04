@@ -1471,7 +1471,6 @@ impl<R: Replica> Sim<R> {
                 }
             }
             Fault::Settle { down } => {
-                self.settle_short = self.short_of_state(&down);
                 self.apply_fault(Fault::Heal);
                 let net = self.sc.net.clone();
                 self.net.drop_ppm = net.drop_ppm;
@@ -1491,6 +1490,9 @@ impl<R: Replica> Sim<R> {
                         self.apply_fault(Fault::Restart { node });
                     }
                 }
+                // After the restarts: before them, every server that stays may still be down, and
+                // then nobody knows a configuration to count.
+                self.settle_short = self.short_of_state(&down);
                 self.settled_at = Some(self.now);
                 self.leaders_at_settle = self.inv.leaders_elected();
             }

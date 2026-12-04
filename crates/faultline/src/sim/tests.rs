@@ -133,6 +133,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::VrDvcLogLen, 2),
         // Needs Multi-Paxos membership changes (`paxos_membership`).
         (Bug::PaxosConfigSkipsPhase1, 3),
+        // Needs damaged log entries under Multi-Paxos (`paxos_corruption`).
+        (Bug::PaxosDamagedPromises, 1),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

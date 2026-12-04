@@ -1271,6 +1271,10 @@ impl FaultProfile {
                     p.workload = Workload::ListAppend
                 }
                 Bug::VrSkipRecovery | Bug::VrTruncateOnPrepare => p.protocol = Protocol::Vr,
+                Bug::PaxosDamagedPromises => {
+                    p.protocol = Protocol::Paxos;
+                    p.disk_modes.push(DiskMode::Corrupt);
+                }
                 Bug::PaxosConfigSkipsPhase1 => p.paxos_membership(),
                 Bug::VrDvcLogLen => {
                     p.protocol = Protocol::Vr;
@@ -1341,6 +1345,15 @@ impl FaultProfile {
             "membership" => p.membership = true,
             "txn" => p.workload = Workload::ListAppend,
             "vr" => p.protocol = Protocol::Vr,
+            "paxos_corruption" => {
+                p.protocol = Protocol::Paxos;
+                p.disk_modes.push(DiskMode::Corrupt);
+            }
+            "paxos_corruption_liveness" => {
+                p.protocol = Protocol::Paxos;
+                p.disk_modes.push(DiskMode::Corrupt);
+                p.settle_us = LIVENESS_TAIL_US;
+            }
             "paxos_membership" => p.paxos_membership(),
             "paxos_membership_liveness" => {
                 p.paxos_membership();

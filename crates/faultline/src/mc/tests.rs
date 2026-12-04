@@ -672,6 +672,20 @@ fn paxos_membership_is_safe_within_a_small_bound() {
     assert!(r.complete);
 }
 
+/// An acceptor that lost a chosen slot to its disk promises, and the new leader sees nothing.
+#[test]
+fn paxos_damaged_promises_is_found_in_twelve_steps() {
+    let r = check(&McConfig {
+        proposals: 1,
+        crashes: 1,
+        corruptions: 1,
+        ..paxos(Some(Bug::PaxosDamagedPromises))
+    });
+    let v = r.violation.expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::LeaderCompleteness);
+    assert_eq!(v.trace.len(), 12, "{:?}", v.trace);
+}
+
 /// The classic: an acceptor that forgets its promise in a restart accepts a value from the
 /// ballot it promised to ignore, and the new leader, counting that promise, never sees it.
 #[test]
