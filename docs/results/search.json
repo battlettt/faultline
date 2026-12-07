@@ -1524,7 +1524,7 @@
   {
    "budget": 5000,
    "bug": "commit_needs_all",
-   "catches_per_1000": 582.56,
+   "catches_per_1000": 582.94,
    "first_catch_per_trial": [
     1,
     3,
@@ -1538,7 +1538,7 @@
     1
    ],
    "kinds": {
-    "liveness": 29128
+    "liveness": 29147
    },
    "median_coverage": 8428,
    "median_runs_to_first_catch": 1,
@@ -1549,7 +1549,7 @@
   {
    "budget": 5000,
    "bug": "commit_needs_all",
-   "catches_per_1000": 582.2,
+   "catches_per_1000": 582.94,
    "first_catch_per_trial": [
     1,
     3,
@@ -1563,7 +1563,7 @@
     1
    ],
    "kinds": {
-    "liveness": 29110
+    "liveness": 29147
    },
    "median_coverage": 8237,
    "median_runs_to_first_catch": 1,
@@ -1574,7 +1574,7 @@
   {
    "budget": 5000,
    "bug": "commit_needs_all",
-   "catches_per_1000": 582.38,
+   "catches_per_1000": 582.94,
    "first_catch_per_trial": [
     1,
     3,
@@ -1588,7 +1588,7 @@
     1
    ],
    "kinds": {
-    "liveness": 29119
+    "liveness": 29147
    },
    "median_coverage": 9098,
    "median_runs_to_first_catch": 1,
@@ -1599,7 +1599,7 @@
   {
    "budget": 5000,
    "bug": "commit_needs_all",
-   "catches_per_1000": 149.62,
+   "catches_per_1000": 149.8,
    "first_catch_per_trial": [
     1,
     25,
@@ -1613,9 +1613,9 @@
     1
    ],
    "kinds": {
-    "liveness": 7481
+    "liveness": 7490
    },
-   "median_coverage": 9606,
+   "median_coverage": 9600,
    "median_runs_to_first_catch": 1,
    "strategy": "coverage",
    "trials": 10,
@@ -1699,7 +1699,7 @@
   {
    "budget": 5000,
    "bug": "vr_view_change_needs_all",
-   "catches_per_1000": 195.32,
+   "catches_per_1000": 194.32,
    "first_catch_per_trial": [
     10,
     1,
@@ -1713,9 +1713,9 @@
     1
    ],
    "kinds": {
-    "liveness": 9766
+    "liveness": 9716
    },
-   "median_coverage": 4593,
+   "median_coverage": 4541,
    "median_runs_to_first_catch": 3,
    "strategy": "coverage",
    "trials": 10,
@@ -1724,7 +1724,7 @@
   {
    "budget": 5000,
    "bug": "fixed_election_timeout",
-   "catches_per_1000": 178.28,
+   "catches_per_1000": 178.34,
    "first_catch_per_trial": [
     4,
     20,
@@ -1738,7 +1738,7 @@
     4
    ],
    "kinds": {
-    "liveness": 8914
+    "liveness": 8917
    },
    "median_coverage": 6882,
    "median_runs_to_first_catch": 5,
@@ -1749,7 +1749,7 @@
   {
    "budget": 5000,
    "bug": "fixed_election_timeout",
-   "catches_per_1000": 482.52,
+   "catches_per_1000": 483.2,
    "first_catch_per_trial": [
     1,
     1,
@@ -1763,7 +1763,7 @@
     1
    ],
    "kinds": {
-    "liveness": 24126
+    "liveness": 24160
    },
    "median_coverage": 6158,
    "median_runs_to_first_catch": 1,
@@ -1774,7 +1774,7 @@
   {
    "budget": 5000,
    "bug": "fixed_election_timeout",
-   "catches_per_1000": 172.32,
+   "catches_per_1000": 172.42,
    "first_catch_per_trial": [
     4,
     12,
@@ -1788,7 +1788,7 @@
     2
    ],
    "kinds": {
-    "liveness": 8616
+    "liveness": 8621
    },
    "median_coverage": 7360,
    "median_runs_to_first_catch": 7,
@@ -1799,7 +1799,7 @@
   {
    "budget": 5000,
    "bug": "fixed_election_timeout",
-   "catches_per_1000": 138.3,
+   "catches_per_1000": 138.78,
    "first_catch_per_trial": [
     1,
     1,
@@ -1813,9 +1813,9 @@
     1
    ],
    "kinds": {
-    "liveness": 6915
+    "liveness": 6939
    },
-   "median_coverage": 7897,
+   "median_coverage": 7866,
    "median_runs_to_first_catch": 1,
    "strategy": "coverage",
    "trials": 10,
@@ -1899,7 +1899,7 @@
   {
    "budget": 5000,
    "bug": "removed_never_campaigns",
-   "catches_per_1000": 1.52,
+   "catches_per_1000": 1.44,
    "first_catch_per_trial": [
     2934,
     565,
@@ -1910,12 +1910,12 @@
     1997,
     139,
     214,
-    916
+    2163
    ],
    "kinds": {
-    "liveness": 76
+    "liveness": 72
    },
-   "median_coverage": 17106,
+   "median_coverage": 17164,
    "median_runs_to_first_catch": 565,
    "strategy": "coverage",
    "trials": 10,
@@ -2527,23 +2527,24 @@
   {
    "budget": 5000,
    "bug": "session_expiry_local_clock",
-   "catches_per_1000": 809.16,
+   "catches_per_1000": 999.6,
    "first_catch_per_trial": [
     1,
     1,
     1,
     1,
-    2,
     1,
-    2,
+    1,
+    1,
     1,
     1,
     1
    ],
    "kinds": {
-    "linearizability": 40458
+    "linearizability": 92,
+    "state_machine_safety": 49888
    },
-   "median_coverage": 9552,
+   "median_coverage": 7461,
    "median_runs_to_first_catch": 1,
    "strategy": "random",
    "trials": 10,
@@ -2552,24 +2553,25 @@
   {
    "budget": 5000,
    "bug": "session_expiry_local_clock",
-   "catches_per_1000": 582.76,
+   "catches_per_1000": 977.4,
    "first_catch_per_trial": [
-    2,
     1,
     1,
-    2,
-    1,
-    2,
-    2,
     1,
     1,
-    2
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
    ],
    "kinds": {
-    "linearizability": 29138
+    "linearizability": 475,
+    "state_machine_safety": 48395
    },
-   "median_coverage": 9265,
-   "median_runs_to_first_catch": 2,
+   "median_coverage": 7993,
+   "median_runs_to_first_catch": 1,
    "strategy": "swarm",
    "trials": 10,
    "trials_caught": 10
@@ -2577,7 +2579,7 @@
   {
    "budget": 5000,
    "bug": "session_expiry_local_clock",
-   "catches_per_1000": 799.16,
+   "catches_per_1000": 999.04,
    "first_catch_per_trial": [
     1,
     1,
@@ -2585,15 +2587,16 @@
     1,
     1,
     1,
-    2,
+    1,
     1,
     1,
     1
    ],
    "kinds": {
-    "linearizability": 39958
+    "linearizability": 149,
+    "state_machine_safety": 49803
    },
-   "median_coverage": 10363,
+   "median_coverage": 8186,
    "median_runs_to_first_catch": 1,
    "strategy": "pct",
    "trials": 10,
@@ -2602,24 +2605,25 @@
   {
    "budget": 5000,
    "bug": "session_expiry_local_clock",
-   "catches_per_1000": 285.64,
+   "catches_per_1000": 335.26,
    "first_catch_per_trial": [
-    5,
     1,
     1,
-    5,
-    1,
-    11,
-    3,
     1,
     1,
-    5
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
    ],
    "kinds": {
-    "linearizability": 14282
+    "linearizability": 2783,
+    "state_machine_safety": 13980
    },
-   "median_coverage": 10923,
-   "median_runs_to_first_catch": 3,
+   "median_coverage": 8687,
+   "median_runs_to_first_catch": 1,
    "strategy": "coverage",
    "trials": 10,
    "trials_caught": 10
@@ -2723,10 +2727,1010 @@
    "strategy": "coverage",
    "trials": 10,
    "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "snapshot_chunks_mixed",
+   "catches_per_1000": 35.24,
+   "first_catch_per_trial": [
+    2,
+    53,
+    33,
+    4,
+    72,
+    44,
+    12,
+    64,
+    29,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 1762
+   },
+   "median_coverage": 10281,
+   "median_runs_to_first_catch": 33,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "snapshot_chunks_mixed",
+   "catches_per_1000": 29.66,
+   "first_catch_per_trial": [
+    3,
+    65,
+    16,
+    28,
+    3,
+    68,
+    28,
+    50,
+    44,
+    16
+   ],
+   "kinds": {
+    "state_machine_safety": 1483
+   },
+   "median_coverage": 10287,
+   "median_runs_to_first_catch": 28,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "snapshot_chunks_mixed",
+   "catches_per_1000": 39.42,
+   "first_catch_per_trial": [
+    17,
+    16,
+    26,
+    34,
+    78,
+    28,
+    12,
+    27,
+    3,
+    53
+   ],
+   "kinds": {
+    "state_machine_safety": 1971
+   },
+   "median_coverage": 11375,
+   "median_runs_to_first_catch": 27,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "snapshot_chunks_mixed",
+   "catches_per_1000": 39.4,
+   "first_catch_per_trial": [
+    11,
+    19,
+    26,
+    46,
+    17,
+    6,
+    9,
+    50,
+    105,
+    16
+   ],
+   "kinds": {
+    "state_machine_safety": 1970
+   },
+   "median_coverage": 12363,
+   "median_runs_to_first_catch": 19,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "no_check_quorum",
+   "catches_per_1000": 1000.0,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "liveness": 50000
+   },
+   "median_coverage": 11023,
+   "median_runs_to_first_catch": 1,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "no_check_quorum",
+   "catches_per_1000": 1000.0,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "liveness": 50000
+   },
+   "median_coverage": 10505,
+   "median_runs_to_first_catch": 1,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "no_check_quorum",
+   "catches_per_1000": 1000.0,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "liveness": 50000
+   },
+   "median_coverage": 11795,
+   "median_runs_to_first_catch": 1,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "no_check_quorum",
+   "catches_per_1000": 1000.0,
+   "first_catch_per_trial": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "kinds": {
+    "liveness": 50000
+   },
+   "median_coverage": 10505,
+   "median_runs_to_first_catch": 1,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_forget_promise",
+   "catches_per_1000": 0.54,
+   "first_catch_per_trial": [
+    2899,
+    173,
+    1798,
+    609,
+    641,
+    494,
+    210,
+    187,
+    3577,
+    990
+   ],
+   "kinds": {
+    "state_machine_safety": 27
+   },
+   "median_coverage": 11134,
+   "median_runs_to_first_catch": 641,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_forget_promise",
+   "catches_per_1000": 0.2,
+   "first_catch_per_trial": [
+    967,
+    null,
+    null,
+    238,
+    null,
+    null,
+    117,
+    3681,
+    158,
+    3984
+   ],
+   "kinds": {
+    "state_machine_safety": 10
+   },
+   "median_coverage": 10713,
+   "median_runs_to_first_catch": 3984,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 6
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_forget_promise",
+   "catches_per_1000": 0.6,
+   "first_catch_per_trial": [
+    3473,
+    50,
+    1992,
+    3900,
+    291,
+    494,
+    3421,
+    187,
+    1007,
+    227
+   ],
+   "kinds": {
+    "state_machine_safety": 30
+   },
+   "median_coverage": 12254,
+   "median_runs_to_first_catch": 1007,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_forget_promise",
+   "catches_per_1000": 0.44,
+   "first_catch_per_trial": [
+    4770,
+    755,
+    2528,
+    538,
+    null,
+    3588,
+    50,
+    3681,
+    853,
+    4789
+   ],
+   "kinds": {
+    "state_machine_safety": 22
+   },
+   "median_coverage": 14458,
+   "median_runs_to_first_catch": 3588,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 9
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_first_value",
+   "catches_per_1000": 118.1,
+   "first_catch_per_trial": [
+    2,
+    36,
+    1,
+    4,
+    9,
+    5,
+    39,
+    6,
+    2,
+    5
+   ],
+   "kinds": {
+    "state_machine_safety": 5905
+   },
+   "median_coverage": 10946,
+   "median_runs_to_first_catch": 5,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_first_value",
+   "catches_per_1000": 67.48,
+   "first_catch_per_trial": [
+    5,
+    5,
+    23,
+    21,
+    16,
+    22,
+    26,
+    49,
+    5,
+    5
+   ],
+   "kinds": {
+    "state_machine_safety": 3374
+   },
+   "median_coverage": 10509,
+   "median_runs_to_first_catch": 21,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_first_value",
+   "catches_per_1000": 116.98,
+   "first_catch_per_trial": [
+    2,
+    10,
+    1,
+    6,
+    9,
+    5,
+    32,
+    5,
+    2,
+    5
+   ],
+   "kinds": {
+    "state_machine_safety": 5849
+   },
+   "median_coverage": 11995,
+   "median_runs_to_first_catch": 5,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_first_value",
+   "catches_per_1000": 49.62,
+   "first_catch_per_trial": [
+    5,
+    5,
+    46,
+    76,
+    39,
+    56,
+    19,
+    36,
+    5,
+    5
+   ],
+   "kinds": {
+    "state_machine_safety": 2481
+   },
+   "median_coverage": 13689,
+   "median_runs_to_first_catch": 36,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_stale_learn",
+   "catches_per_1000": 617.52,
+   "first_catch_per_trial": [
+    1,
+    1,
+    5,
+    1,
+    1,
+    1,
+    5,
+    3,
+    1,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 30876
+   },
+   "median_coverage": 10121,
+   "median_runs_to_first_catch": 1,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_stale_learn",
+   "catches_per_1000": 339.66,
+   "first_catch_per_trial": [
+    4,
+    6,
+    1,
+    7,
+    2,
+    4,
+    2,
+    1,
+    1,
+    2
+   ],
+   "kinds": {
+    "state_machine_safety": 16983
+   },
+   "median_coverage": 9804,
+   "median_runs_to_first_catch": 2,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_stale_learn",
+   "catches_per_1000": 593.78,
+   "first_catch_per_trial": [
+    1,
+    1,
+    9,
+    1,
+    1,
+    1,
+    5,
+    2,
+    2,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 29689
+   },
+   "median_coverage": 11147,
+   "median_runs_to_first_catch": 1,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_stale_learn",
+   "catches_per_1000": 173.08,
+   "first_catch_per_trial": [
+    5,
+    6,
+    1,
+    20,
+    2,
+    33,
+    10,
+    1,
+    1,
+    5
+   ],
+   "kinds": {
+    "state_machine_safety": 8654
+   },
+   "median_coverage": 12618,
+   "median_runs_to_first_catch": 5,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_promise_offset",
+   "catches_per_1000": 493.42,
+   "first_catch_per_trial": [
+    8,
+    1,
+    3,
+    3,
+    2,
+    1,
+    2,
+    1,
+    2,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 24671
+   },
+   "median_coverage": 10547,
+   "median_runs_to_first_catch": 2,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_promise_offset",
+   "catches_per_1000": 261.18,
+   "first_catch_per_trial": [
+    3,
+    3,
+    1,
+    4,
+    2,
+    3,
+    7,
+    7,
+    5,
+    5
+   ],
+   "kinds": {
+    "state_machine_safety": 13059
+   },
+   "median_coverage": 10234,
+   "median_runs_to_first_catch": 4,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_promise_offset",
+   "catches_per_1000": 476.06,
+   "first_catch_per_trial": [
+    2,
+    1,
+    2,
+    3,
+    2,
+    3,
+    2,
+    5,
+    2,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 23803
+   },
+   "median_coverage": 11575,
+   "median_runs_to_first_catch": 2,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_promise_offset",
+   "catches_per_1000": 142.38,
+   "first_catch_per_trial": [
+    5,
+    10,
+    1,
+    31,
+    2,
+    11,
+    9,
+    10,
+    5,
+    5
+   ],
+   "kinds": {
+    "state_machine_safety": 7119
+   },
+   "median_coverage": 13478,
+   "median_runs_to_first_catch": 9,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_transfer_skips_phase1",
+   "catches_per_1000": 166.46,
+   "first_catch_per_trial": [
+    3,
+    1,
+    3,
+    7,
+    6,
+    3,
+    3,
+    2,
+    9,
+    4
+   ],
+   "kinds": {
+    "state_machine_safety": 8323
+   },
+   "median_coverage": 11467,
+   "median_runs_to_first_catch": 3,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_transfer_skips_phase1",
+   "catches_per_1000": 420.84,
+   "first_catch_per_trial": [
+    2,
+    2,
+    3,
+    1,
+    4,
+    1,
+    1,
+    2,
+    2,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 21042
+   },
+   "median_coverage": 11600,
+   "median_runs_to_first_catch": 2,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_transfer_skips_phase1",
+   "catches_per_1000": 154.9,
+   "first_catch_per_trial": [
+    2,
+    1,
+    3,
+    7,
+    13,
+    3,
+    5,
+    21,
+    9,
+    6
+   ],
+   "kinds": {
+    "state_machine_safety": 7745
+   },
+   "median_coverage": 12531,
+   "median_runs_to_first_catch": 6,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_transfer_skips_phase1",
+   "catches_per_1000": 165.38,
+   "first_catch_per_trial": [
+    2,
+    2,
+    2,
+    1,
+    4,
+    1,
+    1,
+    4,
+    16,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 8269
+   },
+   "median_coverage": 15331,
+   "median_runs_to_first_catch": 2,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_dvc_log_len",
+   "catches_per_1000": 119.86,
+   "first_catch_per_trial": [
+    3,
+    12,
+    13,
+    10,
+    20,
+    2,
+    17,
+    7,
+    2,
+    12
+   ],
+   "kinds": {
+    "state_machine_safety": 5993
+   },
+   "median_coverage": 8812,
+   "median_runs_to_first_catch": 12,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_dvc_log_len",
+   "catches_per_1000": 146.26,
+   "first_catch_per_trial": [
+    4,
+    16,
+    1,
+    10,
+    3,
+    5,
+    7,
+    1,
+    5,
+    2
+   ],
+   "kinds": {
+    "state_machine_safety": 7313
+   },
+   "median_coverage": 7334,
+   "median_runs_to_first_catch": 5,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_dvc_log_len",
+   "catches_per_1000": 109.72,
+   "first_catch_per_trial": [
+    1,
+    12,
+    13,
+    10,
+    12,
+    2,
+    9,
+    7,
+    2,
+    7
+   ],
+   "kinds": {
+    "state_machine_safety": 5486
+   },
+   "median_coverage": 9383,
+   "median_runs_to_first_catch": 9,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "vr_dvc_log_len",
+   "catches_per_1000": 92.54,
+   "first_catch_per_trial": [
+    14,
+    24,
+    1,
+    59,
+    11,
+    17,
+    34,
+    1,
+    5,
+    6
+   ],
+   "kinds": {
+    "state_machine_safety": 4627
+   },
+   "median_coverage": 10773,
+   "median_runs_to_first_catch": 14,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_config_skips_phase1",
+   "catches_per_1000": 21.98,
+   "first_catch_per_trial": [
+    4,
+    30,
+    28,
+    114,
+    12,
+    183,
+    4,
+    67,
+    43,
+    128
+   ],
+   "kinds": {
+    "state_machine_safety": 1099
+   },
+   "median_coverage": 17874,
+   "median_runs_to_first_catch": 43,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_config_skips_phase1",
+   "catches_per_1000": 16.88,
+   "first_catch_per_trial": [
+    60,
+    68,
+    8,
+    99,
+    30,
+    32,
+    2,
+    1,
+    7,
+    35
+   ],
+   "kinds": {
+    "state_machine_safety": 844
+   },
+   "median_coverage": 20207,
+   "median_runs_to_first_catch": 32,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_config_skips_phase1",
+   "catches_per_1000": 21.28,
+   "first_catch_per_trial": [
+    4,
+    20,
+    28,
+    6,
+    143,
+    32,
+    4,
+    36,
+    24,
+    27
+   ],
+   "kinds": {
+    "state_machine_safety": 1064
+   },
+   "median_coverage": 18662,
+   "median_runs_to_first_catch": 27,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_config_skips_phase1",
+   "catches_per_1000": 12.12,
+   "first_catch_per_trial": [
+    81,
+    72,
+    17,
+    68,
+    5,
+    75,
+    17,
+    1,
+    3,
+    38
+   ],
+   "kinds": {
+    "state_machine_safety": 606
+   },
+   "median_coverage": 25194,
+   "median_runs_to_first_catch": 38,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_damaged_promises",
+   "catches_per_1000": 104.26,
+   "first_catch_per_trial": [
+    2,
+    4,
+    4,
+    3,
+    1,
+    2,
+    2,
+    14,
+    4,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 5213
+   },
+   "median_coverage": 11038,
+   "median_runs_to_first_catch": 3,
+   "strategy": "random",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_damaged_promises",
+   "catches_per_1000": 120.34,
+   "first_catch_per_trial": [
+    6,
+    7,
+    3,
+    6,
+    5,
+    2,
+    2,
+    2,
+    2,
+    23
+   ],
+   "kinds": {
+    "state_machine_safety": 6017
+   },
+   "median_coverage": 10519,
+   "median_runs_to_first_catch": 5,
+   "strategy": "swarm",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_damaged_promises",
+   "catches_per_1000": 102.84,
+   "first_catch_per_trial": [
+    7,
+    4,
+    14,
+    3,
+    11,
+    6,
+    2,
+    14,
+    8,
+    1
+   ],
+   "kinds": {
+    "state_machine_safety": 5142
+   },
+   "median_coverage": 12087,
+   "median_runs_to_first_catch": 7,
+   "strategy": "pct",
+   "trials": 10,
+   "trials_caught": 10
+  },
+  {
+   "budget": 5000,
+   "bug": "paxos_damaged_promises",
+   "catches_per_1000": 41.92,
+   "first_catch_per_trial": [
+    11,
+    36,
+    14,
+    9,
+    15,
+    48,
+    4,
+    4,
+    87,
+    38
+   ],
+   "kinds": {
+    "state_machine_safety": 2096
+   },
+   "median_coverage": 14188,
+   "median_runs_to_first_catch": 15,
+   "strategy": "coverage",
+   "trials": 10,
+   "trials_caught": 10
   }
  ],
  "trials": 10,
- "commit": "c86d30807863a1ec9f014d4d7738147bdb789c9c",
- "date": "2026-12-01",
+ "commit": "49eab96cfd0bb38be39ebf9b62ce7611b61b2df7",
+ "date": "2026-12-07",
  "runner": "GitHub Actions Linux x86_64, 4 cores"
 }
