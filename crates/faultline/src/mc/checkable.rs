@@ -19,6 +19,11 @@ pub trait Checkable:
     /// a term before `t`. Off for Raft, so its v3 results stay comparable.
     const CHECK_COMPLETENESS: bool = false;
 
+    /// A term as traces print it.
+    fn show_term(t: crate::Term) -> String {
+        t.to_string()
+    }
+
     /// The sequence number of the newest client write this node has applied to key `k` (the
     /// model checker's writes are `put k=v<seq>`), or 0. Session dedup ignores a write older
     /// than the client's last one, so this only grows, and a read must never return less than

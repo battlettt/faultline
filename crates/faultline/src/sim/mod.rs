@@ -1712,7 +1712,8 @@ impl<R: Replica> Sim<R> {
                     || e == "not a change"
                     || e == "replacing several servers needs joint consensus" => {}
             Err(_) => {
-                if tries < 60 {
+                // A membership change is a fault: once the faults settle, it is not retried.
+                if tries < 60 && self.settled_at.is_none() {
                     self.push(
                         self.now + 100_000,
                         Ev::Admin {

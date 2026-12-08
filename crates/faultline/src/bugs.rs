@@ -130,10 +130,14 @@ pub enum Bug {
     /// A Multi-Paxos acceptor that lost slots to a damaged disk goes on promising at once. A new
     /// leader takes its empty slots to mean nothing was accepted there, and replaces chosen values.
     PaxosDamagedPromises,
+    /// VR reconfiguration: a replica enters the new epoch as soon as the reconfiguration op is
+    /// in its log, not once it is committed. A view change in the old group can still drop the
+    /// op, and then both groups take writes for the same op numbers.
+    VrEpochBeforeCommit,
 }
 
 impl Bug {
-    pub const ALL: [Bug; 37] = [
+    pub const ALL: [Bug; 38] = [
         Bug::VoteNotPersisted,
         Bug::AckBeforeFsync,
         Bug::CommitPriorTerm,
@@ -171,6 +175,7 @@ impl Bug {
         Bug::VrDvcLogLen,
         Bug::PaxosConfigSkipsPhase1,
         Bug::PaxosDamagedPromises,
+        Bug::VrEpochBeforeCommit,
     ];
 
     pub fn name(self) -> &'static str {
@@ -212,6 +217,7 @@ impl Bug {
             Bug::VrDvcLogLen => "vr_dvc_log_len",
             Bug::PaxosConfigSkipsPhase1 => "paxos_config_skips_phase1",
             Bug::PaxosDamagedPromises => "paxos_damaged_promises",
+            Bug::VrEpochBeforeCommit => "vr_epoch_before_commit",
         }
     }
 

@@ -135,6 +135,8 @@ fn every_planted_bug_is_caught_at_a_known_seed() {
         (Bug::PaxosConfigSkipsPhase1, 3),
         // Needs damaged log entries under Multi-Paxos (`paxos_corruption`).
         (Bug::PaxosDamagedPromises, 1),
+        // Needs VR membership changes (`vr_membership`).
+        (Bug::VrEpochBeforeCommit, 7),
     ];
     assert_eq!(pinned.len(), Bug::ALL.len());
     for (bug, seed) in pinned {

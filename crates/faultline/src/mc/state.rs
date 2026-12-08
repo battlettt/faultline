@@ -367,7 +367,7 @@ impl<R: Checkable> McState<R> {
                 Some(n) => {
                     let leader = n.role() == Role::Leader;
                     let beat = !leader || cfg.max_round == 0 || n.round() < cfg.max_round;
-                    if (leader && beat) || (!leader && n.term() < cfg.max_term) {
+                    if (leader && beat) || (!leader && n.term() % (1 << 32) < cfg.max_term) {
                         v.push(Action::Timeout(id));
                     }
                     if self.used.crashes < cfg.crashes {
@@ -505,9 +505,11 @@ impl<R: Checkable> McState<R> {
                 bad = Some((
                     ViolationKind::LeaderCompleteness,
                     format!(
-                        "n{i} leads {} {term} without the entry at index {ix}, applied in {} {t}",
+                        "n{i} leads {} {} without the entry at index {ix}, applied in {} {}",
                         R::TERM,
-                        R::TERM
+                        R::show_term(term),
+                        R::TERM,
+                        R::show_term(*t)
                     ),
                 ));
             }
@@ -517,7 +519,11 @@ impl<R: Checkable> McState<R> {
             if l != i as NodeId && bad.is_none() {
                 bad = Some((
                     ViolationKind::ElectionSafety,
-                    format!("n{l} and n{i} were both leader in {} {term}", R::TERM),
+                    format!(
+                        "n{l} and n{i} were both leader in {} {}",
+                        R::TERM,
+                        R::show_term(term)
+                    ),
                 ));
             }
         }

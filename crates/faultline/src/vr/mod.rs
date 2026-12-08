@@ -27,11 +27,11 @@ use crate::kv::{Command, Kv};
 use crate::raft::log::{Entry, EntryData};
 use crate::raft::message::{ClientReply, ClientRequest, Envelope, Reply};
 use crate::raft::storage::DiskMode;
-use crate::raft::{kv_digest, put, put_ids, put_kv, Output, Role};
-use crate::replica::Replica;
+use crate::raft::{kv_digest, put, put_ids, put_kv, ConfigChange, Output, Role};
+use crate::replica::{Replica, WireMsg};
 use crate::rng::Rng;
 use crate::{Index, NodeId, Term};
-pub use message::{Msg, SnapKv, VrLog};
+pub use message::{epoch_of, show_view, Msg, SnapKv, VrLog, EPOCH};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -49,6 +49,8 @@ type RecoveryState = (SnapKv, VrLog, u64);
 /// the `VrSkipRecovery` bug can rejoin at it.
 #[derive(Clone, Debug)]
 pub struct VrDisk {
+    /// The first epoch's configuration; later ones are reconfiguration ops in the log.
+    initial: Vec<NodeId>,
     members: Vec<NodeId>,
     restarted: bool,
     view: u64,
@@ -60,7 +62,13 @@ pub struct VrReplica {
     cfg: RaftConfig,
     rng: Rng,
     now: u64,
+    initial: Vec<NodeId>,
+    /// The configuration of the epoch of `view`.
     pub members: Vec<NodeId>,
+    /// Executed a reconfiguration that left it out: it only tells the new members, and stops
+    /// once each has answered (`told`).
+    pub retired: bool,
+    told: Vec<NodeId>,
     pub view: u64,
     pub status: Status,
     /// The last view in which this replica was normal.
@@ -97,16 +105,149 @@ pub struct VrReplica {
 }
 
 impl VrReplica {
+    /// A quorum is `f + 1`. VR assumes `2f + 1` replicas; membership changes can leave an even
+    /// number, and then `f + 1` must still be a majority.
     fn f(&self) -> usize {
-        (self.members.len().max(1) - 1) / 2
+        self.members.len() / 2
     }
 
     pub fn primary_of(&self, view: u64) -> Option<NodeId> {
-        if self.members.is_empty() {
-            None
+        if epoch_of(view) == epoch_of(self.view) {
+            primary_in(&self.members, view)
         } else {
-            Some(self.members[(view % self.members.len() as u64) as usize])
+            let configs = configs_of(&self.initial, &self.log);
+            primary_in(configs.get(epoch_of(view) as usize)?, view)
         }
+    }
+
+    /// A reconfiguration op for the next epoch is in the log, committed or not.
+    fn reconfiguring(&self) -> bool {
+        configs_of(&self.initial, &self.log).len() as u64 > epoch_of(self.view) + 1
+    }
+
+    /// Executed the reconfiguration op at `op`: the old epoch is over. Members of the new one
+    /// start its first view with the log up to `op`; everyone tells the new members.
+    fn enter_epoch(&mut self, op: u64, next: Vec<NodeId>) {
+        let view = (epoch_of(self.view) + 1) * EPOCH;
+        let keep = (op - self.snap).min(self.log.len() as u64) as usize;
+        Arc::make_mut(&mut self.log).truncate(keep);
+        let commit = self.commit.min(op);
+        self.pending.clear();
+        self.members = next.clone();
+        let msg = Msg::StartEpoch {
+            view,
+            log: self.log.clone(),
+            commit,
+        };
+        for &m in &next {
+            if m != self.id {
+                self.send(m, msg.clone());
+            }
+        }
+        self.told.clear();
+        if next.contains(&self.id) {
+            self.retired = false;
+            self.install(view, None, self.log.clone(), commit);
+        } else {
+            self.retired = true;
+            self.view = view;
+            self.status = Status::Normal;
+            self.last_normal = view;
+            self.behind = false;
+            self.commit = commit;
+            self.svc.clear();
+            self.dvc.clear();
+            self.sent_dvc = false;
+            self.deadline = self.now + self.cfg.heartbeat_us;
+        }
+    }
+
+    /// The bug: enter the next epoch as soon as its reconfiguration op is in the log.
+    fn eager_epoch(&mut self) {
+        if !self.cfg.bugs.has(Bug::VrEpochBeforeCommit) || self.status != Status::Normal {
+            return;
+        }
+        let e = epoch_of(self.view) as usize;
+        if let Some((op, next)) = config_ops(&self.log, self.snap).into_iter().nth(e) {
+            self.enter_epoch(op, next);
+        }
+    }
+
+    fn on_start_epoch(&mut self, from: NodeId, view: u64, log: VrLog, commit: u64) {
+        if self.status == Status::Recovering {
+            return;
+        }
+        if epoch_of(view) <= epoch_of(self.view) {
+            if self.members.contains(&self.id) && !self.retired {
+                let view = self.view;
+                self.send(from, Msg::EpochStarted { view });
+            }
+            return;
+        }
+        let configs = configs_of(&self.initial, &log);
+        let Some(next) = configs.get(epoch_of(view) as usize).cloned() else {
+            return;
+        };
+        if !next.contains(&self.id) {
+            return;
+        }
+        self.members = next;
+        self.retired = false;
+        self.install(view, None, log, commit);
+        let view = self.view;
+        self.send(from, Msg::EpochStarted { view });
+    }
+
+    /// A member of this epoch still talks in an older one: it missed StartEpoch, and without it
+    /// this epoch may never have a majority for a view change. Its committed start is the same
+    /// at every member, so any of them can send it.
+    fn tell_epoch(&mut self, to: NodeId) {
+        let e = epoch_of(self.view);
+        if e == 0
+            || self.status == Status::Recovering
+            || !self.members.contains(&to)
+            || !(self.retired || self.members.contains(&self.id))
+        {
+            return;
+        }
+        let Some(&(op, _)) = config_ops(&self.log, self.snap).get(e as usize - 1) else {
+            return;
+        };
+        let keep = (op - self.snap) as usize;
+        let msg = Msg::StartEpoch {
+            view: e * EPOCH,
+            log: Arc::new(self.log[..keep].to_vec()),
+            commit: op,
+        };
+        self.send(to, msg);
+    }
+
+    /// Tell every member not yet heard from in this epoch how it starts.
+    fn tell_untold(&mut self) {
+        let untold: Vec<NodeId> = self
+            .members
+            .iter()
+            .copied()
+            .filter(|&m| m != self.id && !self.told.contains(&m))
+            .collect();
+        for m in untold {
+            self.tell_epoch(m);
+        }
+    }
+
+    fn on_epoch_started(&mut self, from: NodeId, view: u64) {
+        if self.retired && epoch_of(view) >= epoch_of(self.view) && !self.told.contains(&from) {
+            self.told.push(from);
+        }
+    }
+
+    /// A message from a later epoch that carries the whole log: take that epoch's configuration
+    /// from it, if this replica is a member and `from` is the view's primary.
+    fn epoch_config(&self, from: NodeId, view: u64, log: &[Arc<Entry>]) -> Option<Vec<NodeId>> {
+        let next = configs_of(&self.initial, log)
+            .into_iter()
+            .nth(epoch_of(view) as usize)?;
+        (next.contains(&self.id) && primary_in(&next, view) == Some(from)).then_some(next)
     }
 
     fn is_primary(&self) -> bool {
@@ -191,6 +332,19 @@ impl VrReplica {
                 term: e.term,
                 digest: e.digest(),
             });
+            if let EntryData::Config(next) = &e.data {
+                // Committed and executed: the epoch it ends is this replica's current one unless
+                // it is catching up on older epochs.
+                let nth = config_ops(&self.log, self.snap)
+                    .iter()
+                    .take_while(|(o, _)| *o <= op)
+                    .count() as u64;
+                if nth > epoch_of(self.view) && !self.cfg.bugs.has(Bug::VrEpochBeforeCommit) {
+                    let next = next.clone();
+                    self.enter_epoch(op, next);
+                    return;
+                }
+            }
         }
         self.maybe_compact();
     }
@@ -199,6 +353,9 @@ impl VrReplica {
     /// Ops at or below this replica's applied number are committed, so they are the same in the
     /// new log and `applied` never moves backwards.
     fn install(&mut self, view: u64, snap: SnapKv, log: VrLog, commit: u64) {
+        if epoch_of(view) != epoch_of(self.view) {
+            self.told.clear();
+        }
         self.view = view;
         self.status = Status::Normal;
         self.last_normal = view;
@@ -322,10 +479,23 @@ impl VrReplica {
         entries: Vec<Arc<Entry>>,
         commit: u64,
     ) {
-        if self.status == Status::Recovering || view < self.view {
+        let retired_here = self.retired && epoch_of(view) == epoch_of(self.view);
+        if self.status == Status::Recovering || view < self.view || retired_here {
             return;
         }
-        if Some(from) != self.primary_of(view) {
+        if epoch_of(view) > epoch_of(self.view) {
+            // A later epoch: only the whole log says whether this replica is in it.
+            if start != 1 {
+                self.send(from, Msg::PrepareOk { view, op: 0 });
+                return;
+            }
+            let Some(next) = self.epoch_config(from, view, &entries) else {
+                return;
+            };
+            self.members = next;
+            self.retired = false;
+            self.told.clear();
+        } else if Some(from) != self.primary_of(view) {
             return;
         }
         if (view > self.view || self.status != Status::Normal)
@@ -377,6 +547,7 @@ impl VrReplica {
         self.send(from, Msg::PrepareOk { view, op });
         self.commit = self.commit.max(commit.min(op));
         self.execute();
+        self.eager_epoch();
     }
 
     fn on_snap(
@@ -390,6 +561,7 @@ impl VrReplica {
     ) {
         if self.status == Status::Recovering
             || view < self.view
+            || epoch_of(view) != epoch_of(self.view)
             || Some(from) != self.primary_of(view)
         {
             return;
@@ -454,12 +626,20 @@ impl VrReplica {
 
     fn on_request(&mut self, req: ClientRequest) {
         if self.status != Status::Normal || !self.is_primary() {
-            let hint = if self.status == Status::Normal {
+            // A retired replica knows only the new epoch's first primary, which may be long gone.
+            // A server outside the configuration knows no current primary either.
+            let member = self.members.contains(&self.id) && !self.retired;
+            let hint = if self.status == Status::Normal && member {
                 self.primary_of(self.view)
             } else {
                 None
             };
             self.reply(req.client, req.seq, Reply::NotLeader(hint));
+            return;
+        }
+        if self.reconfiguring() {
+            // The epoch ends at the reconfiguration op; nothing may follow it in this epoch.
+            self.reply(req.client, req.seq, Reply::NotLeader(None));
             return;
         }
         let cmd = Command {
@@ -524,7 +704,12 @@ impl VrReplica {
     }
 
     fn on_svc(&mut self, from: NodeId, view: u64) {
-        if self.status == Status::Recovering || view < self.view {
+        if self.status == Status::Recovering
+            || view < self.view
+            || epoch_of(view) != epoch_of(self.view)
+            || self.retired
+            || !self.members.contains(&from)
+        {
             return;
         }
         if view > self.view {
@@ -545,7 +730,12 @@ impl VrReplica {
         last_normal: u64,
         commit: u64,
     ) {
-        if self.status == Status::Recovering || view < self.view {
+        if self.status == Status::Recovering
+            || view < self.view
+            || epoch_of(view) != epoch_of(self.view)
+            || self.retired
+            || !self.members.contains(&from)
+        {
             return;
         }
         if view > self.view {
@@ -599,8 +789,20 @@ impl VrReplica {
         if self.status == Status::Recovering
             || view < self.view
             || (view == self.view && self.status == Status::Normal && !self.behind)
-            || Some(from) != self.primary_of(view)
+            || (self.retired && epoch_of(view) == epoch_of(self.view))
         {
+            return;
+        }
+        if epoch_of(view) > epoch_of(self.view) {
+            if snap.is_some() {
+                return;
+            }
+            let Some(next) = self.epoch_config(from, view, &log) else {
+                return;
+            };
+            self.members = next;
+            self.retired = false;
+        } else if Some(from) != self.primary_of(view) {
             return;
         }
         self.install(view, snap, log, commit);
@@ -608,20 +810,30 @@ impl VrReplica {
         if op > self.commit {
             self.send(from, Msg::PrepareOk { view, op });
         }
+        self.eager_epoch();
     }
 
     // ----- recovery -------------------------------------------------------------------------
 
+    /// With membership changes the configuration this replica remembers may be out of date, so
+    /// it asks every server there is.
     fn send_recovery(&mut self) {
         let nonce = self.nonce;
-        for m in self.others() {
+        let to: Vec<NodeId> = if self.cfg.vr_nodes > 0 {
+            (0..self.cfg.vr_nodes as NodeId)
+                .filter(|&m| m != self.id)
+                .collect()
+        } else {
+            self.others()
+        };
+        for m in to {
             self.send(m, Msg::Recovery { nonce });
         }
         self.reset_timer();
     }
 
     fn on_recovery(&mut self, from: NodeId, nonce: u64) {
-        if self.status != Status::Normal {
+        if self.status != Status::Normal || self.retired || !self.members.contains(&self.id) {
             return;
         }
         let state = self
@@ -642,6 +854,10 @@ impl VrReplica {
             return;
         }
         self.responses.insert(from, (view, state));
+        if self.cfg.vr_nodes > 0 {
+            self.recover_across_epochs();
+            return;
+        }
         if self.responses.len() < self.f() + 1 {
             return;
         }
@@ -655,6 +871,98 @@ impl VrReplica {
             }
         }
     }
+
+    /// Recovery when the configuration can change. The latest view any answer reports names
+    /// an epoch; the primary of that view sends its log, which says who the epoch's members are.
+    /// A majority of them must have answered, as in a fixed configuration. And if that log holds
+    /// a reconfiguration op that takes this replica into the next epoch, the next epoch may
+    /// already have started with this replica in it, so it waits to hear from that epoch.
+    fn recover_across_epochs(&mut self) {
+        let latest = self.responses.values().map(|(v, _)| *v).max().unwrap_or(0);
+        let Some((p, (snap, log, commit))) = self.responses.iter().find_map(|(&p, (v, st))| {
+            (*v == latest)
+                .then(|| st.clone().map(|st| (p, st)))
+                .flatten()
+        }) else {
+            return;
+        };
+        let configs = configs_of(&self.initial, &log);
+        let e = epoch_of(latest) as usize;
+        let Some(members) = configs.get(e).cloned() else {
+            return;
+        };
+        if primary_in(&members, latest) != Some(p) {
+            return;
+        }
+        let heard = self
+            .responses
+            .keys()
+            .filter(|m| members.contains(m))
+            .count();
+        if heard < members.len() / 2 + 1 {
+            return;
+        }
+        if configs
+            .get(e + 1)
+            .is_some_and(|next| next.contains(&self.id))
+        {
+            return;
+        }
+        if !members.contains(&self.id) {
+            // Not in the latest epoch, so not in any it could have forgotten: wait, retired, for
+            // a later epoch that adds it back.
+            self.members = members.clone();
+            self.retired = true;
+            self.told = members;
+            self.view = latest;
+            self.status = Status::Normal;
+            self.last_normal = latest;
+            self.log = log;
+            self.commit = commit;
+            self.responses.clear();
+            self.deadline = u64::MAX;
+            return;
+        }
+        self.members = members;
+        self.retired = false;
+        self.install(latest, snap, log, commit);
+    }
+}
+
+/// `3` in the first epoch, `e1.v0` after it.
+fn view_number(view: u64) -> String {
+    match epoch_of(view) {
+        0 => view.to_string(),
+        _ => show_view(view),
+    }
+}
+
+fn primary_in(members: &[NodeId], view: u64) -> Option<NodeId> {
+    if members.is_empty() {
+        None
+    } else {
+        let v = view & (EPOCH - 1);
+        Some(members[(v % members.len() as u64) as usize])
+    }
+}
+
+/// The reconfiguration ops in a log that starts after op `snap`: (op number, new members).
+fn config_ops(log: &[Arc<Entry>], snap: u64) -> Vec<(u64, Vec<NodeId>)> {
+    log.iter()
+        .enumerate()
+        .filter_map(|(i, e)| match &e.data {
+            EntryData::Config(m) => Some((snap + i as u64 + 1, m.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The configuration of every epoch a log knows of: the initial one, then one per
+/// reconfiguration op. Membership changes run without snapshots, so the log is whole.
+fn configs_of(initial: &[NodeId], log: &[Arc<Entry>]) -> Vec<Vec<NodeId>> {
+    let mut v = vec![initial.to_vec()];
+    v.extend(config_ops(log, 0).into_iter().map(|(_, m)| m));
+    v
 }
 
 impl Replica for VrReplica {
@@ -663,6 +971,7 @@ impl Replica for VrReplica {
 
     fn fresh_disk(_id: NodeId, initial: &[NodeId]) -> VrDisk {
         VrDisk {
+            initial: initial.to_vec(),
             members: initial.to_vec(),
             restarted: false,
             view: 0,
@@ -675,7 +984,14 @@ impl Replica for VrReplica {
             cfg: cfg.clone(),
             rng,
             now,
+            initial: if cfg.vr_nodes > 0 {
+                (0..cfg.vr_voters as NodeId).collect()
+            } else {
+                disk.initial.clone()
+            },
             members: disk.members.clone(),
+            retired: false,
+            told: Vec::new(),
             view: 0,
             status: Status::Normal,
             last_normal: 0,
@@ -700,7 +1016,15 @@ impl Replica for VrReplica {
             quorum_at: u64::MAX,
             outbox: Vec::new(),
         };
-        if r.members.contains(&id) {
+        if disk.restarted && cfg.vr_nodes > 0 && !cfg.bugs.has(Bug::VrSkipRecovery) {
+            // With membership changes, even a server outside the configuration it remembers
+            // must recover: it may have been in a later epoch it no longer knows of, and taking
+            // that epoch's StartEpoch would make it forget what it did there.
+            r.reset_timer();
+            r.status = Status::Recovering;
+            r.nonce = r.rng.next_u64();
+            r.send_recovery();
+        } else if r.members.contains(&id) {
             r.reset_timer();
             if !disk.restarted {
                 let view = r.view;
@@ -719,6 +1043,7 @@ impl Replica for VrReplica {
 
     fn crash(self, _mode: DiskMode, _rng: &mut Rng) -> VrDisk {
         VrDisk {
+            initial: self.initial,
             members: self.members,
             restarted: true,
             view: self.view,
@@ -730,7 +1055,11 @@ impl Replica for VrReplica {
         // Timeless (the model checker): every tick is a timeout, so any replica may give up on
         // its primary at any moment. That is every timing the timed replica can have, and more.
         let due = |at: u64| self.cfg.timeless || now >= at;
-        if self.members.contains(&self.id) {
+        if self.status == Status::Recovering && !self.members.contains(&self.id) {
+            if due(self.deadline) {
+                self.send_recovery();
+            }
+        } else if self.members.contains(&self.id) {
             match self.status {
                 Status::Normal if self.is_primary() => {
                     if due(self.heartbeat) {
@@ -756,6 +1085,8 @@ impl Replica for VrReplica {
                 }
                 Status::Normal | Status::ViewChange => {
                     if due(self.deadline) {
+                        // A member that missed StartEpoch may be the one this view change needs.
+                        self.tell_untold();
                         let v = self.view + 1;
                         self.start_view_change(v);
                     }
@@ -766,12 +1097,33 @@ impl Replica for VrReplica {
                     }
                 }
             }
+        } else if self.retired && due(self.deadline) {
+            // Out of the new epoch: keep telling its members until each has answered, since the
+            // first view's primary may be a new server that has nothing yet.
+            self.tell_untold();
+            self.deadline = self.now + self.cfg.heartbeat_us;
         }
     }
 
     fn handle_message(&mut self, now: u64, env: Envelope<Msg>) {
         self.now = now;
         let from = env.from;
+        if matches!(
+            env.msg,
+            Msg::Prepare { .. }
+                | Msg::PrepareOk { .. }
+                | Msg::StartViewChange { .. }
+                | Msg::DoViewChange { .. }
+        ) && epoch_of(env.msg.term()) < epoch_of(self.view)
+        {
+            self.tell_epoch(from);
+        }
+        if epoch_of(env.msg.term()) >= epoch_of(self.view)
+            && epoch_of(self.view) > 0
+            && !self.told.contains(&from)
+        {
+            self.told.push(from);
+        }
         match env.msg {
             Msg::Prepare {
                 view,
@@ -805,6 +1157,8 @@ impl Replica for VrReplica {
             Msg::RecoveryResponse { view, nonce, state } => {
                 self.on_recovery_response(from, view, nonce, state)
             }
+            Msg::StartEpoch { view, log, commit } => self.on_start_epoch(from, view, log, commit),
+            Msg::EpochStarted { view } => self.on_epoch_started(from, view),
         }
     }
 
@@ -813,7 +1167,54 @@ impl Replica for VrReplica {
         self.on_request(req);
     }
 
+    /// Reconfiguration (VR Revisited, section 7): the primary appends the new configuration as
+    /// an op and takes no more requests in this epoch. Once the op commits, the next epoch starts.
+    fn propose_config(&mut self, now: u64, change: ConfigChange) -> Result<Index, &'static str> {
+        self.now = now;
+        if self.cfg.vr_nodes == 0 || self.cfg.vr_snapshots {
+            return Err("membership changes are not supported");
+        }
+        if self.status != Status::Normal || !self.is_primary() || self.retired {
+            return Err("not the primary");
+        }
+        if self.reconfiguring() {
+            return Err("a membership change is in progress");
+        }
+        let mut next = self.members.clone();
+        match change {
+            ConfigChange::Add(n) if next.contains(&n) => return Err("already a member"),
+            ConfigChange::Add(n) => next.push(n),
+            ConfigChange::Remove(n) if !next.contains(&n) => return Err("not a member"),
+            ConfigChange::Remove(n) => next.retain(|&m| m != n),
+            ConfigChange::Replace(mask) => next = ConfigChange::members(mask),
+        }
+        next.sort_unstable();
+        let mut now_members = self.members.clone();
+        now_members.sort_unstable();
+        if next.is_empty() || next == now_members {
+            return Err("not a change");
+        }
+        let entry = Entry::new(self.view, EntryData::Config(next));
+        Arc::make_mut(&mut self.log).push(Arc::new(entry));
+        let op = self.op();
+        self.acked.insert(self.id, op);
+        self.broadcast_prepare(false);
+        self.advance_commit();
+        self.eager_epoch();
+        Ok(op)
+    }
+
     fn next_deadline(&self) -> u64 {
+        if self.retired {
+            return if self.members.iter().all(|m| self.told.contains(m)) {
+                u64::MAX
+            } else {
+                self.deadline
+            };
+        }
+        if !self.members.contains(&self.id) && self.status != Status::Recovering {
+            return u64::MAX;
+        }
         if self.status == Status::Normal && self.is_primary() {
             self.heartbeat.min(self.quorum_at)
         } else {
@@ -857,11 +1258,18 @@ impl Replica for VrReplica {
     fn members(&self) -> &[NodeId] {
         &self.members
     }
+    /// The current epoch's configuration, and any a reconfiguration op in the log may bring.
+    fn quorum_sets(&self) -> Vec<Vec<NodeId>> {
+        let mut sets = vec![self.members.clone()];
+        let e = epoch_of(self.view) as usize;
+        sets.extend(configs_of(&self.initial, &self.log).into_iter().skip(e + 1));
+        sets
+    }
     fn voted_for(&self) -> Option<NodeId> {
         None
     }
     fn leader(&self) -> Option<NodeId> {
-        (self.status == Status::Normal)
+        (self.status == Status::Normal && !self.retired && self.members.contains(&self.id))
             .then(|| self.primary_of(self.view))
             .flatten()
     }
@@ -911,6 +1319,10 @@ fn put_snap(out: &mut Vec<u8>, snap: &SnapKv) {
 impl crate::mc::Checkable for VrReplica {
     const SYMMETRIC: bool = false;
     const TERM: &'static str = "view";
+
+    fn show_term(t: Term) -> String {
+        view_number(t)
+    }
     const CHECK_COMPLETENESS: bool = true;
 
     fn entry_digest(&self, index: Index) -> Option<u64> {
@@ -925,6 +1337,8 @@ impl crate::mc::Checkable for VrReplica {
     fn encode(&self, perm: &[NodeId], out: &mut Vec<u8>) {
         out.push(perm[self.id as usize]);
         put_members(out, perm, &self.members);
+        out.push(self.retired as u8);
+        put_ids(out, perm, &self.told);
         put(out, self.view);
         out.push(self.status as u8);
         put(out, self.last_normal);
@@ -1071,6 +1485,16 @@ impl crate::mc::Checkable for VrReplica {
                     None => out.push(0),
                 }
             }
+            Msg::StartEpoch { view, log, commit } => {
+                out.push(8);
+                put(out, *view);
+                put_vr_log(out, log);
+                put(out, *commit);
+            }
+            Msg::EpochStarted { view } => {
+                out.push(9);
+                put(out, *view);
+            }
             Msg::Snap {
                 view,
                 snap,
@@ -1110,17 +1534,18 @@ impl crate::mc::Checkable for VrReplica {
 
     fn describe_timeout(&self, i: NodeId) -> String {
         match self.status {
+            _ if self.retired => format!("n{i}, out of the new epoch, tells its members again"),
             Status::Normal if self.is_primary() => {
                 format!(
                     "n{i} (primary of view {}) resends what each backup lacks",
-                    self.view
+                    view_number(self.view)
                 )
             }
             Status::Recovering => format!("n{i} asks again to recover"),
             _ => format!(
                 "n{i} gives up on view {} and starts a view change to view {}",
-                self.view,
-                self.view + 1
+                view_number(self.view),
+                view_number(self.view + 1)
             ),
         }
     }

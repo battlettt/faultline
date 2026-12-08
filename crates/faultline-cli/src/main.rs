@@ -35,7 +35,7 @@ USAGE:
                    JSON or log lines; exit code 0 correct, 1 wrong, 2 undecided or unreadable)
   faultline hunt   --strategy random|swarm|pct|coverage|all --bug B|all [--budget N] [--trials K] [--out FILE]
 
-PROFILES: mixed (default), membership, joint, lease, txn, vr, vr_snapshots, paxos, paxos_membership, paxos_membership_liveness, paxos_corruption, paxos_corruption_liveness, prevote, liveness, liveness_prevote, liveness_one_way, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, corruption, sessions, clock_steps, snapshot_parts, one_way, combined, combined_lease, churn, late, leads_twice, echo, echo_lead, old_entries, leftovers, calm, out_of_model
+PROFILES: mixed (default), membership, joint, lease, txn, vr, vr_snapshots, paxos, paxos_membership, paxos_membership_liveness, paxos_corruption, paxos_corruption_liveness, vr_membership, vr_membership_liveness, prevote, liveness, liveness_prevote, liveness_one_way, joint_liveness, joint_liveness_prevote, transfer, lease_transfer, follower_reads, leader_restart, learners, corruption, sessions, clock_steps, snapshot_parts, one_way, combined, combined_lease, churn, late, leads_twice, echo, echo_lead, old_entries, leftovers, calm, out_of_model
 BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_read
           lease_from_ack stale_snapshot no_dedup eager_config
           txn_read_at_receipt txn_split_apply txn_follower_read vr_skip_recovery
@@ -46,7 +46,8 @@ BUGS:     vote_not_persisted ack_before_fsync commit_prior_term stale_leader_rea
           session_expiry_local_clock lease_wall_clock
           snapshot_chunks_mixed no_check_quorum paxos_forget_promise paxos_first_value
           paxos_stale_learn paxos_promise_offset paxos_transfer_skips_phase1
-          vr_dvc_log_len paxos_config_skips_phase1 paxos_damaged_promises";
+          vr_dvc_log_len paxos_config_skips_phase1 paxos_damaged_promises
+          vr_epoch_before_commit";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()

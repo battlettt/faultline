@@ -111,6 +111,11 @@ jobs:
           $F mc --protocol paxos --bug paxos_damaged_promises --corruptions 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --out b26.json
           $F mc --protocol paxos --corruptions 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 4 --max-states $S --out c35.json
           $F mc --protocol paxos --corruptions 1 --max-term 3 --proposals 2 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c36.json
+          # VR reconfiguration by epochs: one change to any new set of replicas.
+          $F mc --protocol vr --joint --reconfigs 1 --bug vr_epoch_before_commit --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 4 --out b27.json
+          $F mc --protocol vr --joint --reconfigs 1 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c37.json
+          $F mc --protocol vr --joint --reconfigs 1 --nodes 4 --voters 3 --max-term 2 --proposals 1 --crashes 0 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c38.json
+          $F mc --protocol vr --joint --reconfigs 1 --max-term 2 --proposals 1 --crashes 1 --drops 0 --dups 0 --max-msgs 3 --max-states $S --out c39.json
       - name: merge
         run: |
           python3 - <<'PY'

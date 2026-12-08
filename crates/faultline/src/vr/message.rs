@@ -63,6 +63,33 @@ pub enum Msg {
         nonce: u64,
         state: Option<(SnapKv, VrLog, u64)>,
     },
+    /// A replica that executed a reconfiguration, to every member of the new epoch: the log up to
+    /// and including the reconfiguration op, all of it committed. `view` is the epoch's first view.
+    StartEpoch {
+        view: u64,
+        log: VrLog,
+        commit: u64,
+    },
+    /// A member of the new epoch, back to a replica that sent it StartEpoch.
+    EpochStarted {
+        view: u64,
+    },
+}
+
+/// Views carry their epoch in the top 32 bits, so a later epoch's views sort after every view of
+/// an earlier one, whatever view changes the old group still runs.
+pub const EPOCH: u64 = 1 << 32;
+
+pub fn epoch_of(view: u64) -> u64 {
+    view >> 32
+}
+
+/// `v3` in the first epoch, `e1.v0` after it.
+pub fn show_view(view: u64) -> String {
+    match epoch_of(view) {
+        0 => format!("v{view}"),
+        e => format!("e{e}.v{}", view & (EPOCH - 1)),
+    }
 }
 
 impl crate::replica::WireMsg for Msg {
@@ -76,6 +103,8 @@ impl crate::replica::WireMsg for Msg {
             Msg::StartView { .. } => "start_view",
             Msg::Recovery { .. } => "recovery",
             Msg::RecoveryResponse { .. } => "recovery_response",
+            Msg::StartEpoch { .. } => "start_epoch",
+            Msg::EpochStarted { .. } => "epoch_started",
         }
     }
 
@@ -87,7 +116,9 @@ impl crate::replica::WireMsg for Msg {
             | Msg::StartViewChange { view }
             | Msg::DoViewChange { view, .. }
             | Msg::StartView { view, .. }
-            | Msg::RecoveryResponse { view, .. } => *view,
+            | Msg::RecoveryResponse { view, .. }
+            | Msg::StartEpoch { view, .. }
+            | Msg::EpochStarted { view } => *view,
             Msg::Recovery { .. } => 0,
         }
     }
@@ -103,10 +134,11 @@ impl crate::replica::WireMsg for Msg {
                 commit,
             } => {
                 if entries.is_empty() {
-                    format!("Commit v{view} commit {commit}")
+                    format!("Commit {} commit {commit}", show_view(*view))
                 } else {
                     format!(
-                        "Prepare v{view} [{}..{}] commit {commit}",
+                        "Prepare {} [{}..{}] commit {commit}",
+                        show_view(*view),
                         start,
                         start + entries.len() as u64 - 1
                     )
@@ -119,11 +151,12 @@ impl crate::replica::WireMsg for Msg {
                 commit,
                 ..
             } => format!(
-                "Snap v{view} snap {snap} op {} commit {commit}",
+                "Snap {} snap {snap} op {} commit {commit}",
+                show_view(*view),
                 snap + entries.len() as u64
             ),
-            Msg::PrepareOk { view, op } => format!("PrepareOk v{view} op {op}"),
-            Msg::StartViewChange { view } => format!("StartViewChange v{view}"),
+            Msg::PrepareOk { view, op } => format!("PrepareOk {} op {op}", show_view(*view)),
+            Msg::StartViewChange { view } => format!("StartViewChange {}", show_view(*view)),
             Msg::DoViewChange {
                 view,
                 snap,
@@ -131,25 +164,38 @@ impl crate::replica::WireMsg for Msg {
                 last_normal,
                 commit,
             } => format!(
-                "DoViewChange v{view} op {} normal in v{last_normal} commit {commit}",
-                total(snap, log)
+                "DoViewChange {} op {} normal in {} commit {commit}",
+                show_view(*view),
+                total(snap, log),
+                show_view(*last_normal)
             ),
             Msg::StartView {
                 view,
                 snap,
                 log,
                 commit,
-            } => format!("StartView v{view} op {} commit {commit}", total(snap, log)),
+            } => format!(
+                "StartView {} op {} commit {commit}",
+                show_view(*view),
+                total(snap, log)
+            ),
             Msg::Recovery { nonce } => format!("Recovery nonce {nonce:x}"),
             Msg::RecoveryResponse { view, state, .. } => match state {
                 Some((snap, log, commit)) => {
                     format!(
-                        "RecoveryResponse v{view} op {} commit {commit}",
+                        "RecoveryResponse {} op {} commit {commit}",
+                        show_view(*view),
                         total(snap, log)
                     )
                 }
-                None => format!("RecoveryResponse v{view}"),
+                None => format!("RecoveryResponse {}", show_view(*view)),
             },
+            Msg::StartEpoch { view, log, commit } => format!(
+                "StartEpoch {} op {} commit {commit}",
+                show_view(*view),
+                log.len()
+            ),
+            Msg::EpochStarted { view } => format!("EpochStarted {}", show_view(*view)),
         }
     }
 }

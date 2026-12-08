@@ -327,7 +327,16 @@ rule: keep going; never stop at "done" while an improvement can be named.
   failed CAS that expects another value. Fixed (f1f2e3c); 450,000 property cases clean. Sweep at 694087e: 37 of 37
   (bug 37: 2,035 / 20,000), correct 0 / 860,000 (43 sets). mc at 6034223: 0 violations in 36 correct runs; Paxos damaged
   entries complete at 6,435,418 and 9,350,114 states. ci green on Linux and macOS at f1f2e3c. In the README and on the card.
-  Next (v43): VR membership changes (reconfiguration with epochs).
+- v43 (in progress): VR membership changes by epochs (`vr_membership`, `vr_membership_liveness`, `mc --protocol vr
+  --joint --reconfigs N`). Views carry the epoch in the top 32 bits; the configuration op ends the epoch once committed;
+  StartEpoch / EpochStarted. Bug 38 `vr_epoch_before_commit` (seed 7; 81 / 2,000 locally; mc 13 steps, 90,440 states).
+  Found while building it: VR's `f = (n - 1) / 2` is not a majority for an even member count (the model checker, 6
+  steps); a restarted non-member that took StartEpoch rejoined an epoch it had worked in at its first view (sweep seed
+  402, state machine safety); spares had no initial configuration to recover with. Liveness: StartEpoch resent by
+  retired replicas and by members on their timer; no primary hint from non-members; admin changes not retried after
+  the settle (no fingerprint moved). Local: correct 0 / 5,000 on both profiles (175 out of model in liveness); mc
+  complete at 2,493,272 (3 nodes) and 20,033,660 (4 nodes), 40M with a crash, no violation. Left: CI sweep and mc,
+  README, card. Next (v44): VR membership changes with snapshots (configuration carried in the snapshot).
 
 ## Notes
 

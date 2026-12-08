@@ -68,6 +68,14 @@ pub struct RaftConfig {
     /// Paxos membership changes: ballot `b` belongs to server `b % paxos_owners`.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub paxos_owners: u8,
+    /// VR membership changes (reconfiguration by epochs): how many servers exist, members or
+    /// not, so a restarted replica knows whom to ask (0: no membership changes).
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub vr_nodes: u8,
+    /// With `vr_nodes`: the first epoch's members are servers `0..vr_voters`, which a spare
+    /// (booted with no configuration) needs to know in order to recover.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub vr_voters: u8,
     /// Client sessions expire after this long without a command, judged by the leader's stamps
     /// in the log (Raft dissertation, section 6.3); 0 keeps them forever.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
@@ -101,6 +109,8 @@ impl Default for RaftConfig {
             vr_snapshots: false,
             paxos_alpha: 0,
             paxos_owners: 0,
+            vr_nodes: 0,
+            vr_voters: 0,
         }
     }
 }

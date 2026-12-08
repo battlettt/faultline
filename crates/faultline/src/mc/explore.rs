@@ -156,6 +156,16 @@ impl McConfig {
             vr_snapshots: self.vr_snapshots,
             paxos_alpha: (self.protocol == Protocol::Paxos && self.joint) as u64,
             paxos_owners: self.nodes,
+            vr_nodes: if self.protocol == Protocol::Vr && self.joint {
+                self.nodes
+            } else {
+                0
+            },
+            vr_voters: match (self.protocol == Protocol::Vr && self.joint, self.voters) {
+                (false, _) => 0,
+                (true, 0) => self.nodes,
+                (true, v) => v,
+            },
             ..RaftConfig::default()
         }
     }

@@ -318,6 +318,7 @@ fn a_primary_ignores_acks_from_its_earlier_view() {
 #[test]
 fn recovery_ignores_answers_to_an_earlier_restart() {
     let disk = VrDisk {
+        initial: vec![0, 1, 2],
         members: vec![0, 1, 2],
         restarted: true,
         view: 0,
@@ -597,5 +598,111 @@ fn vr_snapshots_correct_build_passes_random_runs() {
         let sc = Scenario::random(seed, &profile);
         let r = sim::run(&sc);
         assert_eq!(r.verdict, Verdict::Pass, "seed {seed}: {r:?}");
+    }
+}
+
+#[test]
+fn correct_vr_membership_passes_a_small_sweep() {
+    for name in ["vr_membership", "vr_membership_liveness"] {
+        let profile = FaultProfile::named(name).unwrap();
+        for seed in 0..60 {
+            let r = sim::run(&Scenario::random(seed, &profile));
+            assert_ne!(r.verdict, Verdict::Fail, "{name} seed {seed}: {r:?}");
+        }
+    }
+}
+
+/// The nemesis really does change the membership, and new epochs start.
+#[test]
+fn vr_membership_changes_happen() {
+    let p = FaultProfile::named("vr_membership").unwrap();
+    let changes: u64 = (0..20)
+        .map(|seed| sim::run(&Scenario::random(seed, &p)).stats.config_changes)
+        .sum();
+    assert!(changes > 20, "only {changes} changes in 20 runs");
+}
+
+fn epoch_cfg() -> RaftConfig {
+    RaftConfig {
+        vr_nodes: 4,
+        vr_voters: 3,
+        ..RaftConfig::default()
+    }
+}
+
+/// VR counts on `2f + 1` replicas. A membership change can leave four, and then a quorum must
+/// still be three, a majority, not `f + 1 = 2`.
+#[test]
+fn a_four_member_epoch_needs_a_majority() {
+    let disk = VrDisk {
+        initial: vec![0, 1, 2],
+        members: vec![0, 1, 2, 3],
+        restarted: false,
+        view: 0,
+    };
+    let r = VrReplica::boot(0, &epoch_cfg(), disk, Rng::new(1), 0);
+    assert_eq!(r.f() + 1, 3);
+}
+
+/// A server that lost its state in a restart may have been in an epoch it no longer knows of.
+/// Even outside the configuration it remembers, it recovers first, and ignores StartEpoch
+/// until then: joining at the epoch's first view would undo what it did in later ones.
+#[test]
+fn a_restarted_non_member_recovers_before_it_joins_an_epoch() {
+    let disk = VrDisk {
+        initial: vec![0, 1, 2],
+        members: vec![0, 1, 2],
+        restarted: true,
+        view: 0,
+    };
+    let mut r = VrReplica::boot(3, &epoch_cfg(), disk, Rng::new(1), 0);
+    assert_eq!(r.status, Status::Recovering);
+    let asked: Vec<NodeId> = r
+        .take_outbox()
+        .into_iter()
+        .filter_map(|o| match o {
+            Output::Send(e) if matches!(e.msg, Msg::Recovery { .. }) => Some(e.to),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        vec![0, 1, 2],
+        "asks every server, not only the members it remembers"
+    );
+    let log = Arc::new(vec![Arc::new(Entry::new(
+        0,
+        EntryData::Config(vec![1, 2, 3]),
+    ))]);
+    r.handle_message(
+        1,
+        Envelope {
+            from: 1,
+            to: 3,
+            msg: Msg::StartEpoch {
+                view: EPOCH,
+                log,
+                commit: 1,
+            },
+        },
+    );
+    assert_eq!(r.status, Status::Recovering);
+    assert_eq!(epoch_of(r.view), 0);
+}
+
+/// The old group must commit the reconfiguration before the new group starts. With the bug a
+/// replica that holds it uncommitted starts the new epoch and leads it without a committed op.
+#[test]
+fn a_replica_enters_an_epoch_only_once_its_reconfiguration_commits() {
+    for (bug, entered) in [(None, false), (Some(Bug::VrEpochBeforeCommit), true)] {
+        let mut cfg = epoch_cfg();
+        if let Some(b) = bug {
+            cfg.bugs = crate::bugs::BugSet::only(b);
+        }
+        let disk = VrReplica::fresh_disk(0, &[0, 1, 2]);
+        let mut r = VrReplica::boot(0, &cfg, disk, Rng::new(1), 0);
+        assert_eq!(r.role(), Role::Leader);
+        r.propose_config(1, ConfigChange::Replace(0b1)).unwrap();
+        assert_eq!(epoch_of(r.view) == 1, entered, "{bug:?}");
     }
 }

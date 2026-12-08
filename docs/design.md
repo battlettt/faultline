@@ -142,6 +142,35 @@ and runs recovery (Recovery with a fresh nonce, RecoveryResponse from a majority
 primary) before it may take part. Requests, replies and the client table are shared with Raft, so
 the same clients and linearizability checker run unchanged.
 
+Membership changes (`vr_nodes` > 0) follow section 7 of the paper: epochs. A view number carries
+its epoch in the top 32 bits, so every view of a later epoch sorts after every view of an earlier
+one. The primary appends the new configuration as an op and takes no more requests in the epoch.
+Once that op commits, a replica that executes it starts the next epoch at its first view with the
+log up to that op; the members of each epoch are the initial ones, then one per configuration op.
+It sends StartEpoch, that log, to the new members. Entering the next epoch when the op is in the
+log rather than committed is the planted bug `vr_epoch_before_commit`. Quorums are majorities of
+the current members (`n / 2 + 1`), since a change can leave an even number. Snapshots are off with
+membership changes, so a log always names every configuration.
+
+Recovery changes too. A restarted replica asks every server, members or not. The latest view in
+the answers names an epoch, the primary of that view sends the log that says who its members are,
+and a majority of them must have answered. If that log holds an uncommitted change that adds this
+replica, the next epoch may already have started with it inside, so it waits to hear from there.
+A restarted server outside the latest epoch waits, retired, for a later one. It never joins
+through StartEpoch an epoch it may have worked in before, because the first view's state would
+undo what it did in later views.
+
+Four parts are for liveness only:
+
+- A replica that a change leaves out keeps sending StartEpoch until each new member answers, since
+  the first primary of the new epoch may be a new server with nothing yet.
+- A member resends StartEpoch, on its view-change timer, to members it has not heard from in the
+  epoch, and to any member that still talks in an older one; the new epoch may need it for a
+  majority.
+- A replica outside the configuration names no primary to clients.
+- A membership change still pending when the faults settle is not retried, and a configuration in
+  the log counts when the simulator judges whether a majority still holds its state.
+
 ## Multi-Paxos
 
 One Paxos instance per slot, with a stable leader. Ballot `b` belongs to `members[b % n]`, so a
@@ -278,6 +307,7 @@ an unknown outcome (`return = ∞`); unanswered reads are dropped from the histo
 | `vr_dvc_log_len` | a new VR primary measures logs without the ops inside snapshots | committed ops lost; leader completeness in the model checker |
 | `paxos_config_skips_phase1` | a Multi-Paxos leader proposes in slots a new configuration chooses without phase 1 there | a chosen value overwritten |
 | `paxos_damaged_promises` | a Paxos acceptor that lost slots to its disk goes on promising | a chosen value replaced; 12 steps in the model checker |
+| `vr_epoch_before_commit` | a VR replica enters the next epoch once the reconfiguration op is in its log, not committed | two groups write the same op numbers; 13 steps in the model checker |
 | `paxos_stale_learn` | a Paxos follower applies whatever it holds in a slot the leader says is chosen | divergent apply when a later Accept overtakes the one carrying the new value |
 
 A bug that was tried and dropped: a follower that acknowledges an append up to the end of its own

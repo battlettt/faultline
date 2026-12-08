@@ -427,6 +427,16 @@ impl Scenario {
                 0
             },
             paxos_owners: self.nodes,
+            vr_nodes: if self.protocol == Protocol::Vr && self.joint {
+                self.nodes
+            } else {
+                0
+            },
+            vr_voters: if self.protocol == Protocol::Vr && self.joint {
+                self.voters
+            } else {
+                0
+            },
             // Snapshots in parts and VR snapshots use frequent snapshots so transfers often race
             // with view changes and compaction.
             max_entries_per_append: match self.append_max {
@@ -1258,6 +1268,14 @@ impl FaultProfile {
         self.vr_check_quorum = true;
     }
 
+    fn vr_membership(&mut self) {
+        self.protocol = Protocol::Vr;
+        self.membership = true;
+        self.joint = true;
+        self.aim_membership = true;
+        self.vr_check_quorum = true;
+    }
+
     /// The profile a sweep uses to hunt one planted bug: every in-model fault, plus whatever
     /// that bug needs to be reachable at all (lease reads, membership changes).
     pub fn for_bug(bug: Option<Bug>) -> FaultProfile {
@@ -1276,6 +1294,7 @@ impl FaultProfile {
                     p.disk_modes.push(DiskMode::Corrupt);
                 }
                 Bug::PaxosConfigSkipsPhase1 => p.paxos_membership(),
+                Bug::VrEpochBeforeCommit => p.vr_membership(),
                 Bug::VrDvcLogLen => {
                     p.protocol = Protocol::Vr;
                     p.vr_snapshots = true;
@@ -1355,6 +1374,11 @@ impl FaultProfile {
                 p.settle_us = LIVENESS_TAIL_US;
             }
             "paxos_membership" => p.paxos_membership(),
+            "vr_membership" => p.vr_membership(),
+            "vr_membership_liveness" => {
+                p.vr_membership();
+                p.settle_us = LIVENESS_TAIL_US;
+            }
             "paxos_membership_liveness" => {
                 p.paxos_membership();
                 p.settle_us = LIVENESS_TAIL_US;

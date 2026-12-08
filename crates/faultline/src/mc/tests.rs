@@ -672,6 +672,33 @@ fn paxos_membership_is_safe_within_a_small_bound() {
     assert!(r.complete);
 }
 
+/// VR reconfiguration: one change to any new set of replicas, across two views.
+#[test]
+fn vr_membership_is_safe_within_a_small_bound() {
+    let r = check(&McConfig {
+        joint: true,
+        reconfigs: 1,
+        max_msgs: 2,
+        ..vr(None)
+    });
+    assert!(r.violation.is_none(), "{:?}", r.violation);
+    assert!(r.complete);
+}
+
+/// A primary that missed a view change proposes a configuration of itself alone. With the bug
+/// it starts the new epoch at once and leads it without the op the new view committed.
+#[test]
+fn vr_epoch_before_commit_is_found_in_thirteen_steps() {
+    let r = check(&McConfig {
+        joint: true,
+        reconfigs: 1,
+        ..vr(Some(Bug::VrEpochBeforeCommit))
+    });
+    let v = r.violation.expect("found");
+    assert_eq!(v.kind, crate::check::ViolationKind::LeaderCompleteness);
+    assert_eq!(v.trace.len(), 13, "{:?}", v.trace);
+}
+
 /// An acceptor that lost a chosen slot to its disk promises, and the new leader sees nothing.
 #[test]
 fn paxos_damaged_promises_is_found_in_twelve_steps() {
