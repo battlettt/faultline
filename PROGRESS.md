@@ -334,7 +334,8 @@ rule: keep going; never stop at "done" while an improvement can be named.
   steps); a restarted non-member that took StartEpoch rejoined an epoch it had worked in at its first view (sweep seed
   402, state machine safety); spares had no initial configuration to recover with. Liveness: StartEpoch resent by
   retired replicas and by members on their timer; no primary hint from non-members; admin changes not retried after
-  the settle (no fingerprint moved). Local: correct 0 / 5,000 on both profiles (175 out of model in liveness); mc
+  the settle, even one queued before it (no fingerprint moved; CI's first sweep caught seed 7537 of
+  `vr_membership_liveness`, a retry queued before the settle that fired after it). Local: correct 0 / 5,000 on both profiles (175 out of model in liveness); mc
   complete at 2,493,272 (3 nodes) and 20,033,660 (4 nodes), 40M with a crash, no violation. Left: CI sweep and mc,
   README, card. Next (v44): VR membership changes with snapshots (configuration carried in the snapshot).
 

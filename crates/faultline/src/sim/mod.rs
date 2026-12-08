@@ -1676,6 +1676,10 @@ impl<R: Replica> Sim<R> {
     }
 
     fn admin(&mut self, change: ConfigChange, tries: u32, step: &mut Option<Step>) {
+        // A membership change is a fault: a retry that falls after the settle is dropped.
+        if tries > 0 && self.settled_at.is_some() {
+            return;
+        }
         let leader = self.current_leader();
         let mut result: Result<u64, &'static str> = Err("no leader");
         if let Some(i) = leader {
@@ -1712,8 +1716,7 @@ impl<R: Replica> Sim<R> {
                     || e == "not a change"
                     || e == "replacing several servers needs joint consensus" => {}
             Err(_) => {
-                // A membership change is a fault: once the faults settle, it is not retried.
-                if tries < 60 && self.settled_at.is_none() {
+                if tries < 60 {
                     self.push(
                         self.now + 100_000,
                         Ev::Admin {

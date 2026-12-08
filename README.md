@@ -63,7 +63,7 @@ rest of the nemesis.
 | `paxos_transfer_skips_phase1` | 3,315 / 20,000 (16.6%) | state machine safety (Paxos) | 2 | 30 to 7 |
 | `vr_dvc_log_len` | 2,352 / 20,000 (11.8%) | state machine safety (VR snapshots) | 2 | 37 to 2 |
 | `paxos_config_skips_phase1` | 438 / 20,000 (2.2%) | state machine safety (Paxos membership) | 3 | 44 to 10 |
-| `paxos_damaged_promises` | 2,035 / 20,000 (10.2%) | state machine safety (Paxos damaged entries) | 1 | 102 to 101 |
+| `paxos_damaged_promises` | 2,035 / 20,000 (10.2%) | state machine safety (Paxos damaged entries) | 1 | 51 to 13 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
