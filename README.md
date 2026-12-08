@@ -11,7 +11,7 @@ under the same simulator and checkers.
 All of it is written from scratch in Rust with no consensus or checking libraries, and all of it
 compiles to one 1.6 MB WebAssembly file (410 KB gzipped) that the lab runs in a worker.
 
-Thirty-seven bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
+Thirty-eight bugs are planted behind switches, most of them mistakes real systems have shipped. Turn one on, let the
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
@@ -61,9 +61,10 @@ rest of the nemesis.
 | `paxos_stale_learn` | 12,365 / 20,000 (61.8%) | state machine safety (Paxos) | 0 | 51 to 2 |
 | `paxos_promise_offset` | 9,859 / 20,000 (49.3%) | state machine safety (Paxos) | 7 | 43 to 4 |
 | `paxos_transfer_skips_phase1` | 3,315 / 20,000 (16.6%) | state machine safety (Paxos) | 2 | 30 to 7 |
-| `vr_dvc_log_len` | 2,352 / 20,000 (11.8%) | state machine safety (VR snapshots) | 2 | 37 to 2 |
-| `paxos_config_skips_phase1` | 438 / 20,000 (2.2%) | state machine safety (Paxos membership) | 3 | 44 to 10 |
-| `paxos_damaged_promises` | 2,035 / 20,000 (10.2%) | state machine safety (Paxos damaged entries) | 1 | 51 to 13 |
+| `vr_dvc_log_len` | 2,352 / 20,000 (11.8%) | state machine safety (VR snapshots) | 2 | 41 to 2 |
+| `paxos_config_skips_phase1` | 438 / 20,000 (2.2%) | state machine safety (Paxos membership) | 3 | 44 to 15 |
+| `paxos_damaged_promises` | 2,035 / 20,000 (10.2%) | state machine safety (Paxos damaged entries) | 1 | 49 to 6 |
+| `vr_epoch_before_commit` | 790 / 20,000 (4.0%) | state machine safety, election safety (VR membership) | 7 | 38 to 6 |
 
 The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 second quiet tail
 (see "Liveness" below). `commit_needs_all` had 14 runs with nothing to check (`unknown`);
@@ -72,8 +73,8 @@ The liveness bugs run the `liveness` profile: 10 seconds of faults, then an 8 se
 "Progress probe" below); plain random seeds missed it in 40,000 runs, a nemesis aimed at membership
 (remove the leader, then isolate it) catches it, and the model checker finds it in 13 steps.
 
-**The correct build: 0 violations in 860,000 runs** (20,000 seeds on each of the mixed,
-membership change, joint consensus, lease-read, transaction, VR, VR with snapshots, Multi-Paxos, Multi-Paxos membership changes (safety and liveness), Multi-Paxos damaged log entries (safety and liveness), PreVote, Raft liveness, Raft
+**The correct build: 0 violations in 900,000 runs** (20,000 seeds on each of the mixed,
+membership change, joint consensus, lease-read, transaction, VR, VR with snapshots, Multi-Paxos, Multi-Paxos membership changes (safety and liveness), Multi-Paxos damaged log entries (safety and liveness), VR membership changes (safety and liveness), PreVote, Raft liveness, Raft
 liveness with PreVote, joint consensus liveness with and without PreVote, leadership transfer,
 transfer with lease reads, follower reads, leader restart, learners, damaged log entries,
 expiring sessions, wall clock steps, snapshots in parts, one-way links, everything combined (with and without lease reads), VR
@@ -543,6 +544,7 @@ flight):
 | `vr_dvc_log_len` | leader completeness, 12 steps (VR with snapshots) | 11,374 | 0.1 s |
 | `paxos_config_skips_phase1` | state machine safety, 24 steps (Multi-Paxos, 4 nodes, 1 membership change) | 3,012,858 | 28.6 s |
 | `paxos_damaged_promises` | leader completeness, 12 steps (Multi-Paxos, 1 crash, 1 damaged entry) | 111,153 | 0.4 s |
+| `vr_epoch_before_commit` | leader completeness, 13 steps (VR, 1 membership change) | 90,440 | 0.5 s |
 
 Random search catches `commit_prior_term` once in 20,000 runs; the model checker finds it every
 time, with the shortest trace. The correct build at the same bounds: at term 4 with two proposals,
@@ -585,6 +587,13 @@ before, and the leader kept sending from the higher number, so that acceptor nev
 Multi-Paxos with one crash that damages one log entry completes with no violation at 6,435,418 states
 (one proposal, 29.9 s) and 9,350,114 (two proposals, 47.5 s). An acceptor that lost a slot to a
 failed checksum makes no promise and starts no ballot until a leader sends that slot back.
+VR with one membership change (any new set of replicas, by epochs as in section 7 of VR Revisited)
+completes with no violation at 2,493,272 states (3 nodes, 16.1 s) and 20,033,660 (4 nodes, one a
+spare, 145.9 s); with one crash it stops at 40 million states, none of them a violation. Building
+it, the model checker caught a mistake in 6 steps: VR's quorum of `f + 1` with `f = (n - 1) / 2`
+is not a majority once a change leaves 2 or 4 replicas. The sweep caught another (seed 402): a
+server that lost its state in a restart rejoined, at an epoch's first view, an epoch it had already
+worked in, and forgot what it did there. A restarted server now always recovers first.
 These runs compare snapshots too; the first time I ran them, they did not (see "My model
 checker skipped the snapshots it claimed to check").
 
@@ -979,6 +988,9 @@ bound. The simulator's own snapshot check was on throughout.
   change at a time in the model checker. A damaged Multi-Paxos log entry costs that acceptor its
   vote until a leader resends the slot; if a majority loses the same accepted slot at once, the
   cluster stalls rather than choose without it.
+- **VR membership changes run without VR snapshots**, so the log always names every
+  configuration, and they are off in the other profiles. In `vr_membership_liveness`, 724 of
+  20,000 runs end with a majority of some configuration down or recovering, outside VR's model.
 - **VR has no disk and no PreVote equivalent.** Losing a majority at once stalls it for good;
   Faultline counts that as unavailable, not unsafe, and the liveness check counts it as outside
   VR's model.
