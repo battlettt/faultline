@@ -339,7 +339,14 @@ rule: keep going; never stop at "done" while an improvement can be named.
   complete at 2,493,272 (3 nodes) and 20,033,660 (4 nodes), 40M with a crash, no violation. Sweep at a461826: 38 of 38
   (bug 38: 790 / 20,000), correct 0 / 900,000 (45 sets; 724 out of model in vr_membership_liveness). mc at dd022bf:
   0 violations in 39 correct runs; bug 38 in 13 steps. ci green at a461826. In the README and on the card. Paused here
-  by the user on 2026-12-08. Next (v44): VR membership changes with snapshots (configuration carried in the snapshot).
+  by the user on 2026-12-08.
+
+## Finished
+
+- v1.0.0 (2026-12-10): the project is finished at v43 and released as v1.0.0. No further versions are
+  planned. Left open, and listed under "Honest limits" in the README: VR membership changes with VR
+  snapshots (the configuration would have to travel in the snapshot), Multi-Paxos and VR membership
+  changes in the other profiles, and a model checker that stays bounded.
 
 ## Notes
 

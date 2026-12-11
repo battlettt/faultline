@@ -15,6 +15,8 @@ Thirty-eight bugs are planted behind switches, most of them mistakes real system
 nemesis loose, and a checker catches it. Then the shrinker cuts a 40 to 60 fault schedule down to
 the few faults that matter, and the lab tells the failure as a short story.
 
+**Status: finished.** Released as [v1.0.0](https://github.com/battlettt/faultline/releases/tag/v1.0.0) on 2026-12-10, after 43 versions. No further work is planned; [Honest limits](#honest-limits) lists where it stops.
+
 [![ci](https://github.com/battlettt/faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/battlettt/faultline/actions/workflows/ci.yml)
 [![sweep](https://github.com/battlettt/faultline/actions/workflows/sweep.yml/badge.svg)](https://github.com/battlettt/faultline/actions/workflows/sweep.yml)
 
